@@ -1,0 +1,15 @@
+# Where tiers come from. The plugin only reads from the website, it never changes anything there.
+website: https://mctiernation.duckdns.org
+tier-refresh-seconds: 60
+
+# The plugin makes this world itself.
+world: tiernation_pvp
+
+match:
+  rounds-to-win: 2      # 2 = best of three
+  round-seconds: 300    # when time runs out, whoever dealt more damage wins the round
+
+ranked:
+  same-opponent-per-hour: 5
+  # Ranked is off on cracked servers. Set to true only if this server sits behind a Velocity proxy that is in online mode.
+  behind-online-mode-proxy: false

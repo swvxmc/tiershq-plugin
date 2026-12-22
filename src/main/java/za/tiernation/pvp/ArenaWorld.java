@@ -1,0 +1,104 @@
+package za.tiernation.pvp;
+
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import org.bukkit.*;
+import org.bukkit.block.*;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.*;
+import org.bukkit.generator.*;
+import za.tiernation.pvp.ArenaShape.Theme;
+
+/** The world that holds the lobby and every arena. Slot 0 is the lobby; each other slot is one arena, 320 blocks apart. */
+public final class ArenaWorld {
+    static final int SPACING = 320, FLOOR = 64, RANKED_SLOTS = 30, DOJO_SLOTS = 30;
+    public final World world;
+    private final BitSet used = new BitSet(); private final Random random = new Random();
+
+    public ArenaWorld(String name) {
+        world = new WorldCreator(name).generator(new Generator()).generateStructures(false).createWorld();
+        if (world == null) throw new IllegalStateException("could not create world " + name);
+        world.setAutoSave(false); world.setTime(6000); world.setStorm(false); world.setDifficulty(Difficulty.NORMAL);
+        world.setGameRule(GameRules.ADVANCE_TIME, false); world.setGameRule(GameRules.ADVANCE_WEATHER, false); world.setGameRule(GameRules.SPAWN_MOBS, false);
+        world.setGameRule(GameRules.RANDOM_TICK_SPEED, 0); world.setGameRule(GameRules.SHOW_ADVANCEMENT_MESSAGES, false);
+        world.setGameRule(GameRules.IMMEDIATE_RESPAWN, true); world.setGameRule(GameRules.SHOW_DEATH_MESSAGES, false); world.setGameRule(GameRules.SPAWN_WANDERING_TRADERS, false);
+        world.setSpawnLocation(lobby());
+        used.set(0);
+    }
+    static Theme theme(int slot) { return slot == 0 ? Theme.LOBBY : slot <= RANKED_SLOTS ? Theme.values()[(slot - 1) % Theme.RANKED_COUNT] : Theme.DOJO; }
+    static int centreX(int slot) { return (slot % 8) * SPACING; }
+    static int centreZ(int slot) { return (slot / 8) * SPACING; }
+    static int slotAt(int x, int z) { int cx = Math.floorDiv(x + SPACING / 2, SPACING), cz = Math.floorDiv(z + SPACING / 2, SPACING); int s = cz * 8 + cx; return cx < 0 || cx > 7 || cz < 0 || s > RANKED_SLOTS + DOJO_SLOTS ? -1 : s; }
+
+    public Location lobby() { return new Location(world, 0.5, FLOOR + 1, -14.5, 0, 0); }
+    /** A free arena, picked at random so matches move between maps. Null when everything is busy. */
+    public Arena take(boolean dojo) {
+        List<Integer> free = new ArrayList<>();
+        for (int s = dojo ? RANKED_SLOTS + 1 : 1, end = dojo ? RANKED_SLOTS + DOJO_SLOTS : RANKED_SLOTS; s <= end; s++) if (!used.get(s)) free.add(s);
+        if (free.isEmpty()) return null;
+        int slot = dojo ? free.get(0) : free.get(random.nextInt(free.size()));
+        used.set(slot); return new Arena(slot);
+    }
+
+    /** One arena in use. Remembers every changed block so the map is perfect again for the next round. */
+    public final class Arena {
+        public final int slot; public final Theme theme; public final int x, z;
+        public World world() { return world; }
+        private final Map<Location, BlockData> changed = new LinkedHashMap<>();
+        private final Set<Location> placed = new HashSet<>();
+        private Arena(int slot) { this.slot = slot; theme = theme(slot); x = centreX(slot); z = centreZ(slot); }
+        public Location at(double dx, double dy, double dz, float yaw) { return new Location(world, x + dx, FLOOR + dy, z + dz, yaw, 0); }
+        public Location pod(boolean red) { return at((red ? -1 : 1) * ArenaShape.POD_X + 0.5, ArenaShape.POD_Y + 1, 0.5, red ? -90 : 90); }
+        public boolean inside(Location l) { return l.getWorld() == world && l.getY() > FLOOR + ArenaShape.MIN_Y && l.getY() < FLOOR + ArenaShape.MAX_Y + 25 && Math.hypot(l.getX() - x, l.getZ() - z) < ArenaShape.radius(theme) + 3; }
+        private Location key(Block b) { return b.getLocation(); }
+        /** Call before a block changes. */
+        public void remember(Block b, BlockData before, boolean byPlayer) { changed.putIfAbsent(key(b), before); if (byPlayer) placed.add(key(b)); }
+        public boolean wasPlaced(Block b) { return placed.contains(key(b)); }
+        public void dropFloor(boolean open) {
+            for (int side = -1; side <= 1; side += 2) for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+                Block b = world.getBlockAt(x + side * ArenaShape.POD_X + dx, FLOOR + ArenaShape.POD_Y, z + dz);
+                b.setType(open ? Material.AIR : side < 0 ? Material.RED_STAINED_GLASS : Material.BLUE_STAINED_GLASS, false);
+            }
+        }
+        public void reset() {
+            for (var e : changed.entrySet()) e.getKey().getBlock().setBlockData(e.getValue(), false);
+            changed.clear(); placed.clear();
+            if (theme.ordinal() < Theme.RANKED_COUNT) dropFloor(false);
+            for (Entity e : world.getNearbyEntities(at(0, 20, 0, 0), 70, 80, 70)) if (!(e instanceof Player)) e.remove();
+        }
+        public void release() { reset(); used.clear(slot); }
+        /** Loads the ground before anyone falls onto it. */
+        public CompletableFuture<Void> load() {
+            int r = (ArenaShape.radius(theme) >> 4) + 1; List<CompletableFuture<?>> all = new ArrayList<>();
+            for (int cx = -r; cx <= r; cx++) for (int cz = -r; cz <= r; cz++) all.add(world.getChunkAtAsync((x >> 4) + cx, (z >> 4) + cz, true));
+            return CompletableFuture.allOf(all.toArray(CompletableFuture[]::new));
+        }
+    }
+
+    static final class Generator extends ChunkGenerator {
+        private final Map<String, Material> materials = new java.util.concurrent.ConcurrentHashMap<>();
+        @Override public void generateNoise(WorldInfo info, Random random, int chunkX, int chunkZ, ChunkData data) {
+            int slot = slotAt(chunkX * 16 + 8, chunkZ * 16 + 8);
+            if (slot < 0) return;
+            Theme theme = theme(slot); int ox = chunkX * 16 - centreX(slot), oz = chunkZ * 16 - centreZ(slot), r = ArenaShape.radius(theme) + 4;
+            if (Math.abs(ox + 8) > r + 8 || Math.abs(oz + 8) > r + 8) return;
+            for (int bx = 0; bx < 16; bx++) for (int bz = 0; bz < 16; bz++) for (int y = ArenaShape.MIN_Y; y <= ArenaShape.MAX_Y; y++) {
+                String name = ArenaShape.block(theme, ox + bx, y, oz + bz);
+                if (name != null) data.setBlock(bx, FLOOR + y, bz, materials.computeIfAbsent(name, Material::valueOf));
+            }
+        }
+        @Override public boolean shouldGenerateNoise() { return false; }
+        @Override public boolean shouldGenerateSurface() { return false; }
+        @Override public boolean shouldGenerateCaves() { return false; }
+        @Override public boolean shouldGenerateDecorations() { return false; }
+        @Override public boolean shouldGenerateMobs() { return false; }
+        @Override public boolean shouldGenerateStructures() { return false; }
+        @Override public Location getFixedSpawnLocation(World world, Random random) { return new Location(world, 0.5, FLOOR + 1, -14.5); }
+        @Override public BiomeProvider getDefaultBiomeProvider(WorldInfo info) {
+            return new BiomeProvider() {
+                @Override public Biome getBiome(WorldInfo i, int x, int y, int z) { return Biome.PLAINS; }
+                @Override public List<Biome> getBiomes(WorldInfo i) { return List.of(Biome.PLAINS); }
+            };
+        }
+    }
+}

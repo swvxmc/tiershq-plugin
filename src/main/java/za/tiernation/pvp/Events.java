@@ -1,0 +1,116 @@
+package za.tiernation.pvp;
+
+import io.papermc.paper.chat.ChatRenderer;
+import io.papermc.paper.event.player.*;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.*;
+import org.bukkit.block.*;
+import org.bukkit.entity.*;
+import org.bukkit.event.*;
+import org.bukkit.event.block.*;
+import org.bukkit.event.entity.*;
+import org.bukkit.event.inventory.*;
+import org.bukkit.event.player.*;
+
+/** All game rules that come from events. Only acts inside the PvP world. */
+final class Events implements Listener {
+    private static final int BUILD_LIMIT = ArenaWorld.FLOOR + 24;
+    private final TierNationPvP plugin;
+    Events(TierNationPvP plugin) { this.plugin = plugin; }
+    private boolean ours(World w) { return w.equals(plugin.arenas.world); }
+    private boolean staff(Player p) { return p.getGameMode() == GameMode.CREATIVE && p.hasPermission("tiernation.admin"); }
+
+    @EventHandler public void join(PlayerJoinEvent e) { Player p = e.getPlayer(); plugin.profiles.of(p.getUniqueId(), p.getName()); plugin.toLobby(p); }
+    @EventHandler public void quit(PlayerQuitEvent e) { plugin.leave(e.getPlayer()); plugin.untag(e.getPlayer()); }
+    @EventHandler public void respawn(PlayerRespawnEvent e) { e.setRespawnLocation(plugin.arenas.lobby()); Bukkit.getScheduler().runTask(plugin, () -> { if (plugin.session(e.getPlayer()) == null) plugin.toLobby(e.getPlayer()); }); }
+    @EventHandler(ignoreCancelled = true) public void chat(AsyncChatEvent e) {
+        // Chat runs off the main thread, so use the tab name that was prepared on it.
+        Component name = e.getPlayer().playerListName();
+        e.renderer(ChatRenderer.viewerUnaware((source, display, message) -> name.append(Component.text(": ", NamedTextColor.DARK_GRAY)).append(message.colorIfAbsent(NamedTextColor.WHITE))));
+    }
+
+    /* ---------- fighting ---------- */
+    @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true) public void damage(EntityDamageEvent e) {
+        if (!ours(e.getEntity().getWorld())) return;
+        Entity attacker = e instanceof EntityDamageByEntityEvent by ? source(by.getDamager()) : null;
+        if (e.getEntity() instanceof Player victim) { Session s = plugin.session(victim); if (s == null || !s.damage(victim, e, attacker)) e.setCancelled(true); return; }
+        if (!(e.getEntity() instanceof Mannequin) && !(e.getEntity() instanceof Slime)) return;
+        if (e instanceof EntityDamageByEntityEvent by && by.getDamager() instanceof Player p && plugin.session(p) instanceof Training t && t.owns(e.getEntity())) t.hit(by); else e.setCancelled(true);
+    }
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void dealt(EntityDamageEvent e) { if (e.getEntity() instanceof Player p && plugin.session(p) instanceof Match m) m.dealt(p, e.getFinalDamage()); }
+    private static Entity source(Entity e) {
+        if (e instanceof Projectile p && p.getShooter() instanceof Entity s) return s;
+        if (e instanceof TNTPrimed t && t.getSource() != null) return t.getSource();
+        if (e instanceof AreaEffectCloud c && c.getSource() instanceof Entity s) return s;
+        return e;
+    }
+    @EventHandler public void attack(PrePlayerAttackEntityEvent e) {
+        if (!ours(e.getPlayer().getWorld())) return;
+        Session s = plugin.session(e.getPlayer());
+        if (s == null) { if (!staff(e.getPlayer())) e.setCancelled(true); }
+        else if (s instanceof Training t) { if (t.attacked(e.getAttacked())) e.setCancelled(true); }
+        else if (!s.active(e.getPlayer())) e.setCancelled(true);
+    }
+    @EventHandler(priority = EventPriority.HIGH) public void death(PlayerDeathEvent e) {
+        Session s = plugin.session(e.getPlayer()); if (!ours(e.getPlayer().getWorld())) return;
+        // Cancelling keeps the player in the arena: no death screen, no dropped items.
+        e.setCancelled(true); e.setReviveHealth(20);
+        if (s != null) s.died(e.getPlayer()); else plugin.toLobby(e.getPlayer());
+    }
+    @EventHandler public void botDeath(EntityDeathEvent e) {
+        if (!(e.getEntity() instanceof Mannequin) || !ours(e.getEntity().getWorld())) return;
+        e.getDrops().clear(); e.setDroppedExp(0);
+        for (Player p : Bukkit.getOnlinePlayers()) if (plugin.session(p) instanceof Training t && t.owns(e.getEntity())) t.botDied();
+    }
+    @EventHandler(ignoreCancelled = true) public void launch(ProjectileLaunchEvent e) {
+        if (!(e.getEntity().getShooter() instanceof Player p) || !ours(p.getWorld())) return;
+        Session s = plugin.session(p); if (s == null || !s.active(p)) { e.setCancelled(true); return; }
+        if (s instanceof Training t) t.launched(e.getEntity());
+    }
+    @EventHandler(ignoreCancelled = true) public void teleport(PlayerTeleportEvent e) {
+        if (e.getCause() != PlayerTeleportEvent.TeleportCause.ENDER_PEARL && e.getCause() != PlayerTeleportEvent.TeleportCause.CONSUMABLE_EFFECT) return;
+        if (!ours(e.getFrom().getWorld())) return;
+        Session s = plugin.session(e.getPlayer()); if (s == null || !s.active(e.getPlayer()) || !s.arena().inside(e.getTo())) e.setCancelled(true);
+    }
+
+    /* ---------- hands and menus ---------- */
+    @EventHandler public void interact(PlayerInteractEvent e) {
+        Player p = e.getPlayer(); if (!ours(p.getWorld()) || staff(p)) return;
+        Session s = plugin.session(p);
+        if (s != null) { if (!s.active(p)) { e.setUseItemInHand(Event.Result.DENY); e.setUseInteractedBlock(Event.Result.DENY); } return; }
+        e.setCancelled(true);
+        if (e.getAction().isRightClick() && e.getItem() != null) { if (e.getItem().getType() == Material.DIAMOND_SWORD) Ui.play(plugin, p); else if (e.getItem().getType() == Material.TARGET) Ui.train(plugin, p); }
+    }
+    @EventHandler public void click(InventoryClickEvent e) {
+        if (e.getInventory().getHolder() instanceof Ui.Menu m) { e.setCancelled(true); var run = e.getClickedInventory() == m.inv ? m.clicks.get(e.getSlot()) : null; if (run != null) Bukkit.getScheduler().runTask(plugin, () -> run.accept(e.getClick())); return; }
+        if (e.getWhoClicked() instanceof Player p && ours(p.getWorld()) && plugin.session(p) == null && !staff(p)) e.setCancelled(true);
+    }
+    @EventHandler public void drag(InventoryDragEvent e) { if (e.getInventory().getHolder() instanceof Ui.Menu) e.setCancelled(true); }
+    @EventHandler public void swap(PlayerSwapHandItemsEvent e) { if (ours(e.getPlayer().getWorld()) && plugin.session(e.getPlayer()) == null && !staff(e.getPlayer())) e.setCancelled(true); }
+    @EventHandler public void drop(PlayerDropItemEvent e) { Session s = plugin.session(e.getPlayer()); if (ours(e.getPlayer().getWorld()) && !staff(e.getPlayer()) && !(s instanceof Match m && m.active(e.getPlayer()))) e.setCancelled(true); }
+    @EventHandler public void food(FoodLevelChangeEvent e) { if (e.getEntity() instanceof Player p && ours(p.getWorld()) && !(plugin.session(p) instanceof Match)) e.setCancelled(true); }
+
+    /* ---------- the map: only blocks placed this round can be broken, and everything is put back ---------- */
+    private ArenaWorld.Arena arenaAt(Block b) { for (Player p : b.getWorld().getPlayers()) { Session s = plugin.session(p); if (s != null && s.arena().slot == ArenaWorld.slotAt(b.getX(), b.getZ())) return s.arena(); } return null; }
+    private boolean mayBuild(Player p, Block b) { Session s = plugin.session(p); return s != null && s.building() && s.active(p) && b.getY() <= BUILD_LIMIT && s.arena().inside(b.getLocation()); }
+    @EventHandler(ignoreCancelled = true) public void place(BlockPlaceEvent e) {
+        if (!ours(e.getBlock().getWorld()) || staff(e.getPlayer())) return;
+        if (!mayBuild(e.getPlayer(), e.getBlock())) { e.setCancelled(true); return; }
+        if (e instanceof BlockMultiPlaceEvent multi) for (BlockState st : multi.getReplacedBlockStates()) plugin.session(e.getPlayer()).arena().remember(st.getBlock(), st.getBlockData(), true);
+        else plugin.session(e.getPlayer()).arena().remember(e.getBlock(), e.getBlockReplacedState().getBlockData(), true);
+    }
+    @EventHandler(ignoreCancelled = true) public void breaks(BlockBreakEvent e) { if (ours(e.getBlock().getWorld()) && !staff(e.getPlayer()) && !(mayBuild(e.getPlayer(), e.getBlock()) && plugin.session(e.getPlayer()).arena().wasPlaced(e.getBlock()))) e.setCancelled(true); }
+    @EventHandler(ignoreCancelled = true) public void empty(PlayerBucketEmptyEvent e) { if (!ours(e.getBlock().getWorld()) || staff(e.getPlayer())) return; if (mayBuild(e.getPlayer(), e.getBlock())) plugin.session(e.getPlayer()).arena().remember(e.getBlock(), e.getBlock().getBlockData(), true); else e.setCancelled(true); }
+    @EventHandler(ignoreCancelled = true) public void fill(PlayerBucketFillEvent e) { if (ours(e.getBlock().getWorld()) && !staff(e.getPlayer()) && !(mayBuild(e.getPlayer(), e.getBlock()) && plugin.session(e.getPlayer()).arena().wasPlaced(e.getBlock()))) e.setCancelled(true); }
+    private void changing(Block b, Cancellable e) { if (!ours(b.getWorld())) return; var a = arenaAt(b); if (a == null) e.setCancelled(true); else a.remember(b, b.getBlockData(), false); }
+    @EventHandler(ignoreCancelled = true) public void flow(BlockFromToEvent e) { changing(e.getToBlock(), e); }
+    @EventHandler(ignoreCancelled = true) public void form(BlockFormEvent e) { changing(e.getBlock(), e); }
+    @EventHandler(ignoreCancelled = true) public void fade(BlockFadeEvent e) { changing(e.getBlock(), e); }
+    @EventHandler(ignoreCancelled = true) public void ignite(BlockIgniteEvent e) { changing(e.getBlock(), e); }
+    @EventHandler(ignoreCancelled = true) public void burn(BlockBurnEvent e) { if (ours(e.getBlock().getWorld())) e.setCancelled(true); }
+    @EventHandler(ignoreCancelled = true) public void decay(LeavesDecayEvent e) { if (ours(e.getBlock().getWorld())) e.setCancelled(true); }
+    @EventHandler(ignoreCancelled = true) public void change(EntityChangeBlockEvent e) { if (ours(e.getBlock().getWorld())) changing(e.getBlock(), e); }
+    @EventHandler(ignoreCancelled = true) public void boom(EntityExplodeEvent e) { if (ours(e.getLocation().getWorld())) e.blockList().removeIf(b -> { var a = arenaAt(b); return a == null || !a.wasPlaced(b); }); }
+    @EventHandler(ignoreCancelled = true) public void boom(BlockExplodeEvent e) { if (ours(e.getBlock().getWorld())) e.blockList().removeIf(b -> { var a = arenaAt(b); return a == null || !a.wasPlaced(b); }); }
+}

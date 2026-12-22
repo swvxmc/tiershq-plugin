@@ -1,0 +1,59 @@
+package za.tiernation.pvp;
+
+import com.google.gson.*;
+import com.google.gson.reflect.TypeToken;
+import java.io.IOException;
+import java.nio.file.*;
+import java.time.*;
+import java.util.*;
+
+/** Ratings, records and drill bests, plus the list of members whose website tier is shown. */
+public final class Profiles {
+    public static final class Rating { public int elo = Elo.START, wins, losses, streak; public int played() { return wins + losses; } }
+    public static final class Best { public double all, day; public String on = ""; }
+    public static final class Profile { public String name = "?"; public Map<String, Rating> ratings = new HashMap<>(); public Map<String, Best> drills = new HashMap<>(); }
+    private static final class Data { Map<UUID, Profile> players = new HashMap<>(); Map<UUID, String> allowed = new LinkedHashMap<>(); }
+    private static final ZoneId ZA = ZoneId.of("Africa/Johannesburg");
+    private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
+    private final Path file; private Data data = new Data(); private boolean dirty;
+    private final Object writing = new Object();
+
+    public Profiles(Path file) throws IOException {
+        this.file = file;
+        // An unreadable file stops the plugin instead of quietly starting everyone at zero.
+        if (Files.exists(file)) { Data read = gson.fromJson(Files.readString(file), new TypeToken<Data>() {}.getType()); if (read != null) data = read; }
+        if (data.players == null) data.players = new HashMap<>(); if (data.allowed == null) data.allowed = new LinkedHashMap<>();
+    }
+    public Profile of(UUID id, String name) { Profile p = data.players.computeIfAbsent(id, k -> new Profile()); if (name != null && !name.equals(p.name)) { p.name = name; dirty = true; } return p; }
+    public Rating rating(UUID id, String name, String kit, String siteTier) {
+        Rating r = of(id, name).ratings.computeIfAbsent(kit, k -> new Rating());
+        if (r.played() == 0) r.elo = Elo.seed(siteTier); // the website tier only decides where you start
+        return r;
+    }
+    public void touch() { dirty = true; }
+    public Map<UUID, String> allowed() { return data.allowed; }
+    public List<Profile> top(String kit, int n) {
+        return data.players.values().stream().filter(p -> p.ratings.containsKey(kit) && p.ratings.get(kit).played() > 0)
+            .sorted(Comparator.comparingInt((Profile p) -> p.ratings.get(kit).elo).reversed()).limit(n).toList();
+    }
+    /** Saves a drill score. Returns 2 for a new all-time best, 1 for today's best, 0 otherwise. */
+    public int drill(UUID id, String name, String key, double score) {
+        Best b = of(id, name).drills.computeIfAbsent(key, k -> new Best());
+        String today = LocalDate.now(ZA).toString();
+        if (!today.equals(b.on)) { b.on = today; b.day = 0; }
+        dirty = true;
+        int result = score > b.all ? 2 : score > b.day ? 1 : 0;
+        b.all = Math.max(b.all, score); b.day = Math.max(b.day, score);
+        return result;
+    }
+    /** Turns the data into text on the main thread; run the returned task anywhere. Null when nothing changed. */
+    public Runnable save() {
+        if (!dirty) return null;
+        dirty = false; String text = gson.toJson(data);
+        return () -> { synchronized (writing) { try {
+            Path tmp = file.resolveSibling(file.getFileName() + ".tmp"); Files.writeString(tmp, text);
+            if (Files.exists(file)) Files.copy(file, file.resolveSibling(file.getFileName() + ".bak"), StandardCopyOption.REPLACE_EXISTING);
+            Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) { throw new java.io.UncheckedIOException(e); } } };
+    }
+}

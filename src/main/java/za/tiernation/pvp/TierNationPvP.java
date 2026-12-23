@@ -191,7 +191,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "leave" -> { noRequeue(p); leave(p); }
             case "settings" -> { if (session(p) == null) Ui.settings(this, p); else p.sendMessage(Ui.bad("Change settings in spawn.")); }
             case "animation" -> {
-                RankShow s = switch (a.length == 0 ? "" : a[0].toLowerCase(Locale.ROOT)) { case "placed" -> new RankShow(RankShow.Kind.PLACED, "Iron", "Gold", 1000, 1248); case "rankup" -> new RankShow(RankShow.Kind.RANK_UP, "Emerald", "Diamond", 1541, 1559); case "demoted" -> new RankShow(RankShow.Kind.DEMOTED, "Gold", "Iron", 1181, 1168); default -> null; };
+                RankShow s = switch (a.length == 0 ? "" : a[0].toLowerCase(Locale.ROOT)) { case "placed" -> new RankShow(RankShow.Kind.PLACED, "LT5", "MT4", 1000, 1248); case "rankup" -> new RankShow(RankShow.Kind.RANK_UP, "MT3", "HT3", 1452, 1466); case "demoted" -> new RankShow(RankShow.Kind.DEMOTED, "HT4", "MT4", 1283, 1271); default -> null; };
                 if (s == null) p.sendMessage(Ui.bad("/animation <placed|rankup|demoted>")); else if (session(p) != null) p.sendMessage(Ui.bad("Try it in spawn.")); else s.play(this, p);
             }
             case "usage" -> p.sendMessage(Ui.line(usage(), NamedTextColor.AQUA));

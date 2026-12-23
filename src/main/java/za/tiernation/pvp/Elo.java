@@ -5,8 +5,12 @@ import java.util.List;
 /** Rating maths. No Bukkit here, so it can be tested on its own. */
 public final class Elo {
     public static final int START = 1000, FLOOR = 100, PLACEMENTS = 5;
+    /** The tested tiers on the website. It has no mid tiers. */
     public static final List<String> TIERS = List.of("HT1", "LT1", "HT2", "LT2", "HT3", "LT3", "HT4", "LT4", "HT5", "LT5");
-    private static final int[] SEED = {1900, 1800, 1700, 1600, 1475, 1350, 1225, 1125, 1050, 1000};
+    private static final int[] SEED = {1850, 1730, 1670, 1550, 1490, 1370, 1310, 1190, 1130, 1010};
+    /** In-game ranks from worst to best. Each is STEP Elo wide; LT5 is everything below MT5. */
+    public static final List<String> RANKS = List.of("LT5", "MT5", "HT5", "LT4", "MT4", "HT4", "LT3", "MT3", "HT3", "LT2", "MT2", "HT2", "LT1", "MT1", "HT1");
+    private static final int MT5 = 1040, STEP = 60;
     private Elo() {}
 
     /** Starting rating for a player with this website tier (null = unranked). */
@@ -22,9 +26,6 @@ public final class Elo {
         return (int) Math.max(FLOOR, mine + change);
     }
 
-    /** In-game rank name. On purpose not HT/LT, so it is never confused with a tested tier. */
-    public static String rank(int elo) {
-        if (elo >= 1750) return "Netherite"; if (elo >= 1550) return "Diamond"; if (elo >= 1350) return "Emerald";
-        if (elo >= 1175) return "Gold"; if (elo >= 1000) return "Iron"; return "Copper";
-    }
+    /** In-game rank for a rating. It is earned in ranked matches and never changes the tested tier on the website. */
+    public static String rank(int elo) { return RANKS.get(elo < MT5 ? 0 : Math.min(RANKS.size() - 1, 1 + (elo - MT5) / STEP)); }
 }

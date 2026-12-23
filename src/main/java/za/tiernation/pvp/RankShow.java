@@ -20,9 +20,8 @@ record RankShow(Kind kind, String from, String to, int oldElo, int elo) {
         if (played < Elo.PLACEMENTS || from.equals(to)) return null;
         return new RankShow(elo > oldElo ? Kind.RANK_UP : Kind.DEMOTED, from, to, oldElo, elo);
     }
-    static TextColor colour(String rank) {
-        return TextColor.color(switch (rank) { case "Netherite" -> 0xA98CC9; case "Diamond" -> 0x4FE3E0; case "Emerald" -> 0x3DDC74; case "Gold" -> 0xFFB43C; case "Iron" -> 0xD8DEE4; default -> 0xD9804A; });
-    }
+    /** Website tier colours; a mid tier sits between its low and high tier. */
+    static TextColor colour(String rank) { String n = rank.substring(2); return rank.startsWith("MT") ? TextColor.lerp(0.5f, Ui.tierColor("LT" + n), Ui.tierColor("HT" + n)) : Ui.tierColor(rank); }
 
     /** Letters drop in one by one, then a band of light sweeps across them twice. A demotion drains to dark red instead. */
     Component big(int t) {

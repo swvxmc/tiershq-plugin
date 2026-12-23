@@ -8,15 +8,16 @@ public class Checks {
   static boolean solid(String b){ return b!=null; }
   public static void main(String[] a) throws Exception {
     // Rank animations
-    is(RankShow.of(1170,1180,3)==null&&RankShow.of(1180,1190,9)==null,"no animation in placements or inside a rank");
-    is(RankShow.of(1180,1200,5).kind()==RankShow.Kind.PLACED&&RankShow.of(1170,1180,9).kind()==RankShow.Kind.RANK_UP&&RankShow.of(1180,1170,9).kind()==RankShow.Kind.DEMOTED,"placed, up, down");
+    is(RankShow.of(1150,1165,3)==null&&RankShow.of(1165,1180,9)==null,"no animation in placements or inside a rank");
+    is(RankShow.of(1180,1200,5).kind()==RankShow.Kind.PLACED&&RankShow.of(1150,1165,9).kind()==RankShow.Kind.RANK_UP&&RankShow.of(1165,1150,9).kind()==RankShow.Kind.DEMOTED,"placed, up, down");
     var plain=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
-    for(RankShow.Kind k:RankShow.Kind.values()){ RankShow r=new RankShow(k,"Gold","Iron",1181,1168); boolean same=true; for(int t=0;t<=RankShow.LENGTH;t++) if(plain.serialize(r.big(t)).length()!=k.word.length())same=false; String e=plain.serialize(r.small(RankShow.LENGTH)); is(same&&plain.serialize(r.big(RankShow.LENGTH)).equals(k.word)&&e.endsWith("IRON  1168 Elo"),k+" frames: "+e); }
+    for(RankShow.Kind k:RankShow.Kind.values()){ RankShow r=new RankShow(k,"HT4","MT4",1283,1271); boolean same=true; for(int t=0;t<=RankShow.LENGTH;t++) if(plain.serialize(r.big(t)).length()!=k.word.length())same=false; String e=plain.serialize(r.small(RankShow.LENGTH)); is(same&&plain.serialize(r.big(RankShow.LENGTH)).equals(k.word)&&e.endsWith("MT4  1271 Elo"),k+" frames: "+e); }
     // Elo
     is(Elo.after(1000,1000,true,10)==1012&&Elo.after(1000,1000,false,10)==988,"even match moves 12");
     is(Elo.after(1000,1000,true,0)==1024,"placements count double"); is(Elo.after(1900,1000,true,10)==1901,"a win always gains"); is(Elo.after(100,1500,false,10)==100,"floor");
     is(Elo.after(1000,1600,true,10)>Elo.after(1000,1200,true,10),"upsets pay more");
-    for(int i=1;i<10;i++) is(Elo.seed(Elo.TIERS.get(i-1))>Elo.seed(Elo.TIERS.get(i)),"seed order"); is(Elo.seed(null)==1000,"no tier");
+    for(int i=1;i<10;i++) is(Elo.seed(Elo.TIERS.get(i-1))>Elo.seed(Elo.TIERS.get(i)),"seed order"); is(Elo.seed(null)==1000&&Elo.rank(1000).equals("LT5"),"no tier"); for(String t:Elo.TIERS) is(Elo.rank(Elo.seed(t)).equals(t),"a "+t+" starts as "+t);
+    { var seen=new java.util.ArrayList<String>(); for(int e=100;e<3000;e++){String k=Elo.rank(e); if(seen.isEmpty()||!seen.get(seen.size()-1).equals(k))seen.add(k);} is(seen.equals(Elo.RANKS)&&seen.size()==15,"all 15 ranks in order"); }
     // Matchmaking
     UUID p=UUID.randomUUID(),q=UUID.randomUUID(),r=UUID.randomUUID(),s=UUID.randomUUID(); Matchmaker m=new Matchmaker();
     m.join("R:Sword",p,1000,0); m.join("R:Sword",q,1300,0); is(m.pairUp(1000).isEmpty(),"300 apart waits"); is(m.pairUp(16000).size()==1,"window grows"); is(m.size("R:Sword")==0,"paired players leave");
@@ -46,7 +47,7 @@ public class Checks {
     // Slots map to themselves everywhere inside an arena
     boolean slots=true; for(int n=0;n<=65;n++)for(int d=-104;d<=104;d+=26)if(ArenaWorld.slotAt(ArenaWorld.centreX(n)+d,ArenaWorld.centreZ(n)-d)!=n)slots=false; is(slots,"slot lookup");
     // Saved data survives a restart, broken data is refused
-    Path dir=Files.createTempDirectory("tn"),file=dir.resolve("players.json"); Profiles pr=new Profiles(file); var ra=pr.rating(p,"Juan","Sword","HT3"); is(ra.elo==1475,"seeded from HT3"); ra.elo=1500;ra.wins=1; pr.allowed().put(p,"Juan");
+    Path dir=Files.createTempDirectory("tn"),file=dir.resolve("players.json"); Profiles pr=new Profiles(file); var ra=pr.rating(p,"Juan","Sword","HT3"); is(ra.elo==1490,"seeded from HT3"); ra.elo=1500;ra.wins=1; pr.allowed().put(p,"Juan");
     is(pr.drill(p,"Juan","AIM:1",20)==2&&pr.drill(p,"Juan","AIM:1",10)==0&&pr.drill(p,"Juan","AIM:1",25)==2,"drill bests"); pr.save().run(); is(pr.save()==null,"nothing to save twice");
     Profiles b=new Profiles(file); is(b.rating(p,"Juan","Sword","HT1").elo==1500,"seed ignored after a match"); is(b.allowed().containsKey(p)&&b.top("Sword",5).size()==1,"reloaded");
     Files.writeString(file,"{broken"); boolean threw=false; try{new Profiles(file);}catch(Exception e){threw=true;} is(threw,"broken file refused");

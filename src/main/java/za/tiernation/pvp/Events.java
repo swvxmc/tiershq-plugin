@@ -62,6 +62,15 @@ final class Events implements Listener {
         Bukkit.getScheduler().runTask(plugin, () -> { if (!p.isOnline()) return; org.bukkit.util.Vector v = p.getVelocity();
             p.setVelocity(new org.bukkit.util.Vector(Math.abs(v.getX()) > Math.abs(push.getX()) ? v.getX() : push.getX(), Math.max(v.getY(), push.getY()), Math.abs(v.getZ()) > Math.abs(push.getZ()) ? v.getZ() : push.getZ())); });
     }
+    /**
+     * Axe stun: the hit that breaks a shield leaves the defender open, so the next hit (the second click) lands as a fresh hit
+     * with full damage and full upward knockback, as in vanilla. Paper otherwise counts the blocked hit as damage taken and the
+     * follow-up lands inside the hurt cooldown with no knockback.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void stun(io.papermc.paper.event.player.PlayerShieldDisableEvent e) {
+        Player v = e.getPlayer(); if (!ours(v.getWorld()) || plugin.session(v) == null) return;
+        Bukkit.getScheduler().runTask(plugin, () -> { if (v.isOnline()) { v.setNoDamageTicks(0); v.setLastDamage(0); } });
+    }
     @EventHandler public void attack(PrePlayerAttackEntityEvent e) {
         if (!ours(e.getPlayer().getWorld())) return;
         Session s = plugin.session(e.getPlayer());

@@ -43,7 +43,7 @@ final class PearlCatch {
                     if (p.isOnline() && p.teleport(at, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.ENDER_PEARL, io.papermc.paper.entity.TeleportFlag.Relative.VELOCITY_X, io.papermc.paper.entity.TeleportFlag.Relative.VELOCITY_Y, io.papermc.paper.entity.TeleportFlag.Relative.VELOCITY_Z)) {
                         // You keep the pearl's speed and get the wind burst's lift on top. Sent now and again next tick, so the teleport can't wipe it.
                         Vector go = carry.clone().setY(Math.max(-0.6, Math.min(carry.getY(), MAX_UP))); // only the pearl's own speed: no extra boost upward
-                        p.setVelocity(go); p.setFallDistance(0); p.setCooldown(Material.ENDER_PEARL, 20); p.setCooldown(Material.WIND_CHARGE, 10);
+                        p.setVelocity(go); p.setFallDistance(0); // cooldowns stay as the throws left them: a catch never resets them to full
                         Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) p.setVelocity(go.clone().setY(go.getY() - 0.08)); });
                         p.getWorld().playSound(at, Sound.ENTITY_PLAYER_TELEPORT, 1, 1); p.getWorld().playSound(at, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1, 1);
                         p.getWorld().spawnParticle(Particle.GUST_EMITTER_SMALL, at.clone().add(0, -0.4, 0), 1); p.getWorld().spawnParticle(Particle.PORTAL, at, 30, 0.3, 0.6, 0.3, 0.2);

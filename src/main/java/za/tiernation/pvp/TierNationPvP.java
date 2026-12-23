@@ -72,7 +72,7 @@ public final class TierNationPvP extends JavaPlugin {
         p.closeInventory(); p.setGameMode(mode); p.getInventory().clear(); p.setItemOnCursor(null);
         for (PotionEffect e : p.getActivePotionEffects()) p.removePotionEffect(e.getType());
         p.setHealth(p.getAttribute(Attribute.MAX_HEALTH).getValue()); p.setAbsorptionAmount(0); p.setFoodLevel(20); p.setSaturation(5); p.setExhaustion(0);
-        p.setFireTicks(0); p.setFreezeTicks(0); p.setFallDistance(0); p.setVelocity(new org.bukkit.util.Vector()); p.setLevel(0); p.setExp(0); p.setArrowsInBody(0); p.setNoDamageTicks(0); p.setGliding(false);
+        p.setCollidable(true); p.setFireTicks(0); p.setFreezeTicks(0); p.setFallDistance(0); p.setVelocity(new org.bukkit.util.Vector()); p.setLevel(0); p.setExp(0); p.setArrowsInBody(0); p.setNoDamageTicks(0); p.setGliding(false);
         for (Material m : List.of(Material.ENDER_PEARL, Material.WIND_CHARGE, Material.SHIELD)) p.setCooldown(m, 0);
     }
     void toLobby(Player p) {
@@ -312,6 +312,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "kits" -> { if (!busy(p)) editor.list(p); }
             case "trims" -> { if (!busy(p)) editor.trims(p, 0, null); }
             case "leave" -> { noRequeue(p); leave(p); }
+            case "spawn" -> { noRequeue(p); if (session(p) != null) { leave(p); if (session(p) != null) toLobby(p); } else if (queue.entry(p.getUniqueId()) != null) p.teleport(arenas.lobby()); else toLobby(p); p.sendMessage(Ui.line("Sent to spawn.", NamedTextColor.GREEN)); }
             case "settings" -> { if (session(p) == null) Ui.settings(this, p); else p.sendMessage(Ui.bad("Change settings in spawn.")); }
             case "animation" -> {
                 RankShow s = switch (a.length == 0 ? "" : a[0].toLowerCase(Locale.ROOT)) { case "placed" -> new RankShow(RankShow.Kind.PLACED, "LT5", "MT4", 1000, 1248); case "rankup" -> new RankShow(RankShow.Kind.RANK_UP, "HT4", "LT3", 1334, 1351); case "demoted" -> new RankShow(RankShow.Kind.DEMOTED, "HT4", "MT4", 1283, 1271); default -> null; };

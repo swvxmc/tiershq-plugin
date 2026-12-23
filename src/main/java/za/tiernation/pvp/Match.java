@@ -99,14 +99,14 @@ public final class Match implements Session {
     private void win(int w, String how) {
         score[w]++; lastWinner = w; state = State.BREAK; clock = 60;
         Player loser = players[1 - w];
-        burst(loser.getLocation()); TierNationPvP.fresh(loser, GameMode.SPECTATOR); players[w].setFireTicks(0);
+        burst(loser.getLocation()); ghost(loser); players[w].setFireTicks(0);
         if (score[w] >= toWin) { finish(w, false); return; } // the last round: straight to the result, then the lobby
         for (Player p : players) { boolean won = p.equals(players[w]); Ui.title(p, Ui.banner(won ? "ROUND WON" : "ROUND LOST", won ? NamedTextColor.GREEN : NamedTextColor.RED, "\u2694"), Ui.score("Score: ", score[index(p)], score[1 - index(p)], how), 2, 35, 8); }
     }
 
     private void finish(int w, boolean forfeit) {
         if (state == State.OVER) return;
-        state = State.OVER; clock = 50;
+        state = State.OVER; clock = 20 * 12;
         Player a = players[w], b = players[1 - w];
         String result = Math.max(score[0], score[1]) + "-" + Math.min(score[0], score[1]);
         if (forfeit) result = "forfeit";
@@ -115,7 +115,17 @@ public final class Match implements Session {
         if (b.isOnline()) Ui.title(b, Ui.banner("DEFEAT", NamedTextColor.RED, "\u2620"), forfeit ? Component.text("You left", NamedTextColor.GRAY) : away, 2, 50, 8);
         if (!forfeit) for (Player p : players) if (p.isOnline()) p.sendMessage(Ui.score("Final Score: ", score[index(p)], score[1 - index(p)], null));
         a.playSound(a, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1, 1);
+        for (Player p : players) if (p.isOnline() && plugin.session(p) == this) { ghost(p); var i = p.getInventory(); i.setItem(0, Ui.hotbar(Material.LIME_DYE, "Requeue", (ranked ? "Ranked " : "") + kit + " again")); i.setItem(8, Ui.hotbar(Material.RED_DYE, "Back to Lobby", "Go to spawn now")); i.setHeldItemSlot(0); }
         if (ranked) { plugin.rate(a, b, kit); for (Player p : players) if (!(forfeit && p.equals(b))) plugin.requeue(p, kit); }
+    }
+    /** After dying you stay where you died and can fly around and watch, but can't touch anything. */
+    static void ghost(Player p) { TierNationPvP.fresh(p, GameMode.ADVENTURE); p.setAllowFlight(true); p.setFlying(true); p.setCollidable(false); }
+    boolean over() { return state == State.OVER; }
+    /** The Requeue and Back to Lobby buttons after a match. */
+    void button(Player p, Material m) {
+        if (state != State.OVER || plugin.session(p) != this) return;
+        plugin.noRequeue(p); plugin.toLobby(p);
+        if (m == Material.LIME_DYE) plugin.join(p, kit, ranked);
     }
     /** PvPHQ's death: the body bursts into dark red chunks and white bone bits with a crunch. */
     static void burst(Location l) {

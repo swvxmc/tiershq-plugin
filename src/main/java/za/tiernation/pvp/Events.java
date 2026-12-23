@@ -124,6 +124,7 @@ final class Events implements Listener {
     @EventHandler public void interact(PlayerInteractEvent e) {
         Player p = e.getPlayer(); if (!ours(p.getWorld()) || staff(p)) return;
         Session s = plugin.session(p);
+        if (s instanceof Match m && m.over() && e.getAction().isRightClick() && e.getItem() != null && (e.getItem().getType() == Material.LIME_DYE || e.getItem().getType() == Material.RED_DYE)) { e.setCancelled(true); Material type = e.getItem().getType(); Bukkit.getScheduler().runTask(plugin, () -> m.button(p, type)); return; }
         if (s != null) { if (!s.active(p)) { e.setUseItemInHand(Event.Result.DENY); e.setUseInteractedBlock(Event.Result.DENY); } return; }
         e.setCancelled(true);
         if (e.getAction().isRightClick() && e.getItem() != null) { switch (e.getItem().getType()) { case IRON_SWORD -> Ui.queue(plugin, p, false); case GOLDEN_SWORD -> Ui.queue(plugin, p, true); case COMPASS -> Ui.settings(plugin, p); case DIAMOND_SWORD -> Ui.play(plugin, p); case NETHERITE_AXE -> Ui.duelPlayers(plugin, p); case NETHER_STAR -> Ui.ffa(plugin, p); case ZOMBIE_HEAD -> Ui.bot(plugin, p, 3); case BOOK -> plugin.editor.list(p); case TARGET -> Ui.train(plugin, p); case GOLD_INGOT -> Ui.top(plugin, p); case COMPARATOR -> Ui.settings(plugin, p); default -> {} } }

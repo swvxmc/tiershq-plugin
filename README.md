@@ -3,7 +3,7 @@
 Paper plugin for Minecraft 1.21.11 (Java 21). Website tiers in game, ranked 1v1s with a drop start, bots and drills.
 
 ## Install
-1. Put `TierNationPvP-2.0.0.jar` in the server's `plugins` folder and restart (don't use /reload).
+1. Put `TierNationPvP-2.1.0.jar` in the server's `plugins` folder and restart (don't use /reload).
 2. Keep `online-mode=true` in `server.properties`. Ranked stays off on cracked servers.
 3. Use a server of its own: everyone who joins is sent to the PvP lobby with a cleared inventory.
 4. In game, as an operator: `/tier allow <player>` for each member who should show their website tier.
@@ -39,4 +39,11 @@ Paper plugin for Minecraft 1.21.11 (Java 21). Website tiers in game, ranked 1v1s
 - New drills in `/train`: stun slam, shield break, lunge, hotbar and quick heal.
 - `/role <player> <owner|admin|staff|tester|media|booster|vip|none>` gives a rank badge. Ranks listed under `trims` in config.yml may use `/trims`.
 - `/kits` lets players keep their own layout for every kit.
-- The texture pack is drawn by `pack/build.py` and sent over the Minecraft port itself. Players who decline see plain text.
+
+## New in 2.1
+- No texture pack: rank badges and tiers are plain coloured text, tiers with their gamemode icon.
+- Spawn is a harbour town on an island, with piers, two ships, market stalls, houses and palms.
+- The drop: the glass floor flashes, shatters from the middle out, and dust bursts where you land.
+- PROMOTED, DEMOTED and PLACED in the style of the reference video; round and match titles to match.
+- Stun slam bot (Spear Mace): a Lunge Mace Bot with a shield. Streak counter, F to reset.
+- Pearl catching: a wind charge thrown along the same line as your pearl within half a second finds it. One catch per pearl.

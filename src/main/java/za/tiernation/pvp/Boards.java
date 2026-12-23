@@ -19,7 +19,7 @@ final class Boards {
     void join(Player p) {
         Scoreboard b = Bukkit.getScoreboardManager().getNewScoreboard(); boards.put(p.getUniqueId(), b); shown.remove(p.getUniqueId()); health.remove(p.getUniqueId());
         Objective hp = b.registerNewObjective("tn_health", Criteria.DUMMY, Component.text("❤", NamedTextColor.RED)); hp.setDisplaySlot(DisplaySlot.BELOW_NAME);
-        Objective side = b.registerNewObjective("tn_side", Criteria.DUMMY, Component.text("TIER", NamedTextColor.WHITE, TextDecoration.BOLD).append(Component.text("NATION", BLUE, TextDecoration.BOLD))); side.numberFormat(NumberFormat.blank());
+        Objective side = b.registerNewObjective("tn_side", Criteria.DUMMY, Component.text("TIERNATION", BLUE, TextDecoration.BOLD).append(Component.text(" PVP", NamedTextColor.WHITE, TextDecoration.BOLD))); side.numberFormat(NumberFormat.blank());
         for (Player o : Bukkit.getOnlinePlayers()) { team(b, o, plugin.badge(o)); hp.getScore(o.getName()).setScore(points(o)); }
         p.setScoreboard(b);
     }
@@ -43,18 +43,30 @@ final class Boards {
             if (old.isEmpty()) o.setDisplaySlot(DisplaySlot.SIDEBAR); shown.put(p.getUniqueId(), now);
         }
     }
-    private static Component row(String label, Component value) { return Component.text(" " + Glyphs.caps(label) + " ", NamedTextColor.GRAY).append(value); }
+    private static final TextColor LABEL = TextColor.color(0xAAAAAA), DIM = TextColor.color(0x555555);
+    private static Component row(String label, Component value) { return Component.text("  " + label + ": ", LABEL).append(value); }
     private static Component row(String label, Object value) { return row(label, Component.text(String.valueOf(value), NamedTextColor.WHITE)); }
+    private static Component head(String text, TextColor dot) { return Component.text("\u25CF ", dot).append(Component.text(text, NamedTextColor.WHITE, TextDecoration.BOLD)); }
+    private static String cap(String s) { return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1); }
+    private static Component ping(int ms) { return Component.text(ms + "ms", ms < 60 ? NamedTextColor.GREEN : ms < 150 ? NamedTextColor.YELLOW : NamedTextColor.RED); }
+    /** Short and tidy: who you are, what you're doing, and the server, with a blank line between each part. */
     private List<Component> lines(Player p, int fighting, int queued) {
         List<Component> l = new ArrayList<>(); Session s = plugin.session(p);
-        l.add(Component.text(LocalDate.now(ZoneId.of("Africa/Johannesburg")).format(DATE), NamedTextColor.GRAY)); l.add(Component.empty());
-        if (s != null) { for (String[] i : s.info(p)) l.add(row(i[0], i[1])); l.add(row("ping", p.getPing() + "ms")); }
-        else {
+        l.add(Component.text(LocalDate.now(ZoneId.of("Africa/Johannesburg")).format(DATE), DIM)); l.add(Component.empty());
+        if (s != null && !s.info(p).isEmpty()) {
+            List<String[]> info = s.info(p); l.add(head(cap(info.get(0)[0]) + " " + info.get(0)[1], NamedTextColor.RED));
+            for (int i = 1; i < info.size(); i++) l.add(row(cap(info.get(i)[0]), info.get(i)[1]));
+            l.add(row("Ping", ping(p.getPing())));
+        } else {
             Role r = plugin.role(p); var e = plugin.tiers(p); var t = e == null ? null : TierFeed.best(e, null);
-            l.add(Component.text("● ", NamedTextColor.GREEN).append(Component.text(p.getName(), NamedTextColor.WHITE)));
-            l.add(row("rank", r == null ? Component.text("Member", NamedTextColor.WHITE) : r.badge())); l.add(row("tier", t == null ? Component.text("Untested", NamedTextColor.WHITE) : Glyphs.tier(t.getValue()))); l.add(row("ping", p.getPing() + "ms"));
-            l.add(Component.text(" ")); l.add(row("online", Bukkit.getOnlinePlayers().size())); l.add(row("in fight", fighting)); l.add(row("in queue", queued));
+            l.add(head(p.getName(), NamedTextColor.GREEN));
+            l.add(row("Rank", r == null ? Component.text("Member", NamedTextColor.WHITE) : Component.text(r.title(), r.colour)));
+            l.add(row("Tier", t == null ? Component.text("Untested", NamedTextColor.WHITE) : Component.empty().append(Kits.sprite(t.getKey())).append(Component.text(" " + t.getValue(), Ui.tierColor(t.getValue())))));
+            l.add(row("Ping", ping(p.getPing())));
+            var q = plugin.queue.entry(p.getUniqueId()); if (q != null) l.add(row("Queue", Component.text((System.currentTimeMillis() - q.since()) / 1000 + "s", NamedTextColor.YELLOW)));
         }
+        l.add(Component.text(" "));
+        l.add(head("Server", BLUE)); l.add(row("Online", Bukkit.getOnlinePlayers().size())); l.add(row("In queue", queued)); l.add(row("In fight", fighting));
         l.add(Component.text("  ")); l.add(Component.text(plugin.getConfig().getString("address", "tiernationpvp.duckdns.org"), BLUE)); return l;
     }
 }

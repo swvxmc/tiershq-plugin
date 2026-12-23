@@ -32,8 +32,3 @@ owners: [SwvXMC]
 # Ranks that may use armor trims: owner, admin, staff, tester, media, booster, vip
 trims: [owner, admin, media]
 
-pack:
-  # Rank badges and the scrolling tier animation. Players can say no and will see plain text instead.
-  enabled: true
-  # Leave empty to use the address each player joined with.
-  address: ''

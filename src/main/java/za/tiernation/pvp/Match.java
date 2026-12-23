@@ -13,7 +13,7 @@ public final class Match implements Session {
     enum State { LOADING, COUNTDOWN, FIGHT, BREAK, OVER }
     private static final int COUNT_SECONDS = 5, DROP_LIMIT = 20 * 8;
     private final TierNationPvP plugin; private final ArenaWorld.Arena arena; private final String kit; private final boolean ranked;
-    private final Player[] players; private final int[] score = new int[2]; private final double[] dealt = new double[2]; private final boolean[] landed = new boolean[2];
+    private final Player[] players; private final int[] score = new int[2]; private final double[] dealt = new double[2]; private final boolean[] landed = new boolean[2], thud = new boolean[2]; private int shatter = -1;
     private State state = State.LOADING; private int clock, round, lastWinner = -1; private final int toWin, roundTicks;
 
     Match(TierNationPvP plugin, ArenaWorld.Arena arena, Player red, Player blue, String kit, boolean ranked, int firstTo) {
@@ -37,7 +37,7 @@ public final class Match implements Session {
     @Override public List<String[]> info(Player p) { return List.of(new String[]{ranked ? "ranked" : "duel", kit}, new String[]{"against", other(p).getName()}, new String[]{"score", score[index(p)] + " - " + score[1 - index(p)]}, new String[]{"first to", "" + toWin}, new String[]{"their ping", other(p).getPing() + "ms"}); }
 
     private void beginRound() {
-        state = State.COUNTDOWN; clock = COUNT_SECONDS * 20; round++; Arrays.fill(dealt, 0); Arrays.fill(landed, false); lastWinner = -1;
+        state = State.COUNTDOWN; clock = COUNT_SECONDS * 20; round++; Arrays.fill(dealt, 0); Arrays.fill(landed, false); Arrays.fill(thud, false); shatter = -1; lastWinner = -1;
         arena.reset();
         for (int i = 0; i < 2; i++) {
             Player p = players[i]; TierNationPvP.fresh(p, GameMode.SURVIVAL); plugin.kits.give(p, kit);
@@ -49,18 +49,23 @@ public final class Match implements Session {
         if (state == State.LOADING || state == State.OVER) { if (state == State.OVER && --clock <= 0) close(); return; }
         clock--;
         if (state == State.COUNTDOWN) {
-            if (clock > 0 && clock % 20 == 0) { int s = clock / 20; for (Player p : players) { Ui.title(p, Component.text(s, s <= 2 ? NamedTextColor.RED : NamedTextColor.YELLOW), Component.text("First to " + toWin + "  |  " + score[index(p)] + " - " + score[1 - index(p)], NamedTextColor.GRAY), 0, 22, 4); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 1, 1); } }
+            if (clock > 0 && clock % 20 == 0) { int s = clock / 20; for (Player p : players) { Ui.title(p, Component.text(s, s <= 2 ? NamedTextColor.RED : NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.BOLD), Component.text("Round " + round + "  |  First to " + toWin, NamedTextColor.GRAY), 0, 22, 4); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, s <= 1 ? 2f : 1f); } arena.flashFloor(s <= 2); }
+            if (clock > 0 && clock % 20 == 3) arena.dropFloor(false);
             if (clock <= 0) {
-                state = State.FIGHT; clock = roundTicks; arena.dropFloor(true);
-                for (Player p : players) { p.setFallDistance(0); Ui.title(p, Component.text("DROP!", NamedTextColor.GREEN), Component.empty(), 0, 15, 8); p.playSound(p, Sound.BLOCK_PISTON_CONTRACT, 1, 0.8f); }
+                state = State.FIGHT; clock = roundTicks; shatter = 0;
+                for (Player p : players) { p.setFallDistance(0); Ui.title(p, Component.text("DROP!", NamedTextColor.GREEN, net.kyori.adventure.text.format.TextDecoration.BOLD), Component.empty(), 0, 15, 8); p.playSound(p, Sound.ENTITY_BREEZE_WIND_BURST, 1, 0.8f); }
             }
             return;
         }
         if (state == State.BREAK) { if (clock <= 0) { if (Math.max(score[0], score[1]) >= toWin) finish(lastWinner, false); else beginRound(); } return; }
+        // The glass breaks from the middle outwards, one ring a tick, then both fall in.
+        if (shatter >= 0 && shatter <= 2) { arena.shatter(shatter); if (shatter == 2) for (Player p : players) if (!landed[index(p)]) p.setVelocity(p.getVelocity().setY(-0.35)); shatter++; }
         int gone = roundTicks - clock;
         for (int i = 0; i < 2; i++) {
             Player p = players[i];
             if (!landed[i] && gone > 5 && (gone > DROP_LIMIT || (p.getLocation().getY() < ArenaWorld.FLOOR + 20 && (p.isOnGround() || p.isInWater())))) landed[i] = true;
+            if (!landed[i] && gone % 2 == 0) p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation().add(0, 0.2, 0), 3, 0.2, 0.1, 0.2, 0.01);
+            if (landed[i] && !thud[i]) { thud[i] = true; land(p); }
             if (!arena.inside(p.getLocation())) { p.setFallDistance(0); int x = i == 0 ? -10 : 10; p.teleport(arena.at(x + 0.5, ArenaShape.ground(arena.theme, x, 0) + 1, 0.5, i == 0 ? -90 : 90)); }
         }
         if (clock % 20 == 0) {
@@ -73,6 +78,13 @@ public final class Match implements Session {
         }
     }
 
+    /** Dust bursts out of the ground where you land, with a heavy thump, and the fight starts for you. */
+    private void land(Player p) {
+        var l = p.getLocation(); var under = l.clone().add(0, -0.5, 0).getBlock().getBlockData(); if (under.getMaterial().isAir()) under = Material.DIRT.createBlockData();
+        p.getWorld().spawnParticle(Particle.BLOCK, l.clone().add(0, 0.1, 0), 60, 1.2, 0.1, 1.2, 0.2, under); p.getWorld().spawnParticle(Particle.CLOUD, l.clone().add(0, 0.2, 0), 16, 0.8, 0.05, 0.8, 0.06);
+        p.getWorld().playSound(l, Sound.BLOCK_HEAVY_CORE_PLACE, 1, 0.7f); p.getWorld().playSound(l, Sound.ENTITY_GENERIC_BIG_FALL, 0.8f, 0.8f);
+        Ui.title(p, Component.empty(), Component.text("FIGHT!", NamedTextColor.RED, net.kyori.adventure.text.format.TextDecoration.BOLD), 0, 14, 8);
+    }
     @Override public boolean damage(Player victim, EntityDamageEvent e, Entity attacker) {
         int v = index(victim);
         if (state != State.FIGHT) return false;
@@ -88,7 +100,7 @@ public final class Match implements Session {
         Player loser = players[1 - w];
         TierNationPvP.fresh(loser, GameMode.SPECTATOR); players[w].setFireTicks(0);
         arena.world().strikeLightningEffect(loser.getLocation());
-        for (Player p : players) Ui.title(p, p.equals(players[w]) ? Component.text("Round won", NamedTextColor.GREEN) : Component.text("Round lost", NamedTextColor.RED), Component.text(score[index(p)] + " - " + score[1 - index(p)] + (how == null ? "" : "  (" + how + ")"), NamedTextColor.GRAY), 2, 35, 8);
+        for (Player p : players) { boolean won = p.equals(players[w]); Ui.title(p, Ui.banner(won ? "ROUND WON" : "ROUND LOST", won ? NamedTextColor.GREEN : NamedTextColor.RED, "\u2694"), Ui.score("Score: ", score[index(p)], score[1 - index(p)], how), 2, 35, 8); }
     }
 
     private void finish(int w, boolean forfeit) {
@@ -97,8 +109,8 @@ public final class Match implements Session {
         Player a = players[w], b = players[1 - w];
         String result = Math.max(score[0], score[1]) + "-" + Math.min(score[0], score[1]);
         if (forfeit) result = "forfeit";
-        Ui.title(a, Component.text("VICTORY", NamedTextColor.GOLD), Component.text(kit + "  " + result, NamedTextColor.GRAY), 2, 40, 8);
-        if (b.isOnline()) Ui.title(b, Component.text("DEFEAT", NamedTextColor.RED), Component.text(kit + "  " + result, NamedTextColor.GRAY), 2, 40, 8);
+        Ui.title(a, Ui.banner("VICTORY", NamedTextColor.GOLD, "\u2605"), forfeit ? Component.text("They left", NamedTextColor.GRAY) : Ui.score("Final Score: ", score[w], score[1 - w], null), 2, 40, 8);
+        if (b.isOnline()) Ui.title(b, Ui.banner("DEFEAT", NamedTextColor.RED, "\u2620"), forfeit ? Component.text("You left", NamedTextColor.GRAY) : Ui.score("Final Score: ", score[1 - w], score[w], null), 2, 40, 8);
         a.playSound(a, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1, 1);
         if (ranked) { plugin.rate(a, b, kit); for (Player p : players) if (!(forfeit && p.equals(b))) plugin.requeue(p, kit); }
     }

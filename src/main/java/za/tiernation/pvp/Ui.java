@@ -18,8 +18,13 @@ final class Ui {
     static Component bad(String text) { return line(text, NamedTextColor.RED); }
     static void title(Player p, Component big, Component small, int in, int stay, int out) { p.showTitle(Title.title(big, small, Title.Times.times(Duration.ofMillis(in * 50L), Duration.ofMillis(stay * 50L), Duration.ofMillis(out * 50L)))); }
     /** The same colours as the TierNation Tagger mod. */
-    static TextColor tierColor(String tier) { return TextColor.color(switch (tier) { case "HT1" -> 0xFFD700; case "LT1" -> 0xFFA928; case "HT2" -> 0xFF5C5C; case "LT2" -> 0xE0707A; case "HT3" -> 0xB07CFF; case "LT3" -> 0x8F9DFF; case "HT4" -> 0x55C7FF; case "LT4" -> 0x5ED6C2; case "HT5" -> 0xB5BCC4; default -> 0x8A9099; }); }
+    static TextColor tierColor(String tier) { if (tier.startsWith("MT")) return RankShow.colour(tier);
+        return tierColorOf(tier); }
+    private static TextColor tierColorOf(String tier) { return TextColor.color(switch (tier) { case "HT1" -> 0xFFD700; case "LT1" -> 0xFFA928; case "HT2" -> 0xFF5C5C; case "LT2" -> 0xE0707A; case "HT3" -> 0xB07CFF; case "LT3" -> 0x8F9DFF; case "HT4" -> 0x55C7FF; case "LT4" -> 0x5ED6C2; case "HT5" -> 0xB5BCC4; default -> 0x8A9099; }); }
     static Component plain(String text, TextColor color) { return Component.text(text, color).decoration(TextDecoration.ITALIC, false); }
+    /** A heading with a symbol either side, like the round and match titles in the video. */
+    static Component banner(String word, TextColor color, String symbol) { return Component.text(symbol + " ", TextColor.lerp(0.35f, color, NamedTextColor.WHITE)).append(Component.text(word, color, TextDecoration.BOLD)).append(Component.text(" " + symbol, TextColor.lerp(0.35f, color, NamedTextColor.WHITE))); }
+    static Component score(String label, int mine, int theirs, String how) { return Component.text(label, NamedTextColor.WHITE).append(Component.text(mine, NamedTextColor.GREEN)).append(Component.text(" - ", NamedTextColor.GRAY)).append(Component.text(theirs, NamedTextColor.RED)).append(Component.text(how == null ? "" : "  (" + how + ")", NamedTextColor.GRAY)); }
     static ItemStack icon(Material m, Component name, String... lore) {
         ItemStack i = new ItemStack(m);
         i.editMeta(meta -> { meta.displayName(name.decoration(TextDecoration.ITALIC, false)); meta.lore(Arrays.stream(lore).map(l -> (Component) Component.text(l, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)).toList()); meta.addItemFlags(ItemFlag.values()); });
@@ -58,7 +63,7 @@ final class Ui {
         Menu m = new Menu(mode.title, 3); m.put(4, icon(mode.icon, Component.text(mode.title, NamedTextColor.GOLD), mode.about), null);
         for (int level = 0; level < 3; level++) {
             int lv = level; var best = plugin.profiles.of(p.getUniqueId(), p.getName()).drills.get(mode.name() + ":" + level); boolean today = best != null && java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg")).toString().equals(best.on);
-            m.put(11 + level * 2, icon(DYE[level], Component.text(Training.LEVELS[level], LEVEL[level]), "Today: " + (today ? (int) best.day : "-"), "All-time: " + (best == null ? "-" : (int) best.all), "", "Click to start"), c -> { p.closeInventory(); plugin.train(p, mode, lv); });
+            m.put(11 + level * 2, icon(DYE[level], Component.text(Training.LEVELS[level], LEVEL[level]), mode == Training.Mode.STUN ? "Best streak today: " + (today ? (int) best.day : "-") : "Today: " + (today ? (int) best.day : "-"), mode == Training.Mode.STUN ? "Best streak ever: " : "All-time: " + (best == null ? "-" : (int) best.all), "", "Click to start"), c -> { p.closeInventory(); if (mode == Training.Mode.STUN) plugin.stun(p, lv); else plugin.train(p, mode, lv); });
         }
         m.put(22, icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> train(plugin, p)); p.openInventory(m.inv);
     }

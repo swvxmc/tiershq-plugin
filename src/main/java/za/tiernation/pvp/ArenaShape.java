@@ -20,7 +20,7 @@ public final class ArenaShape {
     public static final int GRASS_RADIUS = 99;
     /** Playable radius of every other arena (about 130 blocks across). */
     public static final int RADIUS = 66;
-    public static final int LOBBY_RADIUS = 44;
+    public static final int LOBBY_RADIUS = 72;
     public static final int SMALL_RADIUS = 24;
     /** The fighting floor inside this radius is completely flat. */
     public static final int FLAT = 42;
@@ -290,21 +290,35 @@ public final class ArenaShape {
         return null;
     }
 
-    /* ---------- the lobby: a citadel court on a floating island ---------- */
+    /* ---------- the lobby: a harbour town on an island, with ships at the piers ---------- */
     /** Where the two menu portals stand (their middle), left and right of the great sword as you walk in. */
     public static final int PORTAL_X = 17, PORTAL_Z = 9;
+    /** Land ends here; the sea runs from here to the sea wall. */
+    static final int ISLAND = 46, PIER_END = 61;
+    private static final String[][] STALLS = {{"RED_WOOL", "WHITE_WOOL"}, {"LIGHT_BLUE_WOOL", "WHITE_WOOL"}, {"LIME_WOOL", "WHITE_WOOL"}, {"YELLOW_WOOL", "WHITE_WOOL"}, {"CYAN_WOOL", "WHITE_WOOL"}, {"ORANGE_WOOL", "WHITE_WOOL"}};
+    private static final String[] ROOFS = {"ORANGE_TERRACOTTA", "CYAN_TERRACOTTA", "RED_TERRACOTTA", "LIGHT_BLUE_TERRACOTTA"};
     private static String lobby(int x, int y, int z, double d) {
         int ax = Math.abs(x), az = Math.abs(z); double a = angle(x, z);
-        if (y < 0) { double depth = 4 + (1 - d / (LOBBY_RADIUS + 1)) * 24 + noise(x, z, 5, 71) * 5; return d <= LOBBY_RADIUS && -y < depth ? -y < 3 ? "DIRT" : noise(x + y, z, 4, 72) > 0.62 ? "MOSSY_COBBLESTONE" : "STONE" : null; }
-        if (d > LOBBY_RADIUS) return null;
-        boolean path = ax <= 2 && d > 9 && d < 40 || az <= 2 && d > 9 && d < 40;
+        if (d > LOBBY_RADIUS - 0.5) return y >= -5 && y <= 1 ? y == 1 ? "DARK_PRISMARINE" : "PRISMARINE_BRICKS" : y < -5 ? rock(x, y, z, d) : null; // sea wall
+        String ship = ship(x, y, z, 56, 9, -1, "RED_WOOL"); if (ship == null) ship = ship(x, y, z, -56, -9, 1, "WHITE_WOOL"); if (ship != null) return ship;
+        String pier = pier(x, y, z, d, ax, az); if (pier != null) return pier;
+        if (y < 0) {
+            if (d <= ISLAND) { double depth = 4 + (1 - d / (LOBBY_RADIUS + 1)) * 30 + noise(x, z, 5, 71) * 5; return -y < depth ? -y < 3 ? d > 40 ? "SANDSTONE" : "DIRT" : noise(x + y, z, 4, 72) > 0.62 ? "MOSSY_COBBLESTONE" : "STONE" : null; }
+            if (y >= -3) return "WATER";
+            if (y == -4) { double n = noise(x, z, 6, 91); return hash(x * 31 + z * 17, 92) > 0.985 ? "SEA_LANTERN" : n > 0.66 ? "BUBBLE_CORAL_BLOCK" : n > 0.58 ? "TUBE_CORAL_BLOCK" : noise(x, z, 4, 93) > 0.7 ? "BRAIN_CORAL_BLOCK" : "SAND"; }
+            return rock(x, y, z, d);
+        }
+        if (d > ISLAND) return y == 0 ? "WATER" : null;
+        boolean path = ax <= 2 && d > 9 || az <= 2 && d > 9;
         if (y == 0) {
             if (d < 9.4) return d > 8.4 ? "CHISELED_POLISHED_BLACKSTONE" : d > 5 ? "PRISMARINE_BRICKS" : "POLISHED_BLACKSTONE_BRICKS";
-            if (path) return ax == 2 || az == 2 && ax > 2 ? "POLISHED_BLACKSTONE" : "SMOOTH_QUARTZ";
+            if (path && d < 28) return ax == 2 || az == 2 && ax > 2 ? "POLISHED_BLACKSTONE" : "SMOOTH_QUARTZ";
             if (band(d, 14) || band(d, 28)) return "GOLD_BLOCK";
             if (d < 28) return star(a, 8, d, 22) && d > 14 ? "LIGHT_BLUE_CONCRETE" : ((x + z) & 1) == 0 ? "POLISHED_DEEPSLATE" : "DEEPSLATE_TILES";
-            if (d < 36) return noise(x, z, 4, 73) > 0.6 ? "MOSS_BLOCK" : "GRASS_BLOCK"; // gardens between the paths
-            return d < 41 ? "STONE_BRICKS" : "POLISHED_DEEPSLATE";
+            if (d > 41.5 + noise(x, z, 5, 94) * 2) return "SAND";
+            if (path) return hash(x * 7 + z * 13, 95) > 0.7 ? "COBBLESTONE" : (x + z & 3) == 0 ? "ANDESITE" : "STONE_BRICKS";
+            if (ax <= 4 || az <= 4) return "COARSE_DIRT";
+            return noise(x, z, 4, 73) > 0.62 ? "MOSS_BLOCK" : "GRASS_BLOCK";
         }
         // Fountain: a raised basin around the pedestal of the great sword.
         if (d > 8.4 && d < 9.4 && y == 1) return "POLISHED_BLACKSTONE_BRICKS";
@@ -321,32 +335,103 @@ public final class ArenaShape {
                 if (frame && !inside) return y == 9 ? "GOLD_BLOCK" : w == 3 && y % 3 == 0 ? "SEA_LANTERN" : x < 0 ? "POLISHED_BLACKSTONE_BRICKS" : "STONE_BRICKS";
             }
         }
-        // Garden: lamp posts, flowers and blossom trees.
-        if (d > 28.8 && d < 36 && !path && ax > 3 && az > 3) {
-            double[] lamp = spoke(x, z, 16, 30);
-            if (lamp[0] < 0.6) return y <= 4 ? "DARK_OAK_FENCE" : y == 5 ? "SEA_LANTERN" : null;
-            if (y == 1 && hash(x * 91 + z * 37, 74) > 0.72) return hash(x * 17 + z, 75) > 0.5 ? "PINK_TULIP" : hash(x + z * 13, 76) > 0.5 ? "ALLIUM" : "AZURE_BLUET";
+        if (d < 28) return null;
+        // Lanterns along the town streets.
+        int along = Math.max(ax, az), side = Math.min(ax, az);
+        if (side == 3 && along % 7 == 0 && along < 44) return y <= 2 ? "SPRUCE_FENCE" : y == 3 ? "LANTERN" : null;
+        String s = stalls(x, y, z); if (s != null) return s;
+        // Houses: four big ones on the diagonals, eight small ones beside the streets.
+        for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2) {
+            int n = (sx + 1) + (sz + 1) / 2;
+            s = house(x, y, z, 25 * sx, 25 * sz, 5, 4, n, sx, sz); if (s != null) return s;
+            s = house(x, y, z, 34 * sx, 14 * sz, 4, 3, n + 1, sx, 0); if (s != null) return s;
+            s = house(x, y, z, 14 * sx, 34 * sz, 3, 4, n + 2, 0, sz); if (s != null) return s;
         }
-        for (int i = 0; i < 4; i++) {
-            double ta = Math.PI / 4 + i * Math.PI / 2, tx = Math.rint(Math.cos(ta) * 33), tz = Math.rint(Math.sin(ta) * 33), q = Math.hypot(x - tx, z - tz);
-            if (q < 1.1 && y <= 10) return "CHERRY_LOG";
-            double ball = Math.sqrt(q * q + sq((y - 11) / 0.62));
-            if (ball < 6 + hash(x * 13 + y * 7 + z * 5, 77) * 0.8) return "CHERRY_LEAVES";
+        s = palms(x, y, z); if (s != null) return s;
+        if (y == 1 && d < 41 && !path && side > 4 && hash(x * 91 + z * 37, 74) > 0.86) return hash(x * 17 + z, 75) > 0.5 ? "SHORT_GRASS" : hash(x + z * 13, 76) > 0.5 ? "POPPY" : "DANDELION";
+        return null;
+    }
+    private static String rock(int x, int y, int z, double d) { double depth = 4 + Math.max(0, 1 - d / (LOBBY_RADIUS + 1)) * 30 + noise(x, z, 5, 71) * 5; return -y < depth ? noise(x + y, z, 4, 72) > 0.62 ? "MOSSY_COBBLESTONE" : "STONE" : null; }
+    /** Wooden piers out along the four streets, with posts, rope rails, lanterns and a flag at the end. */
+    private static String pier(int x, int y, int z, double d, int ax, int az) {
+        boolean ew = az <= 2, ns = ax <= 2; if (!(ew || ns) || d <= ISLAND - 1 || d > PIER_END) return null;
+        int along = ew ? ax : az, across = ew ? az : ax;
+        if (y == 0) return across == 2 ? "STRIPPED_SPRUCE_LOG" : "SPRUCE_PLANKS";
+        if (across == 2 && along % 4 == 0 && y < 0 && y >= -3) return "SPRUCE_LOG";
+        if (across == 2 && y == 1 && !(ew && x > 0 && z > 0 && along >= 55 && along <= 57) && !(ew && x < 0 && z < 0 && along >= 55 && along <= 57)) return along % 8 == 0 ? "SPRUCE_LOG" : "SPRUCE_FENCE";
+        if (across == 2 && y == 2 && along % 8 == 0) return "LANTERN";
+        if (across == 1 && y == 1 && along >= 47 && along <= 49 && (along + across + (x > 0 ? 1 : 0)) % 2 == 0) return "BARREL";
+        if (along == PIER_END - 1 && across == 0 && y >= 1 && y <= 8) return "DARK_OAK_FENCE";
+        if (along >= PIER_END - 3 && along <= PIER_END - 1 && across == 0 && y >= 6 && y <= 8) return y == 7 && along == PIER_END - 2 ? "WHITE_WOOL" : "BLACK_WOOL"; // flag
+        return null;
+    }
+    /** A sailing ship, bow towards the island. Solid below the deck, rails, two masts with sails and a black flag. */
+    private static String ship(int x, int y, int z, int cx, int cz, int dir, String sail) {
+        int u = (x - cx) * dir, v = z - cz; if (Math.abs(u) > 17 || Math.abs(v) > 7 || y < -3 || y > 23) return null;
+        double k = u / 12.5, w = u >= 0 ? 4.4 * (1 - k * k) : 4.4 * Math.sqrt(Math.max(0, 1 - Math.pow(u / 13.0, 4))), deck = u < -7 ? 5 : 2;
+        // Gangway from the pier up to the deck.
+        if (Math.abs(u) <= 1 && y == 1 && Math.abs(v) >= 5 && Math.abs(v) <= 6 && Integer.signum(v) == -Integer.signum(cz)) return "SPRUCE_PLANKS";
+        if (u >= -12 && u <= 12 && y <= deck) {
+            double hw = y <= 2 ? w * (0.45 + 0.55 * (y + 3) / 5.0) : w - 0.5;
+            if (Math.abs(v) <= hw) { boolean edge = Math.abs(v) > hw - 1; if (y == deck) return edge ? "DARK_OAK_PLANKS" : "SPRUCE_PLANKS"; if (y == 1) return "STRIPPED_DARK_OAK_LOG"; return "DARK_OAK_PLANKS"; }
         }
-        // Colonnade with arches, a walkway on top and a tower at each gate.
-        if (d >= 37.5 && d <= 41) {
-            double seg = Math.abs(frac(a * 24 / (2 * Math.PI)) - 0.5) * 2; // 1 at a pillar, 0 mid arch
-            boolean gate = ax <= 3 || az <= 3;
-            if (!gate && y <= 8) { if (seg > 0.72) return y == 1 || y == 8 ? "POLISHED_BLACKSTONE" : "QUARTZ_PILLAR"; if (y >= 6 && y - 6 >= (1 - seg) * 3) return "SMOOTH_QUARTZ"; return null; }
-            if (y == 9) return "POLISHED_BLACKSTONE_BRICKS";
-            if (y == 10 && (d < 38.3 || d > 40.2)) return seg > 0.4 ? "QUARTZ_BRICKS" : null;
+        if (u >= -12 && u <= 12 && y == deck + 1) { double hw = w - (deck == 2 ? 0 : 0.5); if (Math.abs(v) <= hw && Math.abs(v) > hw - 1 && !(Math.abs(u) <= 1 && Integer.signum(v) == -Integer.signum(cz))) return "DARK_OAK_FENCE"; }
+        if (u > 12 && u <= 16 && v == 0 && y == 3 + (u - 12) / 2) return "DARK_OAK_FENCE"; // bowsprit
+        for (int m = 0; m < 2; m++) {
+            int mu = m == 0 ? -3 : 5, top = m == 0 ? 21 : 17;
+            if (u == mu && v == 0 && y > 2 && y <= top) return y == top - 4 ? "SPRUCE_PLANKS" : "DARK_OAK_LOG";
+            if (u == mu && Math.abs(v) <= 1 && y == top - 4) return "SPRUCE_SLAB"; // look-out
+            if (u == mu + 1) {
+                int lo = m == 0 ? 7 : 6, hi = top - 6, half = m == 0 ? 5 : 4;
+                if (y >= lo && y <= hi && Math.abs(v) <= half - (y - lo) / 4) return (y - lo) % 3 == 1 && !sail.equals("RED_WOOL") ? "RED_WOOL" : sail;
+                if (m == 0 && y >= top - 1 && y <= top && v >= 0 && v <= 2) return v == 1 && y == top ? "WHITE_WOOL" : "BLACK_WOOL";
+            }
         }
-        for (int i = 0; i < 8; i++) {
-            double ta = Math.PI / 8 + i * Math.PI / 4, q = Math.hypot(x - Math.cos(ta) * 40, z - Math.sin(ta) * 40);
-            if (q < 3.2 && y > 9 && y <= 22) return y % 5 == 0 ? "GOLD_BLOCK" : q > 2 && y % 5 == 2 ? "LIGHT_BLUE_STAINED_GLASS" : "QUARTZ_BRICKS";
-            if (y > 22 && q < 4 - (y - 22) * 0.45) return "DARK_PRISMARINE";
+        return null;
+    }
+    /** Market stalls along the streets: posts, a counter of barrels, goods and a striped awning. */
+    private static String stalls(int x, int y, int z) {
+        for (int axis = 0; axis < 2; axis++) for (int sgn = -1; sgn <= 1; sgn += 2) for (int side = -1; side <= 1; side += 2) for (int at : new int[]{31, 38}) {
+            int along = (axis == 0 ? x : z) * sgn, across = (axis == 0 ? z : x) * side, du = along - at, dv = across - 6; if (Math.abs(du) > 2 || Math.abs(dv) > 2) continue;
+            int n = Math.floorMod(axis * 7 + sgn * 3 + side * 5 + at, STALLS.length); boolean corner = Math.abs(du) == 2 && Math.abs(dv) == 2;
+            if (y == 4) return STALLS[n][Math.floorMod(du, 2)];
+            if (y == 5 && Math.abs(dv) <= 1) return STALLS[n][Math.floorMod(du, 2)];
+            if (corner && y <= 3) return "OAK_FENCE";
+            if (dv == -2 && Math.abs(du) <= 1 && y == 1) return "BARREL";
+            if (dv == -2 && Math.abs(du) <= 1 && y == 2) return new String[]{"MELON", "PUMPKIN", "HAY_BLOCK", "CAKE", "BOOKSHELF", "DRIED_KELP_BLOCK"}[Math.floorMod(n + du, 6)];
+            return null;
         }
-        if (d > LOBBY_RADIUS - 1.2 && y <= 2) return y == 1 ? "STONE_BRICKS" : Math.floorMod((int) Math.floor(a * 40 / Math.PI), 2) == 0 ? "STONE_BRICKS" : null;
+        return null;
+    }
+    /** A timber house with windows, an open door towards the street, a striped gable roof and a chimney. */
+    private static String house(int x, int y, int z, int cx, int cz, int hx, int hz, int n, int doorX, int doorZ) {
+        int dx = x - cx, dz = z - cz; if (Math.abs(dx) > hx + 1 || Math.abs(dz) > hz + 1 || y < 1) return null;
+        boolean alongX = hx >= hz; int ridge = alongX ? hz : hx, across = alongX ? Math.abs(dz) : Math.abs(dx), length = alongX ? Math.abs(dx) : Math.abs(dz), roofLen = alongX ? hx : hz;
+        String roof = ROOFS[Math.floorMod(n, ROOFS.length)];
+        if (dx == hx - 2 && dz == -(hz - 2) && y >= 6 && y <= 6 + ridge + 2) return "BRICKS"; // chimney
+        if (y >= 6) { int k = y - 6; if (across == ridge + 1 - k && length <= roofLen + 1) return (alongX ? dx : dz) % 2 == 0 ? roof : "WHITE_TERRACOTTA"; if (across < ridge + 1 - k && length == roofLen) return "OAK_PLANKS"; if (k == ridge + 1 && across == 0 && length <= roofLen + 1) return "DARK_OAK_PLANKS"; return null; }
+        if (Math.abs(dx) > hx || Math.abs(dz) > hz) return null;
+        boolean wall = Math.abs(dx) == hx || Math.abs(dz) == hz; if (!wall) return y == 1 && dx == 0 && dz == 0 ? "LANTERN" : null;
+        boolean door = (doorX != 0 && dx == -doorX * hx && Math.abs(dz) <= 0 || doorZ != 0 && dz == -doorZ * hz && Math.abs(dx) <= 0) && y <= 2;
+        if (door) return null;
+        if (Math.abs(dx) == hx && Math.abs(dz) == hz) return "STRIPPED_OAK_LOG";
+        if (y == 1) return "COBBLESTONE";
+        if (y == 5) return "STRIPPED_SPRUCE_LOG";
+        int run = Math.abs(dx) == hx ? dz : dx; if (y == 3 && Math.abs(run) % 2 == 1) return "LIGHT_BLUE_STAINED_GLASS";
+        return n % 2 == 0 ? "OAK_PLANKS" : "BIRCH_PLANKS";
+    }
+    /** Leaning palms on the beach and in the town, with drooping fronds. */
+    private static String palms(int x, int y, int z) {
+        for (int i = 0; i < 20; i++) {
+            if (i == 0 || i == 8) continue; // the ships berth here
+            double ta = (i % 16 + 0.5) * Math.PI / 8 + (i >= 16 ? Math.PI / 16 : 0), r = i >= 16 ? 30.5 : 43.2, bx = Math.rint(Math.cos(ta) * r), bz = Math.rint(Math.sin(ta) * r);
+            if (Math.abs(x - bx) > 9 || Math.abs(z - bz) > 9) continue;
+            int h = 9 + (int) (hash(i, 96) * 4); double ux = Math.cos(ta) * (i >= 16 ? -1 : 1), uz = Math.sin(ta) * (i >= 16 ? -1 : 1);
+            if (y >= 1 && y <= h) { double off = 3.2 * Math.pow((y - 1.0) / h, 2); if (x == Math.round(bx + ux * off) && z == Math.round(bz + uz * off)) return "JUNGLE_LOG"; }
+            double tx = bx + ux * 3.2, tz = bz + uz * 3.2; int top = h + 1;
+            if (x == Math.round(tx) && z == Math.round(tz) && (y == top || y == top - 1)) return y == top ? "JUNGLE_LEAVES" : "BROWN_TERRACOTTA"; // coconuts
+            for (int f = 0; f < 8; f++) { double fa = f * Math.PI / 4 + i, fx = Math.cos(fa), fz = Math.sin(fa); for (int s2 = 1; s2 <= 5; s2++) if (x == Math.round(tx + fx * s2) && z == Math.round(tz + fz * s2) && y == top - (s2 * s2) / 7) return "JUNGLE_LEAVES"; }
+        }
         return null;
     }
     /** A sword stuck point-down in the pedestal, facing the entrance. */

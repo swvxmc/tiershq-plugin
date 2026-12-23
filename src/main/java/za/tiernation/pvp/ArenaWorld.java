@@ -16,7 +16,7 @@ public final class ArenaWorld {
     private final BitSet used = new BitSet(); private final Random random = new Random();
 
     /** Raise this whenever the shapes change, so old saved chunks are never mixed with new maps. */
-    private static final int MAPS = 4;
+    private static final int MAPS = 5;
 
     public ArenaWorld(String name) {
         world = new WorldCreator(name + "_v" + MAPS).generator(new Generator()).generateStructures(false).createWorld();
@@ -67,6 +67,15 @@ public final class ArenaWorld {
                 b.setType(open ? Material.AIR : side < 0 ? Material.RED_STAINED_GLASS : Material.BLUE_STAINED_GLASS, false);
             }
         }
+        /** The drop-room floors flash white on the last beats of the countdown. */
+        public void flashFloor(boolean last) { forFloor((b, side) -> b.setType(last ? Material.WHITE_STAINED_GLASS : Material.LIGHT_GRAY_STAINED_GLASS, false)); }
+        /** Breaks one ring of the floor: 0 the middle block, 1 the ring round it, 2 the rest. */
+        public void shatter(int ring) {
+            forFloor((b, side) -> { int r = Math.max(Math.abs(b.getX() - (x + side * ArenaShape.POD_X)), Math.abs(b.getZ() - z)); if (r != ring && !(ring == 2 && r > 2)) return;
+                var data = b.getBlockData(); if (data.getMaterial().isAir()) return; b.setType(Material.AIR, false); world.spawnParticle(Particle.BLOCK, b.getLocation().add(0.5, 0.5, 0.5), 12, 0.3, 0.2, 0.3, 0.1, data);
+                if (b.getX() == x + side * ArenaShape.POD_X && b.getZ() == z || ring == 2 && (b.getX() + b.getZ()) % 3 == 0) world.playSound(b.getLocation(), Sound.BLOCK_GLASS_BREAK, 1, 0.8f + ring * 0.2f); });
+        }
+        private void forFloor(java.util.function.BiConsumer<Block, Integer> run) { for (int side = -1; side <= 1; side += 2) for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) run.accept(world.getBlockAt(x + side * ArenaShape.POD_X + dx, FLOOR + ArenaShape.POD_Y, z + dz), side); }
         public void reset() {
             for (var e : changed.entrySet()) e.getKey().getBlock().setBlockData(e.getValue(), false);
             changed.clear(); placed.clear();

@@ -24,7 +24,7 @@ public final class TierNationPvP extends JavaPlugin {
         p.closeInventory(); join(p, last.substring(2), last.startsWith("R:"));
     }
     final Matchmaker queue = new Matchmaker();
-    Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby; Boards boards; KitEditor editor; PearlCatch catcher; Auth auth; Nicks nicks; Skins skins; AntiCheat ac; Social social; CustomKits customKits; private final Map<String, Ffa> ffas = new HashMap<>();
+    Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby; Boards boards; KitEditor editor; PearlCatch catcher; Auth auth; Nicks nicks; Skins skins; AntiCheat ac; Social social; CustomKits customKits; WebSite web; private final Map<String, Ffa> ffas = new HashMap<>();
     private final Map<UUID, Session> sessions = new HashMap<>(); private final Set<Session> running = new LinkedHashSet<>();
     private final Map<UUID, Request> requests = new HashMap<>(); private final Map<String, List<Long>> ratedPairs = new HashMap<>();
     private boolean waitingForArena;
@@ -37,7 +37,7 @@ public final class TierNationPvP extends JavaPlugin {
         feed = new TierFeed(getConfig().getString("website", "https://mctiernation.duckdns.org"), getDataFolder().toPath().resolve("tiers-cache.json")); feed.loadCache();
         arenas = new ArenaWorld(getConfig().getString("world", "tiernation_pvp"));
         kits.instantLunge = getConfig().getBoolean("combat.no-spear-cooldown", false); if (getConfig().getBoolean("combat.attribute-swapping", true)) allowSwapping();
-        lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this); ac = new AntiCheat(this); social = new Social(this); customKits = new CustomKits(this); getServer().getPluginManager().registerEvents(customKits, this); getServer().getScheduler().runTaskTimer(this, ac::track, 1, 1); getServer().getScheduler().runTaskTimer(this, ac::decay, 400, 400); getServer().getScheduler().runTaskLater(this, ac::prepareJail, 200);
+        lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this); ac = new AntiCheat(this); social = new Social(this); customKits = new CustomKits(this); web = new WebSite(this); web.start(); getServer().getPluginManager().registerEvents(customKits, this); getServer().getScheduler().runTaskTimer(this, ac::track, 1, 1); getServer().getScheduler().runTaskTimer(this, ac::decay, 400, 400); getServer().getScheduler().runTaskLater(this, ac::prepareJail, 200);
 
         getServer().getPluginManager().registerEvents(new Events(this), this); getServer().getPluginManager().registerEvents(auth, this); getServer().getPluginManager().registerEvents(ac, this);
         var timer = getServer().getScheduler();
@@ -51,7 +51,7 @@ public final class TierNationPvP extends JavaPlugin {
         if (!rankedOpen()) getLogger().warning("This server is in offline mode, so ranked is off: anyone could join under another player's name.");
         Bukkit.getOnlinePlayers().forEach(p -> { boards.join(p); toLobby(p); });
     }
-    @Override public void onDisable() { for (Session s : List.copyOf(running)) s.abort(); running.clear(); if (lobby != null) lobby.remove(); if (profiles != null) save(true); }
+    @Override public void onDisable() { if (web != null) web.stop(); for (Session s : List.copyOf(running)) s.abort(); running.clear(); if (lobby != null) lobby.remove(); if (profiles != null) save(true); }
     private void save(boolean now) { Runnable r = profiles.save(); if (r == null) return; if (now) r.run(); else getServer().getScheduler().runTaskAsynchronously(this, r); }
     private void crash(Session s) { running.remove(s); s.abort(); for (Player p : Bukkit.getOnlinePlayers()) if (session(p) == s) { p.sendMessage(Ui.bad("Something went wrong and this was stopped. No rating changed.")); toLobby(p); } s.arena().release(); }
 

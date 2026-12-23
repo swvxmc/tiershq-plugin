@@ -1,0 +1,104 @@
+package za.tiernation.pvp;
+
+import com.google.gson.Gson;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+import java.util.concurrent.Executors;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+
+/**
+ * The TiersHQ website, served by the plugin itself: the page, plus live leaderboards, player stats and training records.
+ * The data is gathered on the server thread every few seconds, so the web threads never touch live game data.
+ */
+final class WebSite {
+    private final TierNationPvP plugin; private HttpServer server; private final Gson gson = new Gson();
+    private volatile String summary = "{}", boards = "{}", training = "{}"; private volatile Map<String, String> players = Map.of();
+
+    WebSite(TierNationPvP plugin) { this.plugin = plugin; }
+
+    void start() {
+        if (!plugin.getConfig().getBoolean("website.enabled", true)) return;
+        int port = plugin.getConfig().getInt("website.port", 8080);
+        try {
+            server = HttpServer.create(new InetSocketAddress(port), 0); server.setExecutor(Executors.newFixedThreadPool(4));
+            server.createContext("/", this::handle); server.start();
+            plugin.getLogger().info("Website on port " + port + ": http://localhost:" + port);
+        } catch (IOException e) { plugin.getLogger().warning("The website could not start on port " + port + ": " + e.getMessage()); return; }
+        Bukkit.getScheduler().runTaskTimer(plugin, this::refresh, 20, 20 * 5);
+    }
+    void stop() { if (server != null) server.stop(0); }
+
+    /** On the server thread: take a snapshot of everything the site shows. */
+    private void refresh() {
+        Map<String, Object> s = new LinkedHashMap<>();
+        List<String> online = new ArrayList<>(); for (Player p : Bukkit.getOnlinePlayers()) if (!p.hasMetadata("NPC")) online.add(plugin.auth.realName(p));
+        s.put("online", online.size()); s.put("max", Bukkit.getMaxPlayers()); s.put("players", online);
+        s.put("address", plugin.getConfig().getString("address", "tiershq.duckdns.org"));
+        s.put("discord", plugin.getConfig().getString("website.discord", ""));
+        List<Map<String, Object>> modes = new ArrayList<>();
+        for (Kits.Mode m : Kits.MODES.values()) modes.add(Map.of("name", m.name(), "icon", m.icon().getKey().getKey(), "sub", m.sub() || m.draft()));
+        s.put("modes", modes); s.put("ranks", Elo.RANKS);
+        Map<String, String> colours = new LinkedHashMap<>(); for (String r : Elo.RANKS) colours.put(r, Ui.tierColor(r).asHexString()); s.put("colours", colours);
+        int total = 0; for (var p : plugin.profiles.all().values()) if (p.ratings.values().stream().anyMatch(r -> r.played() > 0)) total++; s.put("rankedPlayers", total);
+        summary = gson.toJson(s);
+
+        Map<String, Object> b = new LinkedHashMap<>();
+        for (Kits.Mode m : Kits.MODES.values()) {
+            List<Map<String, Object>> rows = new ArrayList<>();
+            for (var e : plugin.profiles.ranked(m.name(), 50)) { var r = e.getValue().ratings.get(m.name()); if (r == null) continue;
+                rows.add(Map.of("name", e.getValue().name, "elo", r.elo, "rank", Elo.rank(r.elo), "wins", r.wins, "losses", r.losses)); }
+            b.put(m.name(), rows);
+        }
+        boards = gson.toJson(b);
+
+        String today = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg")).toString();
+        Map<String, Object> t = new LinkedHashMap<>();
+        for (Training.Mode mode : Training.Mode.values()) for (int lv = 0; lv < 3; lv++) {
+            String key = mode.name() + ":" + lv; List<Map<String, Object>> day = new ArrayList<>(), all = new ArrayList<>();
+            for (var p : plugin.profiles.all().values()) { var best = p.drills.get(key); if (best == null) continue; if (best.all > 0) all.add(Map.of("name", p.name, "score", best.all)); if (today.equals(best.on) && best.day > 0) day.add(Map.of("name", p.name, "score", best.day)); }
+            Comparator<Map<String, Object>> by = (x, y) -> Double.compare((Double) y.get("score"), (Double) x.get("score"));
+            day.sort(by); all.sort(by);
+            if (!all.isEmpty()) t.put(key, Map.of("drill", mode.title, "category", mode.category(), "level", Training.LEVELS[lv], "race", mode == Training.Mode.RACE, "daily", day.subList(0, Math.min(10, day.size())), "all", all.subList(0, Math.min(10, all.size()))));
+        }
+        training = gson.toJson(t);
+
+        Map<String, String> ps = new HashMap<>();
+        for (var e : plugin.profiles.all().entrySet()) {
+            var p = e.getValue(); if (p.name == null || p.name.equals("?")) continue;
+            Map<String, Object> o = new LinkedHashMap<>(); o.put("name", p.name); o.put("role", p.role); o.put("online", online.contains(p.name));
+            Map<String, Object> rs = new LinkedHashMap<>(); for (var r : p.ratings.entrySet()) if (r.getValue().played() > 0) rs.put(r.getKey(), Map.of("elo", r.getValue().elo, "rank", r.getValue().counted() < Elo.PLACEMENTS ? "Placing" : Elo.rank(r.getValue().elo), "wins", r.getValue().wins, "losses", r.getValue().losses));
+            o.put("ratings", rs);
+            Map<String, Object> ffa = new LinkedHashMap<>(); for (var f : p.ffa.entrySet()) ffa.put(f.getKey(), Map.of("kills", f.getValue().kills, "deaths", f.getValue().deaths, "best", f.getValue().best)); o.put("ffa", ffa);
+            ps.put(p.name.toLowerCase(Locale.ROOT), gson.toJson(o));
+        }
+        players = ps;
+    }
+
+    private void handle(HttpExchange x) throws IOException {
+        try (x) {
+            String path = x.getRequestURI().getPath(), q = Optional.ofNullable(x.getRequestURI().getRawQuery()).orElse("");
+            switch (path) {
+                case "/", "/index.html" -> send(x, 200, "text/html; charset=utf-8", resource("web/index.html"));
+                case "/logo.png" -> send(x, 200, "image/png", resource("web/logo.png"));
+                case "/api/summary" -> json(x, summary);
+                case "/api/leaderboards" -> json(x, boards);
+                case "/api/training" -> json(x, training);
+                case "/api/player" -> { String name = param(q, "name").toLowerCase(Locale.ROOT); String p = players.get(name); if (p == null) json(x, 404, "{\"error\":\"not found\"}"); else json(x, p); }
+                case "/api/search" -> { String part = param(q, "q").toLowerCase(Locale.ROOT); List<String> hits = new ArrayList<>(); if (part.length() >= 2) for (String n : players.keySet()) if (n.contains(part) && hits.size() < 8) hits.add(gson.fromJson(players.get(n), Map.class).get("name").toString()); json(x, gson.toJson(hits)); }
+                default -> send(x, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (RuntimeException e) { plugin.getLogger().fine("Website: " + e); }
+    }
+    private static String param(String q, String key) { for (String kv : q.split("&")) { int i = kv.indexOf('='); if (i > 0 && kv.substring(0, i).equals(key)) return URLDecoder.decode(kv.substring(i + 1), StandardCharsets.UTF_8); } return ""; }
+    private byte[] resource(String name) throws IOException { try (InputStream in = plugin.getResource(name)) { return in == null ? new byte[0] : in.readAllBytes(); } }
+    private void json(HttpExchange x, String body) throws IOException { json(x, 200, body); }
+    private void json(HttpExchange x, int code, String body) throws IOException { x.getResponseHeaders().set("Cache-Control", "no-store"); send(x, code, "application/json; charset=utf-8", body.getBytes(StandardCharsets.UTF_8)); }
+    private static void send(HttpExchange x, int code, String type, byte[] body) throws IOException { x.getResponseHeaders().set("Content-Type", type); x.sendResponseHeaders(code, body.length); x.getResponseBody().write(body); }
+}

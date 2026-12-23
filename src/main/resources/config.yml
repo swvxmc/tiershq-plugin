@@ -67,3 +67,9 @@ owners: [SwvXMC]
 # Ranks that may use armor trims: owner, admin, staff, tester, media, booster, vip
 trims: [owner, admin, staff, media]
 
+
+# The TiersHQ website, served by the plugin: open http://localhost:8080 on this PC.
+website:
+  enabled: true
+  port: 8080
+  discord: ""

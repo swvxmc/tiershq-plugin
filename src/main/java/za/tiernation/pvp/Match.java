@@ -50,11 +50,11 @@ public final class Match implements Session {
         if (state == State.LOADING || state == State.OVER) { if (state == State.OVER && --clock <= 0) close(); return; }
         clock--;
         if (state == State.COUNTDOWN) {
-            if (clock > 0 && clock % 20 == 0) { int s = clock / 20; for (Player p : players) { if (s <= 5) Ui.title(p, Component.text(s, NamedTextColor.GREEN, net.kyori.adventure.text.format.TextDecoration.BOLD), Component.empty(), 0, 22, 0); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f, s <= 3 ? 1.6f : 1.2f); } arena.flashFloor(s <= 2); }
+            if (clock > 0 && clock % 20 == 0) { int s = clock / 20; for (Player p : players) { if (s <= 5) Ui.title(p, Component.text(s, s == 1 ? NamedTextColor.GREEN : NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.BOLD), Component.empty(), 0, 22, 0); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f, s <= 3 ? 1.6f : 1.2f); } arena.flashFloor(s <= 2); }
             if (clock > 0 && clock % 20 == 3) arena.dropFloor(false);
             if (clock <= 0) {
                 state = State.FIGHT; clock = roundTicks; shatter = 0;
-                for (Player p : players) { p.setFallDistance(0); Ui.title(p, Component.text("⚔ FIGHT ⚔", NamedTextColor.GREEN, net.kyori.adventure.text.format.TextDecoration.BOLD), Component.text("Round #" + round, NamedTextColor.WHITE), 0, 30, 10); p.playSound(p, Sound.ENTITY_BREEZE_WIND_BURST, 1, 0.8f); }
+                for (Player p : players) { p.setFallDistance(0); Ui.title(p, Component.text("⚔ FIGHT ⚔", NamedTextColor.GREEN, net.kyori.adventure.text.format.TextDecoration.BOLD), Component.text(round == 1 ? "Good luck!" : "Round #" + round, NamedTextColor.WHITE), 0, 30, 10); p.playSound(p, Sound.ENTITY_BREEZE_WIND_BURST, 1, 0.8f); }
             }
             return;
         }
@@ -99,8 +99,8 @@ public final class Match implements Session {
     private void win(int w, String how) {
         score[w]++; lastWinner = w; state = State.BREAK; clock = 60;
         Player loser = players[1 - w];
-        TierNationPvP.fresh(loser, GameMode.SPECTATOR); players[w].setFireTicks(0);
-        arena.world().strikeLightningEffect(loser.getLocation());
+        burst(loser.getLocation()); TierNationPvP.fresh(loser, GameMode.SPECTATOR); players[w].setFireTicks(0);
+        if (score[w] >= toWin) { finish(w, false); return; } // the last round: straight to the result, then the lobby
         for (Player p : players) { boolean won = p.equals(players[w]); Ui.title(p, Ui.banner(won ? "ROUND WON" : "ROUND LOST", won ? NamedTextColor.GREEN : NamedTextColor.RED, "\u2694"), Ui.score("Score: ", score[index(p)], score[1 - index(p)], how), 2, 35, 8); }
     }
 
@@ -110,10 +110,22 @@ public final class Match implements Session {
         Player a = players[w], b = players[1 - w];
         String result = Math.max(score[0], score[1]) + "-" + Math.min(score[0], score[1]);
         if (forfeit) result = "forfeit";
-        Ui.title(a, Ui.banner("VICTORY", NamedTextColor.GOLD, "\u2605"), forfeit ? Component.text("They left", NamedTextColor.GRAY) : Ui.score("Final Score: ", score[w], score[1 - w], null), 2, 40, 8);
-        if (b.isOnline()) Ui.title(b, Ui.banner("DEFEAT", NamedTextColor.RED, "\u2620"), forfeit ? Component.text("You left", NamedTextColor.GRAY) : Ui.score("Final Score: ", score[1 - w], score[w], null), 2, 40, 8);
+        Component away = Component.text("Teleporting to lobby...", NamedTextColor.WHITE);
+        Ui.title(a, Ui.banner("VICTORY", NamedTextColor.GOLD, "\u2605"), forfeit ? Component.text("They left · Teleporting to lobby...", NamedTextColor.GRAY) : away, 2, 50, 8);
+        if (b.isOnline()) Ui.title(b, Ui.banner("DEFEAT", NamedTextColor.RED, "\u2620"), forfeit ? Component.text("You left", NamedTextColor.GRAY) : away, 2, 50, 8);
+        if (!forfeit) for (Player p : players) if (p.isOnline()) p.sendMessage(Ui.score("Final Score: ", score[index(p)], score[1 - index(p)], null));
         a.playSound(a, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1, 1);
         if (ranked) { plugin.rate(a, b, kit); for (Player p : players) if (!(forfeit && p.equals(b))) plugin.requeue(p, kit); }
+    }
+    /** PvPHQ's death: the body bursts into dark red chunks and white bone bits with a crunch. */
+    static void burst(Location l) {
+        World w = l.getWorld(); Location c = l.clone().add(0, 1, 0);
+        w.spawnParticle(Particle.ITEM, c, 34, 0.3, 0.5, 0.3, 0.32, new org.bukkit.inventory.ItemStack(Material.NETHER_WART_BLOCK));
+        w.spawnParticle(Particle.ITEM, c, 26, 0.3, 0.5, 0.3, 0.3, new org.bukkit.inventory.ItemStack(Material.BROWN_MUSHROOM_BLOCK));
+        w.spawnParticle(Particle.ITEM, c, 22, 0.3, 0.4, 0.3, 0.22, new org.bukkit.inventory.ItemStack(Material.BONE));
+        w.spawnParticle(Particle.BLOCK, c, 60, 0.4, 0.6, 0.4, 0.2, Material.REDSTONE_BLOCK.createBlockData());
+        w.spawnParticle(Particle.DUST, c, 40, 0.5, 0.7, 0.5, 0, new Particle.DustOptions(Color.fromRGB(120, 10, 10), 1.6f));
+        w.playSound(c, Sound.BLOCK_BONE_BLOCK_BREAK, 1.4f, 0.8f); w.playSound(c, Sound.ENTITY_PLAYER_DEATH, 1f, 0.9f); w.playSound(c, Sound.BLOCK_SLIME_BLOCK_BREAK, 1f, 0.6f);
     }
     private void close() {
         state = State.OVER; clock = Integer.MAX_VALUE;

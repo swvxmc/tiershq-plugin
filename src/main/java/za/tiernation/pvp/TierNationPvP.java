@@ -422,16 +422,36 @@ public final class TierNationPvP extends JavaPlugin {
             default -> s.sendMessage(Ui.bad("/tier <show|allow|remove|list|reload>"));
         }
     }
+    /** Tab completes every command: press Tab for the next word. */
     @Override public List<String> onTabComplete(CommandSender s, Command c, String label, String[] a) {
+        List<String> kits = new ArrayList<>(Kits.MODES.keySet().stream().map(Kits::id).toList()), ffa = Ffa.KITS.stream().map(Kits::id).toList();
+        List<String> mine = new ArrayList<>(); if (s instanceof Player p) { for (String id : customKits.ids(p)) mine.add(id.replace(' ', '_')); }
+        List<String> duelKits = new ArrayList<>(kits); duelKits.addAll(mine);
+        String first = a.length > 1 ? a[0].toLowerCase(Locale.ROOT) : ""; int n = a.length;
+        List<String> roles = java.util.stream.Stream.concat(Arrays.stream(Role.values()).map(Role::id), java.util.stream.Stream.of("none")).toList();
         List<String> all = switch (c.getName()) {
-            case "play", "top" -> a.length == 1 ? Kits.MODES.keySet().stream().map(Kits::id).toList() : c.getName().equals("play") ? List.of("casual") : List.of();
-            case "duel" -> a.length == 1 ? null : Kits.MODES.keySet().stream().map(Kits::id).toList();
-            case "tnkit" -> a.length == 1 ? List.of("load", "save", "reset") : Kits.MODES.keySet().stream().map(Kits::id).toList();
-            case "tier" -> a.length == 1 ? List.of("show", "allow", "remove", "list", "reload") : a[0].equalsIgnoreCase("show") ? List.of("everyone", "list") : a[0].equalsIgnoreCase("remove") ? List.copyOf(profiles.allowed().values()) : null;
+            case "play" -> n == 1 ? kits : List.of("casual");
+            case "top", "ranks" -> n == 1 ? kits : List.of();
+            case "duel" -> n == 1 ? null : n == 2 ? duelKits : List.of("1", "3", "5", "10", "25", "50", "100");
+            case "tnkit" -> n == 1 ? List.of("load", "save", "reset") : kits;
+            case "tier" -> n == 1 ? List.of("show", "allow", "remove", "list", "reload") : first.equals("show") ? List.of("everyone", "list") : first.equals("remove") ? List.copyOf(profiles.allowed().values()) : null;
             case "animation" -> List.of("placed", "rankup", "demoted");
-            case "role" -> a.length == 1 ? null : java.util.stream.Stream.concat(Arrays.stream(Role.values()).map(Role::id), java.util.stream.Stream.of("none")).toList();
-            case "ffa" -> Ffa.KITS.stream().map(Kits::id).toList(); case "bot" -> a.length == 1 ? Ffa.KITS.stream().map(Kits::id).toList() : List.of("easy", "medium", "hard", "expert");
-            case "stats", "spectate" -> null;
+            case "role" -> n == 1 ? null : roles;
+            case "ffa" -> ffa;
+            case "bot" -> n == 1 ? ffa : List.of("easy", "medium", "hard", "expert");
+            case "stats", "spectate", "scan", "freeze", "unjail", "skin", "stats2" -> n == 1 ? null : List.of();
+            case "jail" -> n == 1 ? null : n == 2 ? List.of("10m", "30m", "1h", "2h", "1d", "7d", "perm") : List.of("cheating", "toxicity", "evading", "testing");
+            case "setrank" -> n == 1 ? null : n == 2 ? kits : n == 3 ? java.util.stream.Stream.concat(Elo.RANKS.stream(), java.util.stream.Stream.of("website")).toList() : List.of();
+            case "tiertag" -> n == 1 ? java.util.stream.Stream.concat(java.util.stream.Stream.of("auto"), kits.stream()).toList() : List.of();
+            case "nick" -> n == 1 ? List.of("off", "reset") : List.of();
+            case "msg" -> n == 1 ? null : List.of();
+            case "friend" -> n == 1 ? List.of("add", "accept", "deny", "remove", "list") : n == 2 ? first.equals("remove") && s instanceof Player p ? profiles.of(p.getUniqueId(), p.getName()).friends.stream().map(id -> profiles.of(id, null).name).toList() : first.equals("list") ? List.of() : null : List.of();
+            case "party" -> n == 1 ? List.of("create", "invite", "join", "leave", "kick", "disband", "public", "private", "list", "leader", "split", "ffa", "duel", "chat")
+                : n == 2 ? switch (first) { case "invite", "join", "kick", "leader", "duel" -> null; case "split", "ffa" -> duelKits; default -> List.of(); }
+                : n == 3 && first.equals("duel") ? duelKits : List.of();
+            case "customkit" -> n == 1 ? List.of("create", "edit", "save", "cancel", "delete", "list") : n == 2 && (first.equals("edit") || first.equals("delete")) && s instanceof Player p ? customKits.mine(p) : List.of();
+            case "topbar" -> n == 1 ? List.of("off", "reset") : List.of();
+            case "role2" -> List.of();
             default -> List.of();
         };
         return all == null ? null : all.stream().filter(x -> x.toLowerCase(Locale.ROOT).startsWith(a[a.length - 1].toLowerCase(Locale.ROOT))).toList();

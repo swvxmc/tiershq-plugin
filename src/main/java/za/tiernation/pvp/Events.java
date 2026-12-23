@@ -57,14 +57,17 @@ final class Events implements Listener {
      * Wind charge resets (minemen tech): your own wind charge bursting under your feet while you fall.
      * On: it stops the fall and clears fall damage. Off: it does nothing to your fall.
      */
-    static boolean underFeet(Player p, Location hit) { Location l = p.getLocation(); return Math.hypot(hit.getX() - l.getX(), hit.getZ() - l.getZ()) < 1.6 && hit.getY() <= l.getY() + 0.4 && hit.getY() > l.getY() - 2.6; }
-    @EventHandler(ignoreCancelled = true) public void windReset(org.bukkit.event.entity.ProjectileHitEvent e) {
+    /** The burst was below you (up to 4 blocks down, as you fall fast) and close enough sideways. */
+    static boolean underFeet(Player p, Location hit) { Location l = p.getLocation(); return Math.hypot(hit.getX() - l.getX(), hit.getZ() - l.getZ()) < 2.3 && hit.getY() <= l.getY() + 0.6 && hit.getY() > l.getY() - 4.2; }
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true) public void windReset(org.bukkit.event.entity.ProjectileHitEvent e) {
         if (!(e.getEntity() instanceof org.bukkit.entity.WindCharge w) || !(w.getShooter() instanceof Player p)) return;
-        Session s = plugin.session(p); Boolean on = s == null ? null : s.windResets(); if (on == null || p.isOnGround() || !underFeet(p, w.getLocation())) return;
-        org.bukkit.util.Vector before = p.getVelocity(); float fall = p.getFallDistance();
-        Bukkit.getScheduler().runTask(plugin, () -> { if (!p.isOnline()) return;
-            if (on) { org.bukkit.util.Vector v = p.getVelocity(); p.setFallDistance(0); p.setVelocity(v.setY(Math.max(v.getY(), 0.05))); }
-            else { p.setVelocity(before); p.setFallDistance(fall + 0.5f); } });
+        Session s = plugin.session(p); if (s == null || p.isOnGround() || !underFeet(p, w.getLocation())) return;
+        Boolean on = s.windResets(); org.bukkit.util.Vector before = p.getVelocity(); float fall = p.getFallDistance();
+        if (Boolean.FALSE.equals(on)) { Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) { p.setVelocity(before); p.setFallDistance(fall + 0.5f); } }); return; }
+        // Minemen tech, every time: the fall stops dead, fall damage is gone, and you get the bounce even if the burst was a bit far.
+        p.setFallDistance(0);
+        Runnable reset = () -> { if (!p.isOnline()) return; org.bukkit.util.Vector v = p.getVelocity(); p.setFallDistance(0); if (v.getY() < 0.62) p.setVelocity(v.setY(0.62)); };
+        Bukkit.getScheduler().runTask(plugin, reset); Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) p.setFallDistance(0); }, 2);
     }
     /** Wind charge optimiser: when your own wind charge bursts next to you, you get the full boost however far off-centre it was or how laggy it is. */
     @EventHandler(ignoreCancelled = true) public void windBoost(org.bukkit.event.entity.ProjectileHitEvent e) {
@@ -133,6 +136,9 @@ final class Events implements Listener {
         if (!ours(e.getFrom().getWorld())) return;
         Session s = plugin.session(e.getPlayer()); if (s == null || !s.active(e.getPlayer()) || !(s instanceof StunBot sb ? sb.inside(e.getTo()) : s.arena().inside(e.getTo()))) e.setCancelled(true);
     }
+
+    /** Punching in the drop cage: both players ready skips the countdown. */
+    @EventHandler public void punch(PlayerAnimationEvent e) { if (e.getAnimationType() == PlayerAnimationType.ARM_SWING && plugin.session(e.getPlayer()) instanceof Match m) m.punch(e.getPlayer()); }
 
     /* ---------- hands and menus ---------- */
     @EventHandler public void interact(PlayerInteractEvent e) {

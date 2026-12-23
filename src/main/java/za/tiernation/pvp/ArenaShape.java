@@ -80,26 +80,30 @@ public final class ArenaShape {
      * together by chains at knee and head height, with a lantern hanging in the middle. The 3x3 floor splits down the middle
      * and both halves swing down when the round starts. Invisible walls between the pillars keep you in until then.
      */
-    /** A slim floating cage: four thin corner posts hung on chains, a lantern, invisible walls, and the floor that swings away. */
+    /**
+     * The floating cage, block for block as in the design you sent: a polished basalt floor with notched edges, eight thin
+     * deepslate tile posts with chains strung between them, a slab roof, and a chain it hangs from. Barriers fill the gaps.
+     */
     private static String pod(Theme t, int x, int y, int z) {
         int px = podX(t), dx = x - (x < 0 ? -px : px), ax = Math.abs(dx), az = Math.abs(z), dy = y - POD_Y;
-        if (ax > 2 || az > 2 || dy < -1 || dy > 12) return null;
-        if (ax == 2 && az == 2) { // corner posts
-            if (dy > 6) return "IRON_CHAIN";
-            if (dy == 6 || dy == -1) return "POLISHED_DEEPSLATE";
-            return dy == 0 ? "POLISHED_DEEPSLATE" : "POLISHED_DEEPSLATE_WALL[up=true]";
+        if (ax > 2 || az > 2 || dy < 0 || dy > 11) return null;
+        boolean post = ax == 1 && az == 2 || ax == 2 && az == 1, mid = ax == 0 && az == 2 || ax == 2 && az == 0, corner = ax == 2 && az == 2;
+        if (dy >= 7) return ax == 0 && az == 0 ? "IRON_CHAIN" : null; // the chain it hangs from
+        if (dy == 0) return ax <= 1 && az <= 1 ? FLOOR_BLOCK : post ? "POLISHED_BASALT[axis=" + (ax == 2 ? "x" : "z") + "]" : null;
+        if (dy == 6) return ax == 0 && az == 0 ? "DEEPSLATE_TILE_SLAB[type=double]" : ax + az == 1 ? "DEEPSLATE_TILE_SLAB[type=bottom]" : null;
+        if (dy == 5) return corner ? null : post ? "DEEPSLATE_TILE_SLAB[type=bottom]" : "DEEPSLATE_TILE_SLAB[type=top]";
+        if (corner) return "BARRIER";
+        if (post) {
+            if (dy == 4) return "IRON_CHAIN";
+            String toward = ax == 1 ? (dx < 0 ? "east" : "west") : (z < 0 ? "south" : "north");
+            return "DEEPSLATE_TILE_WALL[up=true" + (dy == 2 ? "" : "," + toward + "=low") + "]";
         }
-        if (dy == -1) return null;
-        if (dy == 0) return ax <= 1 && az <= 1 ? FLOOR_BLOCK : "POLISHED_DEEPSLATE_SLAB[type=top]";
-        if (ax == 2 || az == 2) return dy == 6 ? "POLISHED_DEEPSLATE_SLAB[type=bottom]" : "BARRIER"; // invisible walls, a thin frame on top
-        if (dy == 6) return ax == 0 && az == 0 ? "POLISHED_DEEPSLATE" : "BARRIER"; // invisible roof
-        if (ax == 0 && az == 0 && dy == 5) return "IRON_CHAIN";
-        if (ax == 0 && az == 0 && dy == 4) return "LANTERN[hanging=true]";
+        if (mid) return dy % 2 == 1 ? "IRON_CHAIN[axis=" + (ax == 2 ? "z" : "x") + "]" : "BARRIER";
         return null;
     }
 
     /** The drop room floor. When the round starts it swings down from both sides like a pair of trapdoors. */
-    public static final String FLOOR_BLOCK = "POLISHED_DEEPSLATE";
+    public static final String FLOOR_BLOCK = "POLISHED_BASALT";
     /** A floor trapdoor. Left of the middle swings down to the left, right of it to the right, the middle row to the front and back. */
     public static String trapdoor(int dx, int dz, boolean open) {
         String facing = dx < 0 ? "east" : dx > 0 ? "west" : dz < 0 ? "south" : dz > 0 ? "north" : "east";

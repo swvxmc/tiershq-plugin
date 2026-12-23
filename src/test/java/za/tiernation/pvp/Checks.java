@@ -45,7 +45,7 @@ public class Checks {
       if(t==Theme.LOBBY){ int c=((0+o)*W+(-25)+o)*H-y0; is(v[c]!=null&&v[c+1]==null&&v[c+2]==null,"lobby spawn is on the ground and free"); for(int sd=-1;sd<=1;sd+=2) for(int q9=3;q9<=8;q9++){ int c2=((sd*ArenaShape.PORTAL_X+o)*W+q9+o)*H-y0; if(q9<8) is(v[c2]!=null&&v[c2+1]==null&&v[c2+2]==null,"path to portal "+sd+" "+q9); } for(int sd=-1;sd<=1;sd+=2){int c3=((sd*12+o)*W+5+o)*H-y0; is(v[c3]!=null&&v[c3+1]==null&&v[c3+2]==null,"host stands free");} }
       is(top,t+" clear drop from room to floor");
       // Nobody can walk, swim or fly out below the ceiling: flood through air from the middle, and from inside a drop room.
-      is(!escapes(v,W,H,o,y0,0,2,t==Theme.LOBBY?-25:0,R+4,t),t+" sealed"); if(big) is(size(v,W,H,o,y0,ArenaShape.podX(t),ArenaShape.POD_Y+2,0)==3*3*5-2,t+" drop room sealed");
+      is(!escapes(v,W,H,o,y0,0,2,t==Theme.LOBBY?-25:0,R+4,t),t+" sealed"); if(big) is(size(v,W,H,o,y0,ArenaShape.podX(t),ArenaShape.POD_Y+2,0)==3*3*4,t+" drop room sealed");
       System.out.println(t.title+": "+names.size()+" block types");
     }
     { boolean step=true; int hi=0; for(int gx=-95;gx<95;gx++)for(int gz=-95;gz<95;gz++){ if(Math.hypot(gx,gz)>94||Math.abs(Math.abs(gx)-ArenaShape.POD_X)<=6&&Math.abs(gz)<=6||Math.hypot(gx-ArenaShape.SUMMIT[0],gz-ArenaShape.SUMMIT[1])<12)continue; int g=ArenaShape.ground(Theme.STADIUM,gx,gz); hi=Math.max(hi,g); if(Math.abs(g-ArenaShape.ground(Theme.STADIUM,gx+1,gz))>1||Math.abs(g-ArenaShape.ground(Theme.STADIUM,gx,gz+1))>1)step=false; }

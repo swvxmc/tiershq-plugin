@@ -11,7 +11,7 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 /** A 1v1. Both players wait in a drop room, the glass floor opens, they fall in without damage, and the round begins. */
 public final class Match implements Session {
     enum State { LOADING, COUNTDOWN, FIGHT, BREAK, OVER }
-    private static final int COUNT_SECONDS = 3, DROP_LIMIT = 20 * 8;
+    private static final int COUNT_SECONDS = 5, DROP_LIMIT = 20 * 8;
     private final TierNationPvP plugin; private final ArenaWorld.Arena arena; private final String kit; private final boolean ranked;
     private final Player[] players; private final int[] score = new int[2]; private final double[] dealt = new double[2]; private final boolean[] landed = new boolean[2], thud = new boolean[2]; private final int[] landedAt = new int[2]; private final boolean[] ready = new boolean[2]; private int shatter = -1;
     private State state = State.LOADING; private int clock, round, lastWinner = -1; private final int toWin, roundTicks;
@@ -52,7 +52,7 @@ public final class Match implements Session {
         if (state == State.LOADING || state == State.OVER) { if (state == State.OVER && --clock <= 0) close(); return; }
         clock--;
         if (state == State.COUNTDOWN) {
-            if (clock > 0 && clock % 20 == 0) { int s = clock / 20; for (Player p : players) { if (s <= 5) Ui.title(p, Component.text(s, s == 1 ? NamedTextColor.GREEN : NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.BOLD), Component.empty(), 0, 22, 0); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f, s <= 3 ? 1.6f : 1.2f); } arena.flashFloor(s <= 2); }
+            if (clock > 0 && clock % 20 == 0) { int s = clock / 20; for (Player p : players) { if (s <= 5) Ui.title(p, Component.text(s, s == 1 ? NamedTextColor.GREEN : NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.BOLD), ready[index(p)] ? Component.text("Ready! Waiting for " + other(p).getName(), NamedTextColor.GREEN) : Component.text("Punch to start now", NamedTextColor.GRAY), 0, 22, 0); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f, s <= 3 ? 1.6f : 1.2f); } arena.flashFloor(s <= 2); }
             if (clock > 0 && clock % 20 == 3) arena.dropFloor(false);
             if (clock <= 0) {
                 state = State.FIGHT; clock = roundTicks; shatter = 0;
@@ -122,6 +122,13 @@ public final class Match implements Session {
     }
     /** After dying you stay where you died and can fly around and watch, but can't touch anything. */
     static void ghost(Player p) { TierNationPvP.fresh(p, GameMode.ADVENTURE); p.setAllowFlight(true); p.setFlying(true); p.setCollidable(false); }
+    /** Both players punching in the cage skips the rest of the countdown. */
+    void punch(Player p) {
+        if (state != State.COUNTDOWN || clock <= 2 || ready[index(p)]) return;
+        ready[index(p)] = true; p.playSound(p, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.6f);
+        if (ready[0] && ready[1]) { clock = 1; for (Player o : players) o.playSound(o, Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 2f); }
+        else { Player o = other(p); o.sendActionBar(Component.text(p.getName() + " is ready. Punch to start now!", NamedTextColor.GREEN)); p.sendActionBar(Component.text("Ready! Waiting for " + o.getName(), NamedTextColor.GREEN)); }
+    }
     @Override public boolean over() { return state == State.OVER; }
     /** The Requeue and Back to Lobby buttons after a match. */
     @Override public void button(Player p, Material m) {

@@ -101,6 +101,19 @@ public final class Kits {
         if (instantLunge) for (ItemStack i : copy) if (i != null && i.containsEnchantment(Enchantment.LUNGE)) i.setData(io.papermc.paper.datacomponent.DataComponentTypes.MINIMUM_ATTACK_CHARGE, 0f);
         p.getInventory().setContents(copy); p.getInventory().setHeldItemSlot(0);
         if (kit.equals("Speed")) p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, PotionEffect.INFINITE_DURATION, 1, false, false, true));
+        potUp(p, copy);
+    }
+    private static final Set<String> BUFFS = Set.of("speed", "strength", "fire_resistance", "regeneration", "resistance", "jump_boost", "slow_falling", "water_breathing", "night_vision");
+    /** Gamemodes where you'd pot up first: you start with the effects of the buff potions in your kit (the potions stay for later). */
+    static void potUp(Player p, ItemStack[] items) {
+        Map<PotionEffectType, PotionEffect> best = new HashMap<>();
+        for (ItemStack i : items) {
+            if (i == null || !(i.getItemMeta() instanceof PotionMeta pm)) continue; Material m = i.getType(); if (m != Material.POTION && m != Material.SPLASH_POTION && m != Material.LINGERING_POTION) continue;
+            List<PotionEffect> all = new ArrayList<>(pm.getCustomEffects()); if (pm.getBasePotionType() != null) all.addAll(pm.getBasePotionType().getPotionEffects());
+            if (all.stream().anyMatch(e -> e.getType().getKey().getKey().equals("slowness"))) continue; // turtle master and the like
+            for (PotionEffect e : all) if (BUFFS.contains(e.getType().getKey().getKey())) best.merge(e.getType(), e, (a, b) -> a.getAmplifier() != b.getAmplifier() ? (a.getAmplifier() > b.getAmplifier() ? a : b) : a.getDuration() >= b.getDuration() ? a : b);
+        }
+        for (PotionEffect e : best.values()) p.addPotionEffect(new PotionEffect(e.getType(), e.getDuration(), e.getAmplifier(), false, true, true));
     }
     /** The kit exactly as staff saved it, for editing. */
     void giveOriginal(Player p, String kit) { p.getInventory().setContents(copy(kit)); }

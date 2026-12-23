@@ -39,6 +39,43 @@ final class Ui {
         @Override public Inventory getInventory() { return inv; }
     }
 
+    /** A lobby hotbar item: bold gold name like PvPHQ, one grey line under it. */
+    static ItemStack hotbar(Material m, String name, String line) {
+        ItemStack i = new ItemStack(m); i.editMeta(x -> { x.itemName(Component.text(name, NamedTextColor.GOLD, TextDecoration.BOLD)); x.lore(List.of(plain(line, NamedTextColor.GRAY), plain("Right-click to open", NamedTextColor.DARK_GRAY))); x.setUnbreakable(true); x.addItemFlags(org.bukkit.inventory.ItemFlag.values()); });
+        return i;
+    }
+    /**
+     * PvPHQ-style queue menu: every gamemode's icon is stacked to how many people are in it right now (queued and fighting),
+     * with a short description. Ranked shows your rank in each.
+     */
+    static void queue(TierNationPvP plugin, Player p, boolean ranked) {
+        if (plugin.session(p) != null) { p.sendMessage(bad("Finish or /leave what you're doing first.")); return; }
+        Menu m = new Menu(ranked ? "Ranked Queue" : "Unranked Queue", 5); int n = 0;
+        int[] slots = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34};
+        String mine = Optional.ofNullable(plugin.queue.queueOf(p.getUniqueId())).orElse("");
+        for (Kits.Mode mode : Kits.MODES.values()) {
+            if (n >= slots.length) break; String k = mode.name();
+            int queued = plugin.queue.size(Matchmaker.key(k, ranked)), playing = plugin.playing(k, ranked);
+            List<Component> lore = new ArrayList<>();
+            lore.add(plain(mode.sub() ? "Sub tier gamemode" : "Tier list gamemode", NamedTextColor.DARK_GRAY)); lore.add(Component.empty());
+            lore.add(arrow("Queued: ", queued + "")); lore.add(arrow("Playing: ", playing + ""));
+            if (ranked) { var r = plugin.rating(p, k); lore.add(arrow("Your rank: ", r.counted() < Elo.PLACEMENTS ? "Placements " + r.played() + "/" + Elo.PLACEMENTS : Elo.rank(r.elo) + " (" + r.elo + " Elo)")); }
+            lore.add(Component.empty());
+            boolean in = mine.equals(Matchmaker.key(k, ranked));
+            lore.add(plain(in ? "You're in this queue. Click to leave." : "Click to queue!", in ? NamedTextColor.RED : NamedTextColor.YELLOW));
+            ItemStack icon = new ItemStack(mode.icon(), Math.clamp(queued + playing, 1, 99));
+            icon.editMeta(x -> { x.itemName(Component.text(k, in ? NamedTextColor.GREEN : NamedTextColor.GOLD, TextDecoration.BOLD)); x.lore(lore); x.addItemFlags(org.bukkit.inventory.ItemFlag.values()); if (in) x.setEnchantmentGlintOverride(true); x.setMaxStackSize(99); });
+            m.put(slots[n++], icon, c -> { p.closeInventory(); if (in) { plugin.noRequeue(p); plugin.leave(p); p.sendMessage(line("Left the queue.", NamedTextColor.YELLOW)); } else plugin.join(p, k, ranked); });
+        }
+        int all = 0; for (Kits.Mode mode : Kits.MODES.values()) all += plugin.queue.size(Matchmaker.key(mode.name(), ranked)) + plugin.playing(mode.name(), ranked);
+        ItemStack info = new ItemStack(ranked ? Material.GOLDEN_SWORD : Material.IRON_SWORD);
+        int total = all; info.editMeta(x -> { x.itemName(Component.text(ranked ? "Ranked Queue" : "Unranked Queue", NamedTextColor.GOLD, TextDecoration.BOLD)); x.lore(List.of(plain(ranked ? "Win to gain Elo and climb the tiers." : "Casual 1v1s: no Elo on the line.", NamedTextColor.GRAY), Component.empty(), arrow("Players in " + (ranked ? "ranked" : "unranked") + ": ", total + ""))); x.addItemFlags(org.bukkit.inventory.ItemFlag.values()); });
+        m.put(4, info, c -> {});
+        if (!mine.isEmpty()) m.put(40, icon(Material.BARRIER, Component.text("Leave Queue", NamedTextColor.RED, TextDecoration.BOLD), "You're queued for " + mine.substring(2)), c -> { p.closeInventory(); plugin.noRequeue(p); plugin.leave(p); p.sendMessage(line("Left the queue.", NamedTextColor.YELLOW)); });
+        else m.put(40, icon(ranked ? Material.IRON_SWORD : Material.GOLDEN_SWORD, Component.text(ranked ? "Unranked Queue" : "Ranked Queue", NamedTextColor.GOLD, TextDecoration.BOLD), "Switch to " + (ranked ? "casual" : "ranked") + " queues"), c -> queue(plugin, p, !ranked));
+        p.openInventory(m.inv);
+    }
+    private static Component arrow(String label, String value) { return Component.text("▶ ", NamedTextColor.GOLD).append(Component.text(label, NamedTextColor.GRAY)).append(Component.text(value, NamedTextColor.WHITE)).decoration(TextDecoration.ITALIC, false); }
     static void play(TierNationPvP plugin, Player p) {
         Menu m = new Menu("Play", 5); int main = 0, sub = 0;
         for (Kits.Mode mode : Kits.MODES.values()) {

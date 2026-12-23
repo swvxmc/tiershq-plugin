@@ -37,7 +37,7 @@ public final class TierNationPvP extends JavaPlugin {
         var timer = getServer().getScheduler();
         timer.runTaskTimer(this, () -> { for (Session s : List.copyOf(running)) try { s.tick(); } catch (RuntimeException e) { getLogger().log(java.util.logging.Level.SEVERE, "A match or drill hit an error and was closed", e); crash(s); } }, 1, 1);
         timer.runTaskTimer(this, this::matchmake, 20, 10); timer.runTaskTimer(this, lobby::tick, 20, 4); timer.runTaskTimer(this, boards::healthTick, 20, 2); timer.runTaskTimer(this, boards::panels, 20, 20); timer.runTaskTimer(this, () -> { for (World w : Bukkit.getWorlds()) if (w.hasStorm() || w.isThundering()) { w.setStorm(false); w.setThundering(false); w.setClearWeatherDuration(Integer.MAX_VALUE); } }, 20, 100);
-        timer.runTaskTimer(this, () -> save(false), 1200, 1200); timer.runTaskTimer(this, this::updateWaiting, 1200, 1200); timer.runTaskTimer(this, auth::tick, 20, 20); timer.runTaskTimer(this, ac::tick, 20, 20); timer.runTaskTimer(this, ac::decay, 400, 400); timer.runTaskTimer(this, () -> Bukkit.getOnlinePlayers().forEach(editor::strip), 20, 10);
+        timer.runTaskTimer(this, () -> save(false), 1200, 1200); timer.runTaskTimer(this, this::updateWaiting, 1200, 1200); timer.runTaskTimer(this, auth::tick, 20, 20); topBar(); timer.runTaskTimer(this, ac::tick, 20, 20); timer.runTaskTimer(this, ac::decay, 400, 400); timer.runTaskTimer(this, () -> Bukkit.getOnlinePlayers().forEach(editor::strip), 20, 10);
         long every = 20L * Math.max(15, getConfig().getInt("tier-refresh-seconds", 60));
         timer.runTaskTimerAsynchronously(this, () -> { if (feed.refresh()) timer.runTask(this, () -> Bukkit.getOnlinePlayers().forEach(this::tag)); }, 20, every);
         getLogger().info(Kits.MODES.size() + " kits ready: " + String.join(", ", Kits.MODES.keySet().stream().map(k -> k + " " + kits.count(k)).toList()));
@@ -86,15 +86,29 @@ public final class TierNationPvP extends JavaPlugin {
 
     void lobbyItems(Player p) {
         var i = p.getInventory(); i.clear();
-        i.setItem(0, Ui.icon(Material.DIAMOND_SWORD, Component.text("Play", NamedTextColor.GOLD), "Ranked and casual 1v1s"));
-        i.setItem(1, Ui.icon(Material.NETHER_STAR, Component.text("Free for All", NamedTextColor.LIGHT_PURPLE), "Sword, Axe, Mace and Spear Mace"));
-        i.setItem(7, Ui.icon(Material.BOOK, Component.text("Kit editor", NamedTextColor.AQUA), "Your own layouts and armor trims"));
-        i.setItem(8, Ui.icon(Material.COMPARATOR, Component.text("Settings", NamedTextColor.AQUA), "Duels, tags, sky, speed and more"));
+        // PvPHQ-style hotbar
+        i.setItem(0, Ui.hotbar(Material.IRON_SWORD, "Unranked Queue", "Casual 1v1s in every gamemode"));
+        i.setItem(1, Ui.hotbar(Material.GOLDEN_SWORD, "Ranked Queue", "Climb from LT5 to HT1"));
+        i.setItem(2, Ui.hotbar(Material.NETHER_STAR, "Free For All", "Sword, Axe, Mace and Spear Mace"));
+        i.setItem(6, Ui.hotbar(Material.BOOK, "Kit Editor", "Your own layouts and armor trims"));
+        i.setItem(8, Ui.hotbar(Material.COMPASS, "Settings", "Duels, tags, sky, speed and more"));
     }
     /** A role given with /role. Accounts under owners in config.yml are owner until they get another one. */
     Role role(Player p) { Role r = Role.of(profiles.of(p.getUniqueId(), p.getName()).role); return r != null ? r : rankedOpen() && getConfig().getStringList("owners").stream().anyMatch(auth.realName(p)::equalsIgnoreCase) ? Role.OWNER : null; }
     /** Owner, Admin and Staff (and anyone with the admin permission). */
     boolean staffUp(Player p) { Role r = role(p); return p.hasPermission("tiernation.admin") || r == Role.OWNER || r == Role.ADMIN || r == Role.STAFF; }
+    /** Players fighting this gamemode right now (ranked or casual). */
+    int playing(String kit, boolean ranked) { int n = 0; for (Session s : running) if (s instanceof Match m && kit.equals(m.kit()) && m.ranked() == ranked) n += 2; return n; }
+    private net.kyori.adventure.bossbar.BossBar topBar;
+    /** The bar across the top of the screen (config: topbar). Empty means none. */
+    void topBar() {
+        String text = getConfig().getString("topbar", "");
+        if (topBar != null) for (Player p : Bukkit.getOnlinePlayers()) p.hideBossBar(topBar);
+        if (text == null || text.isBlank()) { topBar = null; return; }
+        topBar = net.kyori.adventure.bossbar.BossBar.bossBar(net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize(text), 1f, net.kyori.adventure.bossbar.BossBar.Color.BLUE, net.kyori.adventure.bossbar.BossBar.Overlay.PROGRESS);
+        for (Player p : Bukkit.getOnlinePlayers()) p.showBossBar(topBar);
+    }
+    void showTopBar(Player p) { if (topBar != null) p.showBossBar(topBar); }
     Component roleBadge(Player p) { Role r = role(p); return r == null ? Component.empty() : Component.empty().append(r.badge()).append(Component.text(" ")); }
     Profiles.Settings settings(Player p) { return profiles.of(p.getUniqueId(), p.getName()).settings(); }
     void requeue(Player p, String kit) { requeue.put(p.getUniqueId(), kit); }
@@ -272,6 +286,11 @@ public final class TierNationPvP extends JavaPlugin {
                 var r = profiles.rating(id, name, kit, null); r.elo = to.equals("LT5") ? Elo.START : Elo.floor(to) + 20; r.placed = true; profiles.touch(); save(false);
                 if (on != null) { tag(on); on.sendMessage(Ui.line("Your ranked " + kit + " rank is now " + to + " (" + r.elo + " Elo).", NamedTextColor.GREEN)); }
                 sender.sendMessage(Ui.line(name + "'s ranked " + kit + " rank is now " + to + " (" + r.elo + " Elo, placements done).", NamedTextColor.GREEN)); return true; }
+            case "topbar" -> {
+                if (!AntiCheat.staff(this, sender)) { sender.sendMessage(Ui.bad("That's for Staff and above.")); return true; }
+                String text = a.length == 0 || a[0].equalsIgnoreCase("off") ? "" : String.join(" ", a);
+                getConfig().set("topbar", text); saveConfig(); topBar();
+                sender.sendMessage(Ui.line(text.isEmpty() ? "Top bar removed." : "Top bar set.", NamedTextColor.GREEN)); return true; }
             case "tiertag" -> { if (!(sender instanceof Player p)) return true; var s = settings(p);
                 if (a.length == 0 || a[0].equalsIgnoreCase("auto") || a[0].equalsIgnoreCase("best")) { s.tagKit = null; profiles.touch(); tag(p); p.sendMessage(Ui.line("Your tag shows your best tier.", NamedTextColor.GREEN)); return true; }
                 String kit = Kits.find(String.join("", a)); if (kit == null) return kitHelp(sender);

@@ -53,14 +53,15 @@ final class Boards {
     /** Short and tidy: who you are, what you're doing, and the server, with a blank line between each part. */
     private List<Component> lines(Player p, int fighting, int queued) {
         List<Component> l = new ArrayList<>(); Session s = plugin.session(p);
-        l.add(Component.text(LocalDate.now(ZoneId.of("Africa/Johannesburg")).format(DATE), DIM)); l.add(Component.empty());
+        l.add(Component.text(LocalDate.now(ZoneId.of("Africa/Johannesburg")).format(DATE), DIM));
         if (s != null && !s.info(p).isEmpty()) {
             List<String[]> info = s.info(p); l.add(head(cap(info.get(0)[0]) + " " + info.get(0)[1], NamedTextColor.RED));
             for (int i = 1; i < info.size(); i++) l.add(row(cap(info.get(i)[0]), info.get(i)[1]));
             l.add(row("Ping", ping(p.getPing())));
         } else {
             Role r = plugin.role(p); var t = plugin.shownTier(p, null);
-            l.add(head(p.getName(), NamedTextColor.GREEN));
+            l.add(head("Hi, " + p.getName(), NamedTextColor.GREEN));
+            l.add(Component.text(" Use ", DIM).append(Component.text("⚔", NamedTextColor.GOLD)).append(Component.text(" or /duel", DIM)));
             l.add(row("Rank", r == null ? Component.text("Member", NamedTextColor.WHITE) : Component.text(r.title(), r.colour)));
             l.add(row("Tier", t == null ? Component.text("Untested", NamedTextColor.WHITE) : Component.empty().append(Kits.sprite(t.getKey())).append(Component.text(" " + t.getValue(), Ui.tierColor(t.getValue())))));
             l.add(row("Ping", ping(p.getPing())));

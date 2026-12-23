@@ -33,6 +33,7 @@ public final class Match implements Session {
     @Override public ArenaWorld.Arena arena() { return arena; }
     @Override public String kit() { return kit; }
     @Override public boolean active(Player p) { return state == State.FIGHT && landed[index(p)]; }
+    boolean ranked() { return ranked; }
     @Override public boolean building() { return state == State.FIGHT; }
     @Override public List<String[]> info(Player p) { return List.of(new String[]{ranked ? "ranked" : "duel", kit}, new String[]{"against", other(p).getName()}, new String[]{"score", score[index(p)] + " - " + score[1 - index(p)]}, new String[]{"first to", "" + toWin}, new String[]{"their ping", other(p).getPing() + "ms"}); }
 

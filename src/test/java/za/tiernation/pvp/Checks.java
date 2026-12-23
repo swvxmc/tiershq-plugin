@@ -7,6 +7,11 @@ public class Checks {
   static void is(boolean v, String what){ if(v) ok++; else { bad++; System.out.println("FAIL "+what); } }
   static boolean solid(String b){ return b!=null; }
   public static void main(String[] a) throws Exception {
+    // Rank animations
+    is(RankShow.of(1170,1180,3)==null&&RankShow.of(1180,1190,9)==null,"no animation in placements or inside a rank");
+    is(RankShow.of(1180,1200,5).kind()==RankShow.Kind.PLACED&&RankShow.of(1170,1180,9).kind()==RankShow.Kind.RANK_UP&&RankShow.of(1180,1170,9).kind()==RankShow.Kind.DEMOTED,"placed, up, down");
+    var plain=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+    for(RankShow.Kind k:RankShow.Kind.values()){ RankShow r=new RankShow(k,"Gold","Iron",1181,1168); boolean same=true; for(int t=0;t<=RankShow.LENGTH;t++) if(plain.serialize(r.big(t)).length()!=k.word.length())same=false; String e=plain.serialize(r.small(RankShow.LENGTH)); is(same&&plain.serialize(r.big(RankShow.LENGTH)).equals(k.word)&&e.endsWith("IRON  1168 Elo"),k+" frames: "+e); }
     // Elo
     is(Elo.after(1000,1000,true,10)==1012&&Elo.after(1000,1000,false,10)==988,"even match moves 12");
     is(Elo.after(1000,1000,true,0)==1024,"placements count double"); is(Elo.after(1900,1000,true,10)==1901,"a win always gains"); is(Elo.after(100,1500,false,10)==100,"floor");

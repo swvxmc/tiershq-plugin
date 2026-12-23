@@ -16,7 +16,7 @@ import org.bukkit.scoreboard.Team;
 /** TierNation PvP: website tiers in game, ranked 1v1s with a drop start, and training. */
 public final class TierNationPvP extends JavaPlugin {
     record Request(UUID from, String kit, long until, ArenaShape.Theme map, int rounds) {}
-    private final Map<UUID, String> requeue = new HashMap<>();
+    private final Map<UUID, String> requeue = new HashMap<>(); private final Map<UUID, RankShow> shows = new HashMap<>();
     final Matchmaker queue = new Matchmaker();
     Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby;
     private final Map<UUID, Session> sessions = new HashMap<>(); private final Set<Session> running = new LinkedHashSet<>();
@@ -68,8 +68,9 @@ public final class TierNationPvP extends JavaPlugin {
         for (Material m : List.of(Material.ENDER_PEARL, Material.WIND_CHARGE, Material.SHIELD)) p.setCooldown(m, 0);
     }
     void toLobby(Player p) {
-        sessions.remove(p.getUniqueId());
+        sessions.remove(p.getUniqueId()); RankShow show = shows.remove(p.getUniqueId());
         if (!p.isOnline()) return;
+        if (show != null) show.play(this, p);
         fresh(p, GameMode.ADVENTURE); p.teleport(arenas.lobby());
         p.getInventory().setItem(0, Ui.icon(Material.DIAMOND_SWORD, Component.text("Play", NamedTextColor.GOLD), "Ranked and casual 1v1s"));
         p.getInventory().setItem(1, Ui.icon(Material.NETHERITE_AXE, Component.text("Duel a player", NamedTextColor.RED), "Pick the gamemode, map and rounds"));
@@ -164,9 +165,13 @@ public final class TierNationPvP extends JavaPlugin {
         var w = rating(winner, kit); var l = rating(loser, kit); int we = w.elo, le = l.elo;
         w.elo = Elo.after(we, le, true, w.played()); l.elo = Elo.after(le, we, false, l.played());
         w.wins++; w.streak = Math.max(1, w.streak + 1); l.losses++; l.streak = 0; profiles.touch(); save(false);
-        winner.sendMessage(Ui.line(kit + " " + we + " -> " + w.elo + "  (+" + (w.elo - we) + ")  " + Elo.rank(w.elo), NamedTextColor.GREEN));
-        loser.sendMessage(Ui.line(kit + " " + le + " -> " + l.elo + "  (" + (l.elo - le) + ")  " + Elo.rank(l.elo), NamedTextColor.RED));
+        show(winner, RankShow.of(we, w.elo, w.played())); show(loser, RankShow.of(le, l.elo, l.played()));
+        winner.sendMessage(Ui.line(kit + " " + we + " -> " + w.elo + "  (+" + (w.elo - we) + ")  " + standing(w), NamedTextColor.GREEN));
+        loser.sendMessage(Ui.line(kit + " " + le + " -> " + l.elo + "  (" + (l.elo - le) + ")  " + standing(l), NamedTextColor.RED));
     }
+    /** Kept until the player is back in spawn, so it never covers the end of the match. */
+    private void show(Player p, RankShow s) { if (s != null) shows.put(p.getUniqueId(), s); }
+    private static String standing(Profiles.Rating r) { return r.played() < Elo.PLACEMENTS ? "Placement " + r.played() + " of " + Elo.PLACEMENTS : Elo.rank(r.elo); }
     void leave(Player p) {
         requests.remove(p.getUniqueId()); boolean queued = queue.leave(p.getUniqueId()); Session s = session(p);
         if (s != null) s.left(p); else if (p.isOnline() && p.getGameMode() == GameMode.SPECTATOR) toLobby(p); else if (queued) p.sendMessage(Ui.line("Left the queue.", NamedTextColor.YELLOW)); 
@@ -185,6 +190,10 @@ public final class TierNationPvP extends JavaPlugin {
             case "train" -> { if (session(p) == null) Ui.train(this, p); else p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); }
             case "leave" -> { noRequeue(p); leave(p); }
             case "settings" -> { if (session(p) == null) Ui.settings(this, p); else p.sendMessage(Ui.bad("Change settings in spawn.")); }
+            case "animation" -> {
+                RankShow s = switch (a.length == 0 ? "" : a[0].toLowerCase(Locale.ROOT)) { case "placed" -> new RankShow(RankShow.Kind.PLACED, "Iron", "Gold", 1000, 1248); case "rankup" -> new RankShow(RankShow.Kind.RANK_UP, "Emerald", "Diamond", 1541, 1559); case "demoted" -> new RankShow(RankShow.Kind.DEMOTED, "Gold", "Iron", 1181, 1168); default -> null; };
+                if (s == null) p.sendMessage(Ui.bad("/animation <placed|rankup|demoted>")); else if (session(p) != null) p.sendMessage(Ui.bad("Try it in spawn.")); else s.play(this, p);
+            }
             case "usage" -> p.sendMessage(Ui.line(usage(), NamedTextColor.AQUA));
             case "duel" -> duel(p, a);
             case "accept" -> accept(p, a);
@@ -257,6 +266,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "duel" -> a.length == 1 ? null : Kits.MODES.keySet().stream().map(Kits::id).toList();
             case "tnkit" -> a.length == 1 ? List.of("load", "save", "reset") : Kits.MODES.keySet().stream().map(Kits::id).toList();
             case "tier" -> a.length == 1 ? List.of("show", "allow", "remove", "list", "reload") : a[0].equalsIgnoreCase("show") ? List.of("everyone", "list") : a[0].equalsIgnoreCase("remove") ? List.copyOf(profiles.allowed().values()) : null;
+            case "animation" -> List.of("placed", "rankup", "demoted");
             case "stats", "spectate" -> null;
             default -> List.of();
         };

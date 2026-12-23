@@ -80,26 +80,18 @@ public final class ArenaShape {
      * together by chains at knee and head height, with a lantern hanging in the middle. The 3x3 floor splits down the middle
      * and both halves swing down when the round starts. Invisible walls between the pillars keep you in until then.
      */
+    /** A slim floating cage: four thin corner posts hung on chains, a lantern, invisible walls, and the floor that swings away. */
     private static String pod(Theme t, int x, int y, int z) {
         int px = podX(t), dx = x - (x < 0 ? -px : px), ax = Math.abs(dx), az = Math.abs(z), dy = y - POD_Y;
-        if (ax > 4 || az > 4 || dy < -3 || dy > 12) return null;
-        boolean pillar = ax >= 2 && ax <= 3 && az >= 2 && az <= 3;
-        if (pillar) {
-            if (dy > 7) return ax == 2 && az == 2 ? "IRON_CHAIN" : null; // the chains it hangs from
-            if (dy == 7) return "POLISHED_DEEPSLATE";
-            if (dy == -3) return "POLISHED_DEEPSLATE";
-            return ((dy + ax + az) & 1) == 0 ? "DEEPSLATE_BRICKS" : (dy % 3 == 0 ? "CRACKED_DEEPSLATE_BRICKS" : "DEEPSLATE_TILES");
+        if (ax > 2 || az > 2 || dy < -1 || dy > 12) return null;
+        if (ax == 2 && az == 2) { // corner posts
+            if (dy > 6) return "IRON_CHAIN";
+            if (dy == 6 || dy == -1) return "POLISHED_DEEPSLATE";
+            return dy == 0 ? "POLISHED_DEEPSLATE" : "POLISHED_DEEPSLATE_WALL[up=true]";
         }
-        // stepped edges: a block sticks out of each pillar at three heights
-        if ((dy == -1 || dy == 2 || dy == 5) && ((ax == 4 && az >= 2 && az <= 3) || (az == 4 && ax >= 2 && ax <= 3))) return "DEEPSLATE_BRICKS";
-        if (ax == 4 || az == 4) return null;
-        if (dy < 0) return null;
-        if (dy == 0) return ax <= 1 && az <= 1 ? FLOOR_BLOCK : "POLISHED_DEEPSLATE";
-        // chains between the pillars, on the outside face, at knee and head height
-        if ((dy == 1 || dy == 4) && az == 3 && ax <= 1) return "IRON_CHAIN[axis=x]";
-        if ((dy == 1 || dy == 4) && ax == 3 && az <= 1) return "IRON_CHAIN[axis=z]";
-        if (ax == 3 || az == 3) return null;
-        if (dy <= 5 && (ax == 2 || az == 2)) return "BARRIER"; // invisible walls
+        if (dy == -1) return null;
+        if (dy == 0) return ax <= 1 && az <= 1 ? FLOOR_BLOCK : "POLISHED_DEEPSLATE_SLAB[type=top]";
+        if (ax == 2 || az == 2) return dy == 6 ? "POLISHED_DEEPSLATE_SLAB[type=bottom]" : "BARRIER"; // invisible walls, a thin frame on top
         if (dy == 6) return ax == 0 && az == 0 ? "POLISHED_DEEPSLATE" : "BARRIER"; // invisible roof
         if (ax == 0 && az == 0 && dy == 5) return "IRON_CHAIN";
         if (ax == 0 && az == 0 && dy == 4) return "LANTERN[hanging=true]";

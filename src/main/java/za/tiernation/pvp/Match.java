@@ -137,6 +137,8 @@ public final class Match implements Session {
         w.spawnParticle(Particle.ITEM, c, 22, 0.3, 0.4, 0.3, 0.22, new org.bukkit.inventory.ItemStack(Material.BONE));
         w.spawnParticle(Particle.BLOCK, c, 60, 0.4, 0.6, 0.4, 0.2, Material.REDSTONE_BLOCK.createBlockData());
         w.spawnParticle(Particle.DUST, c, 40, 0.5, 0.7, 0.5, 0, new Particle.DustOptions(Color.fromRGB(120, 10, 10), 1.6f));
+        w.spawnParticle(Particle.SOUL, c, 22, 0.35, 0.7, 0.35, 0.05); w.spawnParticle(Particle.SOUL_FIRE_FLAME, c, 14, 0.3, 0.6, 0.3, 0.03); // the soul leaving
+        w.playSound(c, Sound.PARTICLE_SOUL_ESCAPE, 1.6f, 0.9f);
         w.playSound(c, Sound.BLOCK_BONE_BLOCK_BREAK, 1.4f, 0.8f); w.playSound(c, Sound.ENTITY_PLAYER_DEATH, 1f, 0.9f); w.playSound(c, Sound.BLOCK_SLIME_BLOCK_BREAK, 1f, 0.6f);
     }
     private void close() {

@@ -42,5 +42,5 @@ address: tiernationpvp.duckdns.org
 # These Minecraft names get the OWNER badge by themselves. Give everyone else a rank with /role <player> <rank>.
 owners: [SwvXMC]
 # Ranks that may use armor trims: owner, admin, staff, tester, media, booster, vip
-trims: [owner, admin, media]
+trims: [owner, admin, staff, media]
 

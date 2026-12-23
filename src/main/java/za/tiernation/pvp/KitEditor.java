@@ -35,7 +35,7 @@ final class KitEditor {
     }
 
     /* ---------- trims ---------- */
-    boolean mayTrim(Player p) { Role r = plugin.role(p); return r != null && plugin.getConfig().getStringList("trims").contains(r.id()); }
+    boolean mayTrim(Player p) { Role r = plugin.role(p); return plugin.staffUp(p) || r != null && plugin.getConfig().getStringList("trims").contains(r.id()); } // staff and up always
     /** Players without a trim rank never keep trimmed armor: worn, in the inventory or picked up. Runs every half second and when a rank changes. */
     void strip(Player p) {
         if (mayTrim(p)) return; var inv = p.getInventory(); boolean changed = false;

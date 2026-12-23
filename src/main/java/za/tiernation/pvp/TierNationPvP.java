@@ -93,12 +93,14 @@ public final class TierNationPvP extends JavaPlugin {
     }
     /** A role given with /role. Accounts under owners in config.yml are owner until they get another one. */
     Role role(Player p) { Role r = Role.of(profiles.of(p.getUniqueId(), p.getName()).role); return r != null ? r : rankedOpen() && getConfig().getStringList("owners").stream().anyMatch(auth.realName(p)::equalsIgnoreCase) ? Role.OWNER : null; }
+    /** Owner, Admin and Staff (and anyone with the admin permission). */
+    boolean staffUp(Player p) { Role r = role(p); return p.hasPermission("tiernation.admin") || r == Role.OWNER || r == Role.ADMIN || r == Role.STAFF; }
     Component roleBadge(Player p) { Role r = role(p); return r == null ? Component.empty() : Component.empty().append(r.badge()).append(Component.text(" ")); }
     Profiles.Settings settings(Player p) { return profiles.of(p.getUniqueId(), p.getName()).settings(); }
     void requeue(Player p, String kit) { requeue.put(p.getUniqueId(), kit); }
     void noRequeue(Player p) { requeue.remove(p.getUniqueId()); }
     void applySettings(Player p) {
-        var s = settings(p); if (session(p) == null && p.getGameMode() == GameMode.ADVENTURE) { p.setAllowFlight(s.fly); if (!s.fly) p.setFlying(false); } p.setPlayerTime(Ui.TIMES[Math.clamp(s.time, 0, 2)], false); p.setWalkSpeed(session(p) == null ? new float[]{0.2f, 0.35f, 0.5f}[Math.clamp(s.speed, 0, 2)] : 0.2f);
+        var s = settings(p); if (session(p) == null && p.getGameMode() == GameMode.ADVENTURE) { boolean fly = s.fly && staffUp(p); p.setAllowFlight(fly); if (!fly) p.setFlying(false); } p.setPlayerTime(Ui.TIMES[Math.clamp(s.time, 0, 2)], false); p.setWalkSpeed(session(p) == null ? new float[]{0.2f, 0.35f, 0.5f}[Math.clamp(s.speed, 0, 2)] : 0.2f);
         for (Player o : Bukkit.getOnlinePlayers()) if (!o.equals(p)) { see(p, o); see(o, p); }
         tag(p);
     }
@@ -248,7 +250,7 @@ public final class TierNationPvP extends JavaPlugin {
                 if (s == null) p.sendMessage(Ui.bad("/animation <placed|rankup|demoted>")); else if (session(p) != null) p.sendMessage(Ui.bad("Try it in spawn.")); else s.play(this, p, null);
             }
             case "restart" -> { if (!p.hasPermission("tiernation.admin")) p.sendMessage(Ui.bad("Only admins can do that.")); else restart(); }
-            case "fly" -> { if (session(p) != null) { p.sendMessage(Ui.bad("You can only fly in spawn.")); break; } var s = settings(p); s.fly = !s.fly; profiles.touch(); applySettings(p); if (s.fly) p.setFlying(true); p.sendMessage(Ui.line(s.fly ? "Flying on. /fly again to stop." : "Flying off.", s.fly ? NamedTextColor.GREEN : NamedTextColor.YELLOW)); }
+            case "fly" -> { if (!staffUp(p)) { p.sendMessage(Ui.bad("/fly is for Staff and above.")); break; } if (session(p) != null) { p.sendMessage(Ui.bad("You can only fly in spawn.")); break; } var s = settings(p); s.fly = !s.fly; profiles.touch(); applySettings(p); if (s.fly) p.setFlying(true); p.sendMessage(Ui.line(s.fly ? "Flying on. /fly again to stop." : "Flying off.", s.fly ? NamedTextColor.GREEN : NamedTextColor.YELLOW)); }
             case "usage" -> p.sendMessage(Ui.line(usage(), NamedTextColor.AQUA));
             case "duel" -> duel(p, a);
             case "accept" -> accept(p, a);

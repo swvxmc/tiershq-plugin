@@ -81,7 +81,7 @@ final class KitEditor {
     }
     private void again(Player p, Ui.Menu m, int piece, String kit) { m.quiet = true; p.playSound(p, Sound.UI_BUTTON_CLICK, 0.5f, 1.3f); trims(p, piece, kit); }
     private void changed(Player p, Ui.Menu m, int piece, String kit) { plugin.profiles.touch(); again(p, m, piece, kit); }
-    private static String next(List<String> all, String now, ClickType c) { int i = all.indexOf(now); return all.get(Math.floorMod(i < 0 ? 0 : i + (c.isRightClick() ? -1 : 1), all.size())); }
+    private static String next(List<String> all, String now, ClickType c) { int i = now == null ? -1 : all.indexOf(now); return all.get(Math.floorMod(i < 0 ? 0 : i + (c.isRightClick() ? -1 : 1), all.size())); }
     private static ItemStack wheel(Material icon, String title, List<String> all, String now) {
         ItemStack i = Ui.icon(icon, Component.text(title, NamedTextColor.LIGHT_PURPLE)); List<Component> l = new ArrayList<>();
         for (String s : all) l.add(Ui.plain((s.equals(now) ? "✔ " : "• ") + s.substring(0, 1).toUpperCase(Locale.ROOT) + s.substring(1), s.equals(now) ? NamedTextColor.GREEN : NamedTextColor.GRAY));

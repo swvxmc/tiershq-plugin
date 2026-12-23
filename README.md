@@ -33,3 +33,10 @@ Paper plugin for Minecraft 1.21.11 (Java 21). Website tiers in game, ranked 1v1s
 
 ## Build and check
 `gradle build` makes the jar. `src/test/java/za/tiernation/pvp/Checks.java` has the logic tests; `Preview.java` draws the arenas.
+
+## New in 2.0
+- `/ffa` free for all in Sword, Axe, Mace and Spear Mace. `/bot` full matches against bots (Easy to Expert).
+- New drills in `/train`: stun slam, shield break, lunge, hotbar and quick heal.
+- `/role <player> <owner|admin|staff|tester|media|booster|vip|none>` gives a rank badge. Ranks listed under `trims` in config.yml may use `/trims`.
+- `/kits` lets players keep their own layout for every kit.
+- The texture pack is drawn by `pack/build.py` and sent over the Minecraft port itself. Players who decline see plain text.

@@ -29,4 +29,8 @@ public interface Session {
     default java.util.List<String[]> info(Player p) { return java.util.List.of(); }
     default void botDied() {}
     default void launched(Projectile p) {}
+    /** Finished, with the players still standing where they ended. */
+    default boolean over() { return false; }
+    /** The Requeue (lime dye) or Back to Lobby (red dye) button after it ended. */
+    default void button(Player p, org.bukkit.Material m) {}
 }

@@ -24,6 +24,9 @@ final class Lobby {
         bots = host(-6, -17, "Bot Fights", "Four levels, four gamemodes", NamedTextColor.DARK_GREEN, Material.NETHERITE_AXE, "IRON");
         boards = host(7, -17, "Leaderboards", "Top players in every gamemode", NamedTextColor.GOLD, Material.GOLDEN_HELMET, "GOLDEN");
         text(0.5, 4.6, -11, 1.7f, Component.text("TierNation PvP", BLUE, TextDecoration.BOLD).append(Component.text("\n" + Kits.MODES.size() + " gamemodes, ranked and casual", NamedTextColor.WHITE).decoration(TextDecoration.BOLD, false)).append(Component.text("\nWalk into a portal, or use /play and /train", NamedTextColor.GRAY).decoration(TextDecoration.BOLD, false)));
+        String[] pitColor = {"#55C7FF", "#FF5555", "#FFAA33", "#B07CFF"}; double[][] at = {{3.5, 3.5}, {3.5, -3.5}, {-3.5, -3.5}, {-3.5, 3.5}};
+        for (int k = 0; k < 4; k++) text(0.5 + at[k][0], 2.2, ArenaShape.PIT_Z + 0.5 + at[k][1], 1.1f, Component.empty().append(Kits.sprite(Ffa.KITS.get(k))).append(Component.text(" " + Ffa.KITS.get(k), TextColor.fromHexString(pitColor[k]), TextDecoration.BOLD)));
+        text(0.5, 4.2, ArenaShape.PIT_Z + 0.5, 1.6f, Component.text("FFA", NamedTextColor.GOLD, TextDecoration.BOLD).append(Component.text("\nJump in a colour to fight", NamedTextColor.WHITE).decoration(TextDecoration.BOLD, false)));
         left = text(-9.5, 3.4, -13, 1.1f, Component.empty()); right = text(10.5, 3.4, -13, 1.1f, Component.empty()); boards();
     }
     private Mannequin host(int x, String name, String about, TextColor color, Material held, String armor) { return host(x, ArenaShape.PORTAL_Z - 4, name, about, color, held, armor); }
@@ -62,6 +65,11 @@ final class Lobby {
             boolean in = side < 2.4 && z > ArenaShape.PORTAL_Z - 1.2 && z < ArenaShape.PORTAL_Z + 2.4 && l.getY() < ArenaWorld.FLOOR + 6;
             if (!in) inPortal.remove(p.getUniqueId()); else if (inPortal.add(p.getUniqueId())) { p.playSound(p, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1, 1); if (l.getX() < 0) Ui.play(plugin, p); else Ui.train(plugin, p); }
             if (l.getY() < ArenaWorld.FLOOR - 40) p.teleport(plugin.arenas.lobby());
+            double px = l.getX() - 0.5, pz = l.getZ() - 0.5 - ArenaShape.PIT_Z;
+            if (Math.hypot(px, pz) < ArenaShape.PIT_R + 0.6 && l.getY() < ArenaWorld.FLOOR - 1.5) { // fell into the FFA pit
+                p.setFallDistance(0); plugin.ffa(p, Ffa.KITS.get(ArenaShape.pitKit(px, pz)));
+                if (plugin.session(p) == null) p.teleport(plugin.arenas.lobby());
+            }
         }
         if (ticks % 5 == 0) for (Player p : world.getPlayers()) if (plugin.session(p) == null) { p.spawnParticle(Particle.CRIMSON_SPORE, -ArenaShape.PORTAL_X + 0.5, ArenaWorld.FLOOR + 3.5, ArenaShape.PORTAL_Z - 0.5, 8, 1.2, 1.8, 0.2, 0); p.spawnParticle(Particle.HAPPY_VILLAGER, ArenaShape.PORTAL_X + 0.5, ArenaWorld.FLOOR + 3.5, ArenaShape.PORTAL_Z - 0.5, 5, 1.2, 1.8, 0.2, 0); }
     }

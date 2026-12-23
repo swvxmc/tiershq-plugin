@@ -18,7 +18,7 @@ public final class TierNationPvP extends JavaPlugin {
     record Request(UUID from, String kit, long until, ArenaShape.Theme map, int rounds) {}
     private final Map<UUID, String> requeue = new HashMap<>();
     final Matchmaker queue = new Matchmaker();
-    Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby; Boards boards; KitEditor editor; PearlCatch catcher; Auth auth; Nicks nicks; Skins skins; AntiCheat ac; private final Map<String, Ffa> ffas = new HashMap<>();
+    Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby; Boards boards; KitEditor editor; PearlCatch catcher; Auth auth; Nicks nicks; Skins skins; AntiCheat ac; Social social; private final Map<String, Ffa> ffas = new HashMap<>();
     private final Map<UUID, Session> sessions = new HashMap<>(); private final Set<Session> running = new LinkedHashSet<>();
     private final Map<UUID, Request> requests = new HashMap<>(); private final Map<String, List<Long>> ratedPairs = new HashMap<>();
     private boolean waitingForArena;
@@ -31,7 +31,7 @@ public final class TierNationPvP extends JavaPlugin {
         feed = new TierFeed(getConfig().getString("website", "https://mctiernation.duckdns.org"), getDataFolder().toPath().resolve("tiers-cache.json")); feed.loadCache();
         arenas = new ArenaWorld(getConfig().getString("world", "tiernation_pvp"));
         kits.instantLunge = getConfig().getBoolean("combat.no-spear-cooldown", false); if (getConfig().getBoolean("combat.attribute-swapping", true)) allowSwapping();
-        lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this); ac = new AntiCheat(this);
+        lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this); ac = new AntiCheat(this); social = new Social(this);
 
         getServer().getPluginManager().registerEvents(new Events(this), this); getServer().getPluginManager().registerEvents(auth, this); getServer().getPluginManager().registerEvents(ac, this);
         var timer = getServer().getScheduler();
@@ -89,7 +89,9 @@ public final class TierNationPvP extends JavaPlugin {
         // PvPHQ-style hotbar
         i.setItem(0, Ui.hotbar(Material.IRON_SWORD, "Unranked Queue", "Casual 1v1s in every gamemode"));
         i.setItem(1, Ui.hotbar(Material.GOLDEN_SWORD, "Ranked Queue", "Climb from LT5 to HT1"));
-        i.setItem(2, Ui.hotbar(Material.NETHER_STAR, "Free For All", "Sword, Axe, Mace and Spear Mace"));
+        boolean party = social != null && social.partyOf(p) != null;
+        i.setItem(2, Ui.hotbar(Material.GOAT_HORN, party ? "Party" : "Create Party", party ? "Fights, invites and members" : "Play with your friends"));
+        i.setItem(7, Ui.hotbar(Material.PLAYER_HEAD, "Friends", "Requests, duels and invites"));
         i.setItem(6, Ui.hotbar(Material.BOOK, "Kit Editor", "Your own layouts and armor trims"));
         i.setItem(8, Ui.hotbar(Material.COMPASS, "Settings", "Duels, tags, sky, speed and more"));
     }
@@ -189,6 +191,13 @@ public final class TierNationPvP extends JavaPlugin {
         if (new Random().nextBoolean()) { Player t = a; a = b; b = t; }
         Match m = new Match(this, arena, a, b, kit, ranked, rounds); running.add(m);
         for (Player p : List.of(a, b)) { sessions.put(p.getUniqueId(), m); p.closeInventory(); applySettings(p); }
+        return true;
+    }
+    /** A party fight in a free arena. False when every arena is busy. */
+    boolean teamFight(String kit, String name, List<List<Player>> teams) {
+        var arena = arenas.take(false, null, kit.endsWith("Mace"), Kits.sword(kit)); if (arena == null) return false;
+        TeamFight f = new TeamFight(this, arena, kit, name, teams); running.add(f);
+        for (List<Player> t : teams) for (Player p : t) { queue.leave(p.getUniqueId()); noRequeue(p); requests.remove(p.getUniqueId()); sessions.put(p.getUniqueId(), f); p.closeInventory(); applySettings(p); }
         return true;
     }
     private boolean busy(Player p) { if (session(p) == null) return false; p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); return true; }
@@ -312,6 +321,11 @@ public final class TierNationPvP extends JavaPlugin {
             case "kits" -> { if (!busy(p)) editor.list(p); }
             case "trims" -> { if (!busy(p)) editor.trims(p, 0, null); }
             case "leave" -> { noRequeue(p); leave(p); }
+            case "friend" -> social.friendCommand(p, a);
+            case "party" -> social.partyCommand(p, a);
+            case "pc" -> social.chat(p, String.join(" ", a));
+            case "msg" -> { if (a.length < 2) p.sendMessage(Ui.bad("/msg <player> <message>")); else social.message(p, a[0], String.join(" ", Arrays.copyOfRange(a, 1, a.length))); }
+            case "r" -> social.reply(p, String.join(" ", a));
             case "spawn" -> { noRequeue(p); if (session(p) != null) { leave(p); if (session(p) != null) toLobby(p); } else if (queue.entry(p.getUniqueId()) != null) p.teleport(arenas.lobby()); else toLobby(p); p.sendMessage(Ui.line("Sent to spawn.", NamedTextColor.GREEN)); }
             case "settings" -> { if (session(p) == null) Ui.settings(this, p); else p.sendMessage(Ui.bad("Change settings in spawn.")); }
             case "animation" -> {

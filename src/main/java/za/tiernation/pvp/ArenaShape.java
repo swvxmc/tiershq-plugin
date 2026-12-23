@@ -433,6 +433,20 @@ public final class ArenaShape {
     private static final String[] ROOFS = {"ORANGE_TERRACOTTA", "CYAN_TERRACOTTA", "RED_TERRACOTTA", "LIGHT_BLUE_TERRACOTTA"};
     /* ---------- spawn plaza details ---------- */
     static final double SHRINE = 11;
+    /** The FFA pit in front of spawn: four coloured quarters, one per FFA kit. Jump in to join. */
+    static final int PIT_Z = 20, PIT_DEPTH = 16; static final double PIT_R = 4.6;
+    private static final String[] PIT_COLOR = {"LIGHT_BLUE", "RED", "ORANGE", "PURPLE"};
+    /** Which FFA kit a spot in the pit is (index into Ffa.KITS), from its offset to the pit's middle. */
+    static int pitKit(double dx, double dz) { return dx >= 0 ? dz >= 0 ? 0 : 1 : dz < 0 ? 2 : 3; }
+    private static String pit(int x, int y, int z) {
+        int dz = z - PIT_Z; double pd = Math.hypot(x, dz); if (pd > PIT_R + 1.7 || y > 1 || y < -PIT_DEPTH - 1) return null;
+        boolean line = x == 0 || dz == 0; String color = PIT_COLOR[pitKit(x, dz)];
+        if (y == 1) return pd > PIT_R && line ? "LANTERN" : pd > PIT_R && hash(x * 7 + z, 831) > 0.6 ? color + "_CARPET" : "";
+        if (pd <= PIT_R) { if (y == -PIT_DEPTH) return "BLACK_CONCRETE"; return y < 0 && line && y < -2 ? color + "_STAINED_GLASS" : ""; }
+        if (y == 0) return line ? "POLISHED_BLACKSTONE" : pd > PIT_R + 1 ? "POLISHED_BLACKSTONE_BRICKS" : color + "_CONCRETE";
+        if (y < 0) return (-y) % 4 == 2 && line ? "SEA_LANTERN" : color + (y % 2 == 0 ? "_CONCRETE" : "_GLAZED_TERRACOTTA");
+        return null;
+    }
     /** Eight lamp posts in the hedge, halfway between the ways in. */
     private static boolean post(int x, int z) { for (int k = 0; k < 8; k++) { double t = Math.PI / 8 + k * Math.PI / 4; if (x == (int) Math.round(Math.cos(t) * (SHRINE - 0.1)) && z == (int) Math.round(Math.sin(t) * (SHRINE - 0.1))) return true; } return false; }
     /** The centrepiece: a round garden with a low hedge wall and lamp posts, four ways in, and a raised dais with a sword in the stone. */
@@ -556,6 +570,7 @@ public final class ArenaShape {
         if (d > LOBBY_RADIUS - 0.5) return y >= -5 && y <= 1 ? y == 1 ? "DARK_PRISMARINE" : "PRISMARINE_BRICKS" : y < -5 ? rock(x, y, z, d) : null; // sea wall
         String ship = ship(x, y, z, SHIP_X, 9, -1, "RED_WOOL"); if (ship == null) ship = ship(x, y, z, -SHIP_X, -9, 1, "WHITE_WOOL"); if (ship != null) return ship;
         String pier = pier(x, y, z, d, ax, az); if (pier != null) return pier;
+        String pit = pit(x, y, z); if (pit != null) return pit.isEmpty() ? null : pit;
         if (y < 0) {
             if (d <= ISLAND) { double depth = 4 + (1 - d / (LOBBY_RADIUS + 1)) * 30 + noise(x, z, 5, 71) * 5; return -y < depth ? -y < 3 ? d > ISLAND - 6 ? "SANDSTONE" : "DIRT" : noise(x + y, z, 4, 72) > 0.62 ? "MOSSY_COBBLESTONE" : "STONE" : null; }
             if (y >= -3) return "WATER";

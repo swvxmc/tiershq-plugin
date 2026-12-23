@@ -120,9 +120,9 @@ public final class Match implements Session {
     }
     /** After dying you stay where you died and can fly around and watch, but can't touch anything. */
     static void ghost(Player p) { TierNationPvP.fresh(p, GameMode.ADVENTURE); p.setAllowFlight(true); p.setFlying(true); p.setCollidable(false); }
-    boolean over() { return state == State.OVER; }
+    @Override public boolean over() { return state == State.OVER; }
     /** The Requeue and Back to Lobby buttons after a match. */
-    void button(Player p, Material m) {
+    @Override public void button(Player p, Material m) {
         if (state != State.OVER || plugin.session(p) != this) return;
         plugin.noRequeue(p); plugin.toLobby(p);
         if (m == Material.LIME_DYE) plugin.join(p, kit, ranked);

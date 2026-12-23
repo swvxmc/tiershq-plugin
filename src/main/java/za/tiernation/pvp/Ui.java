@@ -35,6 +35,7 @@ final class Ui {
         /** Set while the player is moving a kit around: closing saves it. quiet: another editor page opens next. */
         String editor; boolean quiet; final Inventory inv; final Map<Integer, Consumer<ClickType>> clicks = new HashMap<>();
         Menu(String title, int rows) { inv = Bukkit.createInventory(this, rows * 9, Component.text(Glyphs.caps(title))); }
+        Menu(String title, int rows, TextColor color) { inv = Bukkit.createInventory(this, rows * 9, Component.text(title, color)); }
         void put(int slot, ItemStack item, Consumer<ClickType> click) { inv.setItem(slot, item); if (click != null) clicks.put(slot, click); }
         @Override public Inventory getInventory() { return inv; }
     }
@@ -45,36 +46,44 @@ final class Ui {
         return i;
     }
     /**
-     * PvPHQ-style queue menu: every gamemode's icon is stacked to how many people are in it right now (queued and fighting),
-     * with a short description. Ranked shows your rank in each.
+     * PvPClub-style queue menu: a coloured border, the kits in two rows, and a disc at the bottom that flips between
+     * Main Kits (blue) and Subtiers (green). Each icon is stacked to how many people are in that gamemode right now.
      */
-    static void queue(TierNationPvP plugin, Player p, boolean ranked) {
+    static void queue(TierNationPvP plugin, Player p, boolean ranked) { queue(plugin, p, ranked, false); }
+    static boolean subPage(Kits.Mode m) { return m.sub() || m.draft(); }
+    static void queue(TierNationPvP plugin, Player p, boolean ranked, boolean subs) {
         if (plugin.session(p) != null) { p.sendMessage(bad("Finish or /leave what you're doing first.")); return; }
-        Menu m = new Menu(ranked ? "Ranked Queue" : "Unranked Queue", 5); int n = 0;
-        int[] slots = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34};
+        TextColor tone = subs ? NamedTextColor.GREEN : TextColor.color(0x5B7BFF);
+        Menu m = new Menu("⚔ " + (ranked ? "Ranked" : "Unranked") + " Duels", 5, tone);
+        Material edge = subs ? Material.LIME_STAINED_GLASS_PANE : Material.BLUE_STAINED_GLASS_PANE, middle = subs ? Material.GREEN_STAINED_GLASS_PANE : Material.LIGHT_BLUE_STAINED_GLASS_PANE;
+        for (int i = 0; i < 45; i++) { int r = i / 9, c = i % 9; if (r == 0 || r == 4 || c == 0 || c == 8) m.put(i, pane(edge), null); else if (r == 2) m.put(i, pane(middle), null); }
+        int[] slots = {10, 11, 12, 13, 14, 15, 16, 28, 29, 30, 31, 32, 33, 34}; int n = 0;
         String mine = Optional.ofNullable(plugin.queue.queueOf(p.getUniqueId())).orElse("");
         for (Kits.Mode mode : Kits.MODES.values()) {
-            if (n >= slots.length) break; String k = mode.name();
+            if (subPage(mode) != subs || n >= slots.length) continue; String k = mode.name();
             int queued = plugin.queue.size(Matchmaker.key(k, ranked)), playing = plugin.playing(k, ranked);
             List<Component> lore = new ArrayList<>();
-            lore.add(plain(mode.sub() ? "Sub tier gamemode" : "Tier list gamemode", NamedTextColor.DARK_GRAY)); lore.add(Component.empty());
+            lore.add(plain(mode.sub() ? "Subtier gamemode" : mode.draft() ? "Draft gamemode" : "Tier list gamemode", NamedTextColor.DARK_GRAY)); lore.add(Component.empty());
             lore.add(arrow("Queued: ", queued + "")); lore.add(arrow("Playing: ", playing + ""));
             if (ranked) { var r = plugin.rating(p, k); lore.add(arrow("Your rank: ", r.counted() < Elo.PLACEMENTS ? "Placements " + r.played() + "/" + Elo.PLACEMENTS : Elo.rank(r.elo) + " (" + r.elo + " Elo)")); }
             lore.add(Component.empty());
             boolean in = mine.equals(Matchmaker.key(k, ranked));
             lore.add(plain(in ? "You're in this queue. Click to leave." : "Click to queue!", in ? NamedTextColor.RED : NamedTextColor.YELLOW));
             ItemStack icon = new ItemStack(mode.icon(), Math.clamp(queued + playing, 1, 99));
-            icon.editMeta(x -> { x.itemName(Component.text(k, in ? NamedTextColor.GREEN : NamedTextColor.GOLD, TextDecoration.BOLD)); x.lore(lore); x.addItemFlags(org.bukkit.inventory.ItemFlag.values()); if (in) x.setEnchantmentGlintOverride(true); x.setMaxStackSize(99); });
+            icon.editMeta(x -> { x.itemName(Component.text(k, in ? NamedTextColor.GREEN : tone, TextDecoration.BOLD)); x.lore(lore); x.addItemFlags(org.bukkit.inventory.ItemFlag.values()); if (in) x.setEnchantmentGlintOverride(true); x.setMaxStackSize(99); });
             m.put(slots[n++], icon, c -> { p.closeInventory(); if (in) { plugin.noRequeue(p); plugin.leave(p); p.sendMessage(line("Left the queue.", NamedTextColor.YELLOW)); } else plugin.join(p, k, ranked); });
         }
         int all = 0; for (Kits.Mode mode : Kits.MODES.values()) all += plugin.queue.size(Matchmaker.key(mode.name(), ranked)) + plugin.playing(mode.name(), ranked);
         ItemStack info = new ItemStack(ranked ? Material.GOLDEN_SWORD : Material.IRON_SWORD);
-        int total = all; info.editMeta(x -> { x.itemName(Component.text(ranked ? "Ranked Queue" : "Unranked Queue", NamedTextColor.GOLD, TextDecoration.BOLD)); x.lore(List.of(plain(ranked ? "Win to gain Elo and climb the tiers." : "Casual 1v1s: no Elo on the line.", NamedTextColor.GRAY), Component.empty(), arrow("Players in " + (ranked ? "ranked" : "unranked") + ": ", total + ""))); x.addItemFlags(org.bukkit.inventory.ItemFlag.values()); });
-        m.put(4, info, c -> {});
-        if (!mine.isEmpty()) m.put(40, icon(Material.BARRIER, Component.text("Leave Queue", NamedTextColor.RED, TextDecoration.BOLD), "You're queued for " + mine.substring(2)), c -> { p.closeInventory(); plugin.noRequeue(p); plugin.leave(p); p.sendMessage(line("Left the queue.", NamedTextColor.YELLOW)); });
-        else m.put(40, icon(ranked ? Material.IRON_SWORD : Material.GOLDEN_SWORD, Component.text(ranked ? "Unranked Queue" : "Ranked Queue", NamedTextColor.GOLD, TextDecoration.BOLD), "Switch to " + (ranked ? "casual" : "ranked") + " queues"), c -> queue(plugin, p, !ranked));
+        int total = all; info.editMeta(x -> { x.itemName(Component.text((ranked ? "Ranked" : "Unranked") + " Duels", tone, TextDecoration.BOLD)); x.lore(List.of(plain(ranked ? "Win to gain Elo and climb the tiers." : "Casual 1v1s: no Elo on the line.", NamedTextColor.GRAY), Component.empty(), arrow("Players in " + (ranked ? "ranked" : "unranked") + ": ", total + ""), Component.empty(), plain("Click to switch to " + (ranked ? "unranked" : "ranked"), NamedTextColor.YELLOW))); x.addItemFlags(org.bukkit.inventory.ItemFlag.values()); x.setEnchantmentGlintOverride(true); });
+        m.put(22, info, c -> queue(plugin, p, !ranked, subs));
+        ItemStack pages = new ItemStack(subs ? Material.MUSIC_DISC_CAT : Material.MUSIC_DISC_WAIT);
+        pages.editMeta(x -> { x.itemName(Component.text("⟳ Kit Pages", NamedTextColor.GOLD, TextDecoration.BOLD)); x.lore(List.of(plain((subs ? "  " : "▶ ") + "Main Kits", subs ? NamedTextColor.GRAY : TextColor.color(0x5B7BFF)), plain((subs ? "▶ " : "  ") + "Subtiers", subs ? NamedTextColor.GREEN : NamedTextColor.GRAY))); x.addItemFlags(org.bukkit.inventory.ItemFlag.values()); });
+        m.put(40, pages, c -> { p.playSound(p, Sound.UI_BUTTON_CLICK, 0.5f, 1.4f); queue(plugin, p, ranked, !subs); });
+        if (!mine.isEmpty()) m.put(36, icon(Material.BARRIER, Component.text("Leave Queue", NamedTextColor.RED, TextDecoration.BOLD), "You're queued for " + mine.substring(2)), c -> { p.closeInventory(); plugin.noRequeue(p); plugin.leave(p); p.sendMessage(line("Left the queue.", NamedTextColor.YELLOW)); });
         p.openInventory(m.inv);
     }
+    private static ItemStack pane(Material m) { ItemStack i = new ItemStack(m); i.editMeta(x -> { x.setHideTooltip(true); }); return i; }
     private static Component arrow(String label, String value) { return Component.text("▶ ", NamedTextColor.GOLD).append(Component.text(label, NamedTextColor.GRAY)).append(Component.text(value, NamedTextColor.WHITE)).decoration(TextDecoration.ITALIC, false); }
     static void play(TierNationPvP plugin, Player p) {
         Menu m = new Menu("Play", 5); int main = 0, sub = 0;
@@ -122,20 +131,29 @@ final class Ui {
 
     /* ---------- settings ---------- */
     static final long[] TIMES = {6000, 12500, 18000}; private static final String[] TIME = {"Day", "Sunset", "Night"}, SPEED = {"Normal", "Fast", "Very fast"};
-    private static ItemStack toggle(Material m, String name, String about, boolean on) { return icon(m, Component.text(name, NamedTextColor.GOLD), about, "", on ? "ON" : "OFF", "Click to change"); }
+    private static ItemStack toggle(Material m, String name, String about, boolean on) { return choice(m, name, about, on ? "ON" : "OFF", on ? NamedTextColor.GREEN : NamedTextColor.RED); }
+    /** PvPClub style: the name carries the current value, "Friend Requests: ON". */
+    private static ItemStack choice(Material m, String name, String about, String value, TextColor color) { return icon(m, Component.text(name + ": ", NamedTextColor.GOLD).append(Component.text(value, color)), about, "", "Click to change"); }
+    private static final String[] WHO = {"Anyone", "Friends", "Nobody"}; private static final NamedTextColor[] WHO_COLOR = {NamedTextColor.GREEN, NamedTextColor.YELLOW, NamedTextColor.RED};
     static void settings(TierNationPvP plugin, Player p) {
-        var s = plugin.profiles.of(p.getUniqueId(), p.getName()).settings(); Menu m = new Menu("Settings", 3);
+        var s = plugin.profiles.of(p.getUniqueId(), p.getName()).settings(); Menu m = new Menu("⚒ Settings", 5, NamedTextColor.DARK_RED);
         Consumer<Runnable> set = r -> { r.run(); plugin.profiles.touch(); plugin.applySettings(p); p.playSound(p, Sound.UI_BUTTON_CLICK, 0.5f, 1.3f); settings(plugin, p); };
-        m.put(10, toggle(Material.IRON_SWORD, "Duel requests", "Let players send you duels", s.duels), c -> set.accept(() -> s.duels = !s.duels));
-        m.put(11, toggle(Material.ENDER_EYE, "Spectators", "Let players watch your matches", s.spectators), c -> set.accept(() -> s.spectators = !s.spectators));
-        m.put(12, toggle(Material.HOPPER, "Auto queue", "Search again after a ranked match", s.requeue), c -> set.accept(() -> s.requeue = !s.requeue));
-        m.put(13, toggle(Material.PLAYER_HEAD, "Players in spawn", "See others while you're in spawn", s.lobbyPlayers), c -> set.accept(() -> s.lobbyPlayers = !s.lobbyPlayers));
-        m.put(14, toggle(Material.NAME_TAG, "My tier tag", "Show your website tier to others", s.tag), c -> set.accept(() -> s.tag = !s.tag));
-        m.put(15, icon(Material.CLOCK, Component.text("Sky", NamedTextColor.GOLD), "What time it looks like to you", "", TIME[s.time], "Click to change"), c -> set.accept(() -> s.time = (s.time + 1) % 3));
-        m.put(16, icon(Material.SUGAR, Component.text("Spawn speed", NamedTextColor.GOLD), "How fast you walk in spawn", "", SPEED[s.speed], "Click to change"), c -> set.accept(() -> s.speed = (s.speed + 1) % 3));
-        m.put(20, toggle(Material.END_CRYSTAL, "Crystal optimiser", "Crystals you hit vanish for you at once", s.crystalFast), c -> set.accept(() -> s.crystalFast = !s.crystalFast));
-        m.put(22, toggle(Material.PAINTING, "Side panel", "Show the panel on the right", s.sidebar), c -> set.accept(() -> s.sidebar = !s.sidebar));
-        m.put(24, toggle(Material.WIND_CHARGE, "Wind charge optimiser", "Your own wind charges always give the full boost", s.windBoost), c -> set.accept(() -> s.windBoost = !s.windBoost));
+        m.put(4, icon(Material.LIME_CARPET, Component.text("Settings", NamedTextColor.GREEN, TextDecoration.BOLD), "Hover an item to see it,", "click to change it"), null);
+        // Gameplay
+        m.put(18, toggle(Material.IRON_SWORD, "Duel Requests", "Let players send you duels", s.duels), c -> set.accept(() -> s.duels = !s.duels));
+        m.put(19, toggle(Material.ENDER_EYE, "Spectators", "Let players watch your matches", s.spectators), c -> set.accept(() -> s.spectators = !s.spectators));
+        m.put(20, toggle(Material.HOPPER, "Auto Queue", "Search again after a ranked match", s.requeue), c -> set.accept(() -> s.requeue = !s.requeue));
+        m.put(21, toggle(Material.END_CRYSTAL, "Crystal Optimiser", "Crystals you hit vanish for you at once", s.crystalFast), c -> set.accept(() -> s.crystalFast = !s.crystalFast));
+        m.put(22, toggle(Material.WIND_CHARGE, "Wind Charge Optimiser", "Your own wind charges always give the full boost", s.windBoost), c -> set.accept(() -> s.windBoost = !s.windBoost));
+        m.put(23, toggle(Material.NAME_TAG, "Tier Tag", "Show your tier to others", s.tag), c -> set.accept(() -> s.tag = !s.tag));
+        m.put(24, toggle(Material.PAINTING, "Side Panel", "Show the panel on the right", s.sidebar), c -> set.accept(() -> s.sidebar = !s.sidebar));
+        m.put(25, choice(Material.CLOCK, "Sky", "What time it looks like to you", TIME[s.time], NamedTextColor.AQUA), c -> set.accept(() -> s.time = (s.time + 1) % 3));
+        m.put(26, choice(Material.SUGAR, "Spawn Speed", "How fast you walk in spawn", SPEED[s.speed], NamedTextColor.AQUA), c -> set.accept(() -> s.speed = (s.speed + 1) % 3));
+        // Social
+        m.put(29, toggle(Material.PLAYER_HEAD, "Players in Spawn", "See others while you're in spawn", s.lobbyPlayers), c -> set.accept(() -> s.lobbyPlayers = !s.lobbyPlayers));
+        m.put(30, toggle(Material.POPPY, "Friend Requests", "Let players send you friend requests", s.friendRequests), c -> set.accept(() -> s.friendRequests = !s.friendRequests));
+        m.put(32, choice(Material.CAKE, "Party Invites", "Who can invite you to a party", WHO[Math.clamp(s.partyInvites, 0, 2)], WHO_COLOR[Math.clamp(s.partyInvites, 0, 2)]), c -> set.accept(() -> s.partyInvites = (s.partyInvites + 1) % 3));
+        m.put(33, choice(Material.WRITABLE_BOOK, "Direct Messages", "Who can /msg you", WHO[Math.clamp(s.messages, 0, 2)], WHO_COLOR[Math.clamp(s.messages, 0, 2)]), c -> set.accept(() -> s.messages = (s.messages + 1) % 3));
         p.openInventory(m.inv);
     }
 

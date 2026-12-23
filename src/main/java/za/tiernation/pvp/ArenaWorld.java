@@ -16,7 +16,7 @@ public final class ArenaWorld {
     private final BitSet used = new BitSet(); private final Random random = new Random();
 
     /** Raise this whenever the shapes change, so old saved chunks are never mixed with new maps. */
-    private static final int MAPS = 7;
+    private static final int MAPS = 8;
 
     public ArenaWorld(String name) {
         world = new WorldCreator(name + "_v" + MAPS).generator(new Generator()).generateStructures(false).createWorld();
@@ -62,7 +62,7 @@ public final class ArenaWorld {
         public void remember(Block b, BlockData before, boolean byPlayer) { changed.putIfAbsent(key(b), before); if (byPlayer) placed.add(key(b)); }
         public boolean wasPlaced(Block b) { return placed.contains(key(b)); }
         public void dropFloor(boolean open) {
-            for (int side = -1; side <= 1; side += 2) for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
+            for (int side = -1; side <= 1; side += 2) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
                 Block b = world.getBlockAt(x + side * ArenaShape.POD_X + dx, FLOOR + ArenaShape.POD_Y, z + dz);
                 b.setType(open ? Material.AIR : side < 0 ? Material.RED_STAINED_GLASS : Material.BLUE_STAINED_GLASS, false);
             }
@@ -75,7 +75,7 @@ public final class ArenaWorld {
                 var data = b.getBlockData(); if (data.getMaterial().isAir()) return; b.setType(Material.AIR, false); world.spawnParticle(Particle.BLOCK, b.getLocation().add(0.5, 0.5, 0.5), 12, 0.3, 0.2, 0.3, 0.1, data);
                 if (b.getX() == x + side * ArenaShape.POD_X && b.getZ() == z || ring == 2 && (b.getX() + b.getZ()) % 3 == 0) world.playSound(b.getLocation(), Sound.BLOCK_GLASS_BREAK, 1, 0.8f + ring * 0.2f); });
         }
-        private void forFloor(java.util.function.BiConsumer<Block, Integer> run) { for (int side = -1; side <= 1; side += 2) for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) run.accept(world.getBlockAt(x + side * ArenaShape.POD_X + dx, FLOOR + ArenaShape.POD_Y, z + dz), side); }
+        private void forFloor(java.util.function.BiConsumer<Block, Integer> run) { for (int side = -1; side <= 1; side += 2) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) run.accept(world.getBlockAt(x + side * ArenaShape.POD_X + dx, FLOOR + ArenaShape.POD_Y, z + dz), side); }
         public void reset() {
             for (var e : changed.entrySet()) e.getKey().getBlock().setBlockData(e.getValue(), false);
             changed.clear(); placed.clear();
@@ -92,7 +92,7 @@ public final class ArenaWorld {
     }
 
     static final class Generator extends ChunkGenerator {
-        private final Map<String, Material> materials = new java.util.concurrent.ConcurrentHashMap<>();
+        private final Map<String, Material> materials = new java.util.concurrent.ConcurrentHashMap<>(); private final Map<String, org.bukkit.block.data.BlockData> states = new java.util.concurrent.ConcurrentHashMap<>();
         @Override public void generateNoise(WorldInfo info, Random random, int chunkX, int chunkZ, ChunkData data) {
             int slot = slotAt(chunkX * 16 + 8, chunkZ * 16 + 8);
             if (slot < 0) return;
@@ -100,7 +100,9 @@ public final class ArenaWorld {
             if (Math.abs(ox + 8) > r + 8 || Math.abs(oz + 8) > r + 8) return;
             for (int bx = 0; bx < 16; bx++) for (int bz = 0; bz < 16; bz++) for (int y = ArenaShape.MIN_Y; y <= ArenaShape.MAX_Y; y++) {
                 String name = ArenaShape.block(theme, ox + bx, y, oz + bz);
-                if (name != null) data.setBlock(bx, FLOOR + y, bz, materials.computeIfAbsent(name, Material::valueOf));
+                if (name == null) continue;
+                if (name.indexOf('[') >= 0) data.setBlock(bx, FLOOR + y, bz, states.computeIfAbsent(name, n -> Bukkit.createBlockData("minecraft:" + n.toLowerCase(java.util.Locale.ROOT))));
+                else data.setBlock(bx, FLOOR + y, bz, materials.computeIfAbsent(name, Material::valueOf));
             }
         }
         @Override public boolean shouldGenerateNoise() { return false; }

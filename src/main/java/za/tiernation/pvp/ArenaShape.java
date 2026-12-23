@@ -25,14 +25,14 @@ public final class ArenaShape {
     /** The fighting floor inside this radius is completely flat. */
     public static final int FLAT = 42;
     /** Drop rooms hang here: x = +/- POD_X, floor at y = POD_Y. */
-    public static final int POD_X = 32, POD_Y = 36, POD_HALF = 3;
+    public static final int POD_X = 32, POD_Y = 14, POD_HALF = 3;
     public static final int MIN_Y = -30, MAX_Y = 76;
 
     private ArenaShape() {}
 
     /** True for the glass floor of a drop room: the blocks that vanish when the fight starts. */
     public static boolean isDropFloor(int x, int y, int z) {
-        return y == POD_Y && Math.abs(Math.abs(x) - POD_X) < POD_HALF && Math.abs(z) < POD_HALF;
+        return y == POD_Y && Math.abs(Math.abs(x) - POD_X) <= 1 && Math.abs(z) <= 1;
     }
 
     public static int radius(Theme t) { return t == Theme.DOJO ? SMALL_RADIUS : t == Theme.LOBBY ? LOBBY_RADIUS : t.grass() ? GRASS_RADIUS : RADIUS; }
@@ -64,29 +64,26 @@ public final class ArenaShape {
     }
 
     /* ---------- drop rooms ---------- */
+    /**
+     * A drop room like PvPHQ's: four deepslate pillars standing on the arena floor, linked by chains, with a lantern hanging over
+     * a 3x3 glass floor. Invisible walls keep you in until the floor opens, then you drop down the shaft between the pillars.
+     */
     private static String pod(Theme t, int x, int y, int z) {
-        int px = Math.abs(x) - POD_X, ax = Math.abs(px), az = Math.abs(z), dy = y - POD_Y;
+        int ax = Math.abs(Math.abs(x) - POD_X), az = Math.abs(z), dy = y - POD_Y;
         boolean red = x < 0;
-        String[] p = switch (t) {
-            case COLOSSEUM -> new String[]{"CUT_SANDSTONE", "SMOOTH_SANDSTONE"};
-            case FROST -> new String[]{"PACKED_ICE", "SNOW_BLOCK"};
-            case FORGE -> new String[]{"POLISHED_BLACKSTONE_BRICKS", "GILDED_BLACKSTONE"};
-            case GROVE, MEADOW, DOWNS -> new String[]{"MOSSY_STONE_BRICKS", "OAK_LOG"};
-            default -> new String[]{"QUARTZ_BRICKS", "DARK_PRISMARINE"};
-        };
-        // Four chains hold the room up from a ring above it.
-        if (dy >= 7 && dy <= 14 && ax == POD_HALF && az == POD_HALF) return "IRON_BARS";
-        if (dy == 15 && Math.max(ax, az) <= 4 && Math.max(ax, az) >= 3) return p[1];
-        if (ax > POD_HALF || az > POD_HALF || dy < 0 || dy > 6) {
-            // A point under each corner so the room does not look like a plain box from below.
-            if (dy < 0 && dy >= -3 && ax == POD_HALF && az == POD_HALF) return p[1];
-            return dy == 6 && ax <= 4 && az <= 4 ? p[0] : null;
+        if (ax > 3 || az > 3 || y < 1 || dy > 8) return null;
+        if (ax >= 2 && az >= 2) { // the pillars, 2x2 each
+            if (dy == 8) return "CHISELED_DEEPSLATE";
+            if (dy == 0 || (y % 6) == 0) return "POLISHED_DEEPSLATE";
+            return ((x + z + y / 3) & 3) == 0 ? "DEEPSLATE_BRICKS" : "DEEPSLATE_TILES";
         }
-        boolean wall = ax == POD_HALF || az == POD_HALF, corner = ax == POD_HALF && az == POD_HALF;
-        if (dy == 0) return wall ? p[0] : red ? "RED_STAINED_GLASS" : "BLUE_STAINED_GLASS";
-        if (dy == 6) return ax == 0 && az == 0 ? "SEA_LANTERN" : p[0];
-        if (corner) return p[1];
-        if (wall) return dy == 1 ? p[0] : dy == 5 ? p[0] : "GLASS";
+        if (dy == 8) return ax == 3 || az == 3 ? "POLISHED_DEEPSLATE" : ax == 0 && az == 0 ? "POLISHED_DEEPSLATE" : "BARRIER"; // the roof
+        if ((dy == 6 || dy == -5) && az == 3) return "IRON_CHAIN[axis=x]";
+        if ((dy == 6 || dy == -5) && ax == 3) return "IRON_CHAIN[axis=z]";
+        if (ax == 0 && az == 0 && dy == 7) return "IRON_CHAIN";
+        if (ax == 0 && az == 0 && dy == 6) return "LANTERN[hanging=true]";
+        if (dy == 0) return ax <= 1 && az <= 1 ? red ? "RED_STAINED_GLASS" : "BLUE_STAINED_GLASS" : ax == 2 || az == 2 ? "POLISHED_DEEPSLATE" : null;
+        if (dy >= 1 && dy <= 7 && (ax == 2 || az == 2)) return "BARRIER"; // invisible walls between the pillars
         return null;
     }
 

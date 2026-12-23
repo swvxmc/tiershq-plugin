@@ -21,7 +21,7 @@ public final class ArenaWorld {
     public ArenaWorld(String name) {
         world = new WorldCreator(name + "_v" + MAPS).generator(new Generator()).generateStructures(false).createWorld();
         if (world == null) throw new IllegalStateException("could not create world " + name);
-        world.setAutoSave(false); world.setTime(6000); world.setStorm(false); world.setDifficulty(Difficulty.NORMAL);
+        world.setAutoSave(false); world.setTime(6000); world.setStorm(false); world.setThundering(false); world.setClearWeatherDuration(Integer.MAX_VALUE); world.setDifficulty(Difficulty.NORMAL);
         world.setGameRule(GameRules.ADVANCE_TIME, false); world.setGameRule(GameRules.ADVANCE_WEATHER, false); world.setGameRule(GameRules.SPAWN_MOBS, false);
         world.setGameRule(GameRules.RANDOM_TICK_SPEED, 0); world.setGameRule(GameRules.SHOW_ADVANCEMENT_MESSAGES, false);
         world.setGameRule(GameRules.IMMEDIATE_RESPAWN, true); world.setGameRule(GameRules.SHOW_DEATH_MESSAGES, false); world.setGameRule(GameRules.SPAWN_WANDERING_TRADERS, false);

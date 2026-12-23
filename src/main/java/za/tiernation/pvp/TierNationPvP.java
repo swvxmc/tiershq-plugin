@@ -68,7 +68,7 @@ public final class TierNationPvP extends JavaPlugin {
     void ended(Session s) { running.remove(s); }
 
     /** Clean slate: health, food, effects, inventory and momentum. */
-    static void fresh(Player p, GameMode mode) {
+    static void fresh(Player p, GameMode mode) { p.setPlayerWeather(WeatherType.CLEAR);
         p.closeInventory(); p.setGameMode(mode); p.getInventory().clear(); p.setItemOnCursor(null);
         for (PotionEffect e : p.getActivePotionEffects()) p.removePotionEffect(e.getType());
         p.setHealth(p.getAttribute(Attribute.MAX_HEALTH).getValue()); p.setAbsorptionAmount(0); p.setFoodLevel(20); p.setSaturation(5); p.setExhaustion(0);

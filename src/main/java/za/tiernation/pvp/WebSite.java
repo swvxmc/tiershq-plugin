@@ -18,6 +18,8 @@ import org.bukkit.entity.Player;
  * The data is gathered on the server thread every few seconds, so the web threads never touch live game data.
  */
 final class WebSite {
+    /** Tier points per rank, LT5 up to HT1. */
+    static final int[] POINTS = {1, 2, 2, 3, 4, 4, 6, 8, 10, 16, 20, 25, 40, 50, 60};
     private final TierNationPvP plugin; private HttpServer server; private final Gson gson = new Gson();
     private volatile String summary = "{}", boards = "{}", training = "{}"; private volatile Map<String, String> players = Map.of();
 
@@ -56,6 +58,16 @@ final class WebSite {
                 rows.add(Map.of("name", e.getValue().name, "elo", r.elo, "rank", Elo.rank(r.elo), "wins", r.wins, "losses", r.losses)); }
             b.put(m.name(), rows);
         }
+        // The overall ladder: tier points added up across every gamemode, like PvPHQ.
+        List<Map<String, Object>> overall = new ArrayList<>();
+        for (var p : plugin.profiles.all().values()) {
+            int pts = 0, w = 0, l = 0; List<Map<String, Object>> badges = new ArrayList<>();
+            for (var r : p.ratings.entrySet()) { var v = r.getValue(); if (v.played() == 0) continue; w += v.wins; l += v.losses; if (v.counted() < Elo.PLACEMENTS || !Kits.MODES.containsKey(r.getKey())) continue; String rank = Elo.rank(v.elo); pts += POINTS[Elo.RANKS.indexOf(rank)]; badges.add(Map.of("mode", r.getKey(), "icon", Kits.MODES.get(r.getKey()).icon().getKey().getKey(), "rank", rank, "i", Elo.RANKS.indexOf(rank))); }
+            if (w + l == 0) continue; badges.sort((x, y) -> (Integer) y.get("i") - (Integer) x.get("i"));
+            overall.add(Map.of("name", p.name, "points", pts, "wins", w, "losses", l, "badges", badges));
+        }
+        overall.sort((x, y) -> (Integer) y.get("points") != (Integer) x.get("points") ? (Integer) y.get("points") - (Integer) x.get("points") : (Integer) y.get("wins") - (Integer) x.get("wins"));
+        b.put("Overall", overall.subList(0, Math.min(100, overall.size())));
         boards = gson.toJson(b);
 
         String today = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg")).toString();

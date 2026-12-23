@@ -18,7 +18,7 @@ public final class TierNationPvP extends JavaPlugin {
     record Request(UUID from, String kit, long until, ArenaShape.Theme map, int rounds) {}
     private final Map<UUID, String> requeue = new HashMap<>();
     final Matchmaker queue = new Matchmaker();
-    Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby; Boards boards; KitEditor editor; PearlCatch catcher; Auth auth; Nicks nicks; private final Map<String, Ffa> ffas = new HashMap<>();
+    Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby; Boards boards; KitEditor editor; PearlCatch catcher; Auth auth; Nicks nicks; Skins skins; private final Map<String, Ffa> ffas = new HashMap<>();
     private final Map<UUID, Session> sessions = new HashMap<>(); private final Set<Session> running = new LinkedHashSet<>();
     private final Map<UUID, Request> requests = new HashMap<>(); private final Map<String, List<Long>> ratedPairs = new HashMap<>();
     private boolean waitingForArena;
@@ -31,7 +31,7 @@ public final class TierNationPvP extends JavaPlugin {
         feed = new TierFeed(getConfig().getString("website", "https://mctiernation.duckdns.org"), getDataFolder().toPath().resolve("tiers-cache.json")); feed.loadCache();
         arenas = new ArenaWorld(getConfig().getString("world", "tiernation_pvp"));
         kits.instantLunge = getConfig().getBoolean("combat.no-spear-cooldown", false); if (getConfig().getBoolean("combat.attribute-swapping", true)) allowSwapping();
-        lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this);
+        lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this);
 
         getServer().getPluginManager().registerEvents(new Events(this), this); getServer().getPluginManager().registerEvents(auth, this);
         var timer = getServer().getScheduler();
@@ -201,12 +201,30 @@ public final class TierNationPvP extends JavaPlugin {
         if (s != null) s.left(p); else if (p.isOnline() && p.getGameMode() == GameMode.SPECTATOR) toLobby(p); else if (queued) p.sendMessage(Ui.line("Left the queue.", NamedTextColor.YELLOW)); 
     }
 
+    /** A big message on everyone's screen, in chat too. &-colour codes work. Short messages are the title itself. */
+    void announce(String from, String text) {
+        Component msg = net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer.legacyAmpersand().deserialize(text).colorIfAbsent(NamedTextColor.YELLOW);
+        boolean small = text.replaceAll("&[0-9a-fk-or]", "").length() <= 24;
+        Component title = small ? msg.decorate(net.kyori.adventure.text.format.TextDecoration.BOLD) : Component.text("ANNOUNCEMENT", NamedTextColor.GOLD, net.kyori.adventure.text.format.TextDecoration.BOLD);
+        Component sub = small ? Component.text("Announcement from " + from, NamedTextColor.GRAY) : msg;
+        Component bar = Component.text("                                        ", NamedTextColor.GOLD, net.kyori.adventure.text.format.TextDecoration.STRIKETHROUGH);
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            Ui.title(p, title, sub, 10, 100, 20);
+            p.sendMessage(bar); p.sendMessage(Component.text("  ANNOUNCEMENT ", NamedTextColor.GOLD, net.kyori.adventure.text.format.TextDecoration.BOLD).append(Component.text("from " + from, NamedTextColor.GRAY))); p.sendMessage(Component.text("  ").append(msg)); p.sendMessage(bar);
+            p.playSound(p, Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1.2f); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 1.5f);
+        }
+        getLogger().info("Announcement from " + from + ": " + text);
+    }
+
     /* ---------- commands ---------- */
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] a) {
         switch (command.getName()) {
             case "tier" -> { tierCommand(sender, a); return true; }
             case "register", "login", "changepassword" -> { if (sender instanceof Player p) auth.command(p, command.getName(), a); return true; }
             case "unregister" -> { if (a.length < 1) return false; sender.sendMessage(auth.unregister(a[0]) ? Ui.line(a[0] + " can register again.", NamedTextColor.GREEN) : Ui.bad("No account called " + a[0] + ".")); return true; }
+            case "announcement" -> { if (a.length == 0) return false; announce(sender instanceof Player p ? auth.realName(p) : "Server", String.join(" ", a)); return true; }
+            case "staffcode" -> { sender.sendMessage(auth.enabled() ? Ui.line("Staff code: " + auth.staffCode() + "  (staff use /register <password> <password> " + auth.staffCode() + ")", NamedTextColor.GOLD) : Ui.bad("Only used on the cracked server.")); return true; }
+            case "skin" -> { if (sender instanceof Player p) skins.command(p, a); return true; }
             case "nick" -> { if (sender instanceof Player p) nicks.command(p, a); return true; }
             case "role" -> { roleCommand(sender, a); return true; }
             case "leaderboards" -> { if (sender instanceof Player p && session(p) == null) Ui.top(this, p); return true; }

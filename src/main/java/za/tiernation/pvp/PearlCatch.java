@@ -12,8 +12,8 @@ import org.bukkit.util.Vector;
  * keep their normal one second cooldown, so it can't be spammed.
  */
 final class PearlCatch {
-    static final int MIN_GAP = 3, WINDOW = 12; // ticks between the pearl and the wind charge
-    static final double MIN_DISTANCE = 4, LIFT = 0.6, MAX_UP = 1.0; // the pearl must be this far from you when it is caught
+    static final int MIN_GAP = 0, WINDOW = 12; // ticks between the pearl and the wind charge
+    static final double MIN_DISTANCE = 5, LIFT = 0.6, MAX_UP = 1.0; // the pearl must be this far from you when it is caught
     static final double SAME_LINE = Math.toRadians(22);
     private record Thrown(EnderPearl pearl, Vector aim, long tick) {}
     private final TierNationPvP plugin; private final Map<UUID, Thrown> pearls = new HashMap<>(); private long now;

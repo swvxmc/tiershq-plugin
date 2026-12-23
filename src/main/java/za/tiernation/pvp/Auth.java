@@ -64,7 +64,7 @@ final class Auth implements Listener {
         StringBuilder b = new StringBuilder(); SecureRandom r = new SecureRandom(); String abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
         for (int i = 0; i < 8; i++) b.append(abc.charAt(r.nextInt(abc.length())));
         staffCode = b.toString();
-        try { plugin.getDataFolder().mkdirs(); Files.writeString(codeFile.toPath(), "One-time code for registering a staff name (owners and roles) on the cracked server:\n" + staffCode + "\nUse it like this: /register <password> <password> " + staffCode + "\nA new code is made after each use and on every restart.\n"); }
+        try { plugin.getDataFolder().mkdirs(); Files.writeString(codeFile.toPath(), "One-time code for registering a staff name (owners and roles) on the cracked server:\n" + staffCode + "\nUse it like this: /register <password> <password> " + staffCode + "\nThe code stays the same until the server restarts. Admins can also see it in game with /staffcode.\n"); }
         catch (IOException e) { plugin.getLogger().warning("Could not write staff-code.txt: " + e.getMessage()); }
     }
 
@@ -136,7 +136,6 @@ final class Auth implements Listener {
                         busy.remove(p.getUniqueId()); if (!p.isOnline()) return;
                         data.set(key + ".name", p.getName()); data.set(key + ".uuid", p.getUniqueId().toString());
                         data.set(key + ".salt", Base64.getEncoder().encodeToString(salt)); data.set(key + ".hash", hash);
-                        if (staff) newStaffCode();
                         plugin.profiles.adopt(p.getUniqueId(), p.getName());
                         done(p, true, "Registered! Next time, log in with /login <password>.");
                     });
@@ -178,6 +177,7 @@ final class Auth implements Listener {
         }
         return true;
     }
+    String staffCode() { return staffCode; }
     /** Console or owner: /unregister <name> wipes a password so the owner of the name can register again. */
     boolean unregister(String name) { String k = "accounts." + name.toLowerCase(Locale.ROOT); if (!data.contains(k)) return false; data.set(k, null); save(); return true; }
 
@@ -189,7 +189,7 @@ final class Auth implements Listener {
         p.removePotionEffect(PotionEffectType.BLINDNESS); p.clearTitle();
         p.sendMessage(Ui.line(message, NamedTextColor.GREEN));
         Component join = joinMessages.remove(p.getUniqueId()); if (announce && join != null) Bukkit.broadcast(join);
-        plugin.tag(p); plugin.nicks.apply(p);
+        plugin.tag(p); plugin.skins.apply(p, () -> { if (p.isOnline()) plugin.nicks.apply(p); });
     }
     private void save() { try { data.save(file); } catch (IOException e) { plugin.getLogger().warning("Could not save accounts.yml: " + e.getMessage()); } }
     static String hash(String password, byte[] salt) {

@@ -115,8 +115,8 @@ public final class ArenaWorld {
                 world.playSound(c, Sound.BLOCK_IRON_TRAPDOOR_OPEN, 1.3f, 0.6f); world.playSound(c, Sound.BLOCK_PISTON_CONTRACT, 0.8f, 0.7f);
             }
             dropFloor(true);
-            Bukkit.getScheduler().runTaskLater(plugin(), () -> cages(false), 30);
-            Bukkit.getScheduler().runTaskLater(plugin(), () -> { for (var d : doors) d.remove(); doors.clear(); }, 50);
+            // The cage and the swung-open floor vanish together, in the same tick, once everyone has dropped clear.
+            Bukkit.getScheduler().runTaskLater(plugin(), () -> { for (var d : doors) d.remove(); doors.clear(); cages(false); }, 24);
         }
         /** A 3 x 1 x 1.5 floor half turned by this many degrees about its hinge edge (which sits at the entity). */
         private static org.bukkit.util.Transformation door(org.joml.Vector3f hinge, float degrees) {

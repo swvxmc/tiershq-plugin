@@ -36,8 +36,8 @@ public final class Training implements Session {
     private final TierNationPvP plugin; private final ArenaWorld.Arena arena; private final Player player; final Mode mode; final int level;
     private final ThreadLocalRandom random = ThreadLocalRandom.current();
     private final BossBar bar = BossBar.bossBar(Component.empty(), 1, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
-    private LivingEntity target; private boolean ready, over; private int clock = -60, score, misses;
-    private int lunges, swapped, lastLunge = -1000, lastSwap = -1000, swingAt = -1000, streak, bestStreak, popAt = -1000; private double swingSpeed; private boolean airborne, finished;
+    private LivingEntity target; private boolean ready, over; private int clock = -60, score, misses, idle;
+    private int lunges, swapped, lastLunge = -1000, lastSwap = -1000, swingAt = -1000, streak, bestStreak, popAt = -1000; private double swingSpeed; private boolean airborne, finished, waiting; private final List<Location> islands = new ArrayList<>();
     private int strafe = 1, strafeFor; private int totemWait, want = -1, flip = 40, broke = -100; private boolean guard; private long popped; private double totemTotal;
 
     Training(TierNationPvP plugin, ArenaWorld.Arena arena, Player player, Mode mode, int level) {
@@ -45,18 +45,20 @@ public final class Training implements Session {
         arena.load().whenComplete((ok, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (over) return;
             if (error != null) { player.sendMessage(Ui.bad("The training room did not load. Try again.")); close(); return; }
-            arena.reset(); setup(); player.showBossBar(bar); ready = true;
+            arena.reset(); scene(); setup(); player.showBossBar(bar); ready = true;
         }));
     }
     @Override public ArenaWorld.Arena arena() { return arena; }
     @Override public String kit() { return mode == Mode.MACE || mode == Mode.STUN || mode == Mode.BACKSTAB ? "Mace" : mode == Mode.LUNGE || mode == Mode.RACE || mode == Mode.LUNGE_MACE || mode == Mode.DTAP ? "Spear Mace" : "Sword"; }
+    /** The four Minemen-style drills don't count down: the first hit (or the start line) begins them. */
+    private boolean hitToStart() { return mode == Mode.RACE || mode == Mode.LUNGE_MACE || mode == Mode.DTAP || mode == Mode.BACKSTAB; }
     @Override public boolean active(Player p) { return ready && !over && clock >= 0; }
     @Override public boolean building() { return false; }
     @Override public List<String[]> info(Player p) { return List.of(new String[]{"drill", mode.title}, new String[]{"level", LEVELS[level]}, new String[]{"score", "" + score}, new String[]{"missed", "" + misses}, new String[]{"time", Math.max(0, (DRILL_TICKS - Math.max(0, clock)) / 20) + "s"}); }
 
     private void setup() {
         TierNationPvP.fresh(player, GameMode.SURVIVAL);
-        player.teleport(mode == Mode.RACE ? arena.at(-18.5, 1, 0.5, -90) : arena.at(0.5, 1, -7.5, 0));
+        player.teleport(start()); if (hitToStart()) { waiting = true; clock = 0; }
         var inv = player.getInventory();
         switch (mode) {
             case MACE -> { inv.setItem(0, Kits.item(Material.MACE, 1)); inv.setItem(1, Kits.item(Material.WIND_CHARGE, 64)); }
@@ -73,6 +75,10 @@ public final class Training implements Session {
         }
         inv.setHeldItemSlot(0); spawn();
     }
+    private Location start() { return mode == Mode.RACE ? arena.at(-19.5, 1, 0.5, -90) : arena.at(0.5, 1, -7.5, 0); }
+    private void begin() { if (!waiting) return; waiting = false; clock = 0; Ui.title(player, Component.text("GO!", NamedTextColor.GREEN), Component.empty(), 0, 12, 6); player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 1, 2); }
+    /** Fell in the lava: back to the start island, streak over. */
+    private void lava() { player.setFireTicks(0); if (player.getLocation().getBlock().getType() == Material.LAVA || player.getLocation().getY() < arena.at(0, 0.6, 0, 0).getY()) { player.teleport(start()); player.setFireTicks(0); if (streak > 0) miss("In the lava: streak over"); streak = 0; } }
     private ItemStack lungeSpear() { ItemStack s = Kits.item("netherite_spear:S5,J3,U3"); s.setData(io.papermc.paper.datacomponent.DataComponentTypes.MINIMUM_ATTACK_CHARGE, 0f); return s; }
     private void effects() { player.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SPEED, DRILL_TICKS + 200, 1, false, false, true)); player.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.STRENGTH, DRILL_TICKS + 200, 1, false, false, true)); }
     private void spawn() {
@@ -100,8 +106,16 @@ public final class Training implements Session {
 
     @Override public void tick() {
         if (!ready || over) return;
+        if (waiting) { // nothing counts until the first hit
+            if (++idle % 20 == 1) player.sendActionBar(Component.text(mode == Mode.RACE ? "Cross the start line to begin  |  /leave to stop" : "Hit the bot to begin  |  /leave to stop", NamedTextColor.YELLOW));
+            if (mode == Mode.RACE) { if (clock % 10 == 0 || true) raceLines(); if (player.getLocation().getX() - arena.x > -16) begin(); }
+            if (mode == Mode.LUNGE_MACE) lava(); if (mode == Mode.BACKSTAB || mode == Mode.DTAP || mode == Mode.LUNGE_MACE) face();
+            if (!arena.inside(player.getLocation())) player.teleport(start());
+            return;
+        }
         clock++;
-        if (!arena.inside(player.getLocation())) player.teleport(arena.at(0.5, 1, -7.5, 0));
+        if (!arena.inside(player.getLocation())) player.teleport(start());
+        if (mode == Mode.LUNGE_MACE) lava();
         if (clock < 0) { if (clock % 20 == 0) Ui.title(player, Component.text(-clock / 20, NamedTextColor.YELLOW), Component.text(mode.about, NamedTextColor.GRAY), 0, 22, 4); return; }
         if (clock == 0) { Ui.title(player, Component.text("GO!", NamedTextColor.GREEN), Component.empty(), 0, 12, 6); if (mode == Mode.TOTEM) totemWait = 20; }
         if (mode == Mode.TRACK) strafeTarget();
@@ -110,6 +124,43 @@ public final class Training implements Session {
         bar.progress(Math.max(0, 1 - clock / (float) DRILL_TICKS));
         if (clock % 4 == 0) bar.name(Component.text(mode.title + " (" + LEVELS[level] + ")   Score " + score));
         if (clock >= DRILL_TICKS) finishDrill();
+    }
+
+    /* ---------- drill rooms ---------- */
+    private void put(int x, int y, int z, String block) { var b = arena.world().getBlockAt(arena.x + x, ArenaWorld.FLOOR + y, arena.z + z); arena.remember(b, b.getBlockData(), false); b.setBlockData(ArenaWorld.data(block), false); }
+    private void label(double x, double y, double z, Component text, float size) { arena.world().spawn(arena.at(x, y, z, 0), TextDisplay.class, d -> { d.setPersistent(false); d.setBillboard(Display.Billboard.CENTER); d.text(text); d.setBackgroundColor(Color.fromARGB(0, 0, 0, 0)); d.setShadowed(true); var t = d.getTransformation(); t.getScale().set(size, size, size); d.setTransformation(t); }); }
+    /** Each Minemen-style drill gets its own room, built over the dojo floor (and put back when it's done). */
+    private void scene() {
+        switch (mode) {
+            case RACE -> { // a race track with kerbs, walls, a start line and a chequered finish arch
+                for (int x = -21; x <= 21; x++) for (int z = -6; z <= 6; z++) { if (Math.hypot(x, z) > 21.6) continue; int az = Math.abs(z);
+                    if (az <= 4) put(x, 0, z, x == -16 ? "WHITE_CONCRETE" : x >= 18 && x <= 19 ? ((x + z) & 1) == 0 ? "BLACK_CONCRETE" : "WHITE_CONCRETE" : ArenaShape.hash(x * 31 + z * 7, 901) > 0.7 ? "COBBLESTONE" : ArenaShape.hash(x * 13 + z, 902) > 0.5 ? "ANDESITE" : "STONE");
+                    else if (az == 5) put(x, 0, z, ((x >> 1) & 1) == 0 ? "RED_CONCRETE" : "WHITE_CONCRETE");
+                    else { put(x, 0, z, "STONE_BRICKS"); put(x, 1, z, "STONE_BRICKS"); put(x, 2, z, x % 4 == 0 ? "LANTERN" : "STONE_BRICK_WALL[up=true]"); } }
+                for (int y = 1; y <= 7; y++) for (int z = -5; z <= 5; z++) { boolean post = Math.abs(z) == 5; if (post || y >= 6) put(18, y, z, post && y < 6 ? "STONE_BRICKS" : ((y + z) & 1) == 0 ? "BLACK_WOOL" : "WHITE_WOOL"); }
+                label(18.5, 8.6, 0.5, Component.text("FINISH", NamedTextColor.WHITE, net.kyori.adventure.text.format.TextDecoration.BOLD), 3f);
+                label(-15.5, 3, 0.5, Component.text("START", NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.BOLD), 2f);
+            }
+            case LUNGE_MACE -> { // lava with floating islands
+                for (int x = -22; x <= 22; x++) for (int z = -22; z <= 22; z++) if (Math.hypot(x, z) < 22) put(x, 0, z, "LAVA");
+                island(0, -8, 3.2); int n = 0;
+                for (int ring = 0; ring < 2; ring++) for (int k = 0; k < (ring == 0 ? 6 : 9); k++) { double a = Math.PI * 2 * k / (ring == 0 ? 6 : 9) + ring * 0.35, r = ring == 0 ? 9 : 17; int x = (int) Math.round(Math.cos(a) * r), z = (int) Math.round(Math.sin(a) * r); if (Math.hypot(x, z + 8) < 6) continue; island(x, z, 1.8 + ArenaShape.hash(n++, 903)); islands.add(arena.at(x + 0.5, 0, z + 0.5, 0)); }
+            }
+            case DTAP -> { // a sand bowl with sandstone contour lines
+                for (int x = -22; x <= 22; x++) for (int z = -22; z <= 22; z++) { double d = Math.hypot(x, z) + ArenaShape.noise(x, z, 6, 904) * 3; if (Math.hypot(x, z) < 22) put(x, 0, z, ((int) d) % 6 == 0 ? "SMOOTH_SANDSTONE" : "SAND"); }
+            }
+            case BACKSTAB -> { // a dusty ring with giant mushrooms round it
+                for (int x = -22; x <= 22; x++) for (int z = -22; z <= 22; z++) { double d = Math.hypot(x, z); if (d < 22) put(x, 0, z, d > 19 ? "MUD_BRICKS" : ArenaShape.hash(x * 7 + z * 3, 905) > 0.6 ? "COARSE_DIRT" : "PACKED_MUD"); }
+                for (int k = 0; k < 6; k++) { double a = k * Math.PI / 3 + 0.4; int mx = (int) Math.round(Math.cos(a) * 20), mz = (int) Math.round(Math.sin(a) * 20), h = 6 + k % 3;
+                    for (int y = 1; y <= h; y++) put(mx, y, mz, "MUSHROOM_STEM");
+                    for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) { double q = Math.hypot(x, z); if (q <= 3.2) put(mx + x, h + 1, mz + z, "RED_MUSHROOM_BLOCK"); if (q <= 3.6 && q > 2.6) put(mx + x, h, mz + z, "RED_MUSHROOM_BLOCK"); } }
+            }
+            default -> {}
+        }
+    }
+    private void island(int cx, int cz, double r) {
+        for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) { double q = Math.hypot(x, z); if (q > r) continue; String top = ArenaShape.hash((cx + x) * 17 + cz + z, 906) > 0.8 ? "OXIDIZED_CUT_COPPER" : ArenaShape.hash((cx + x) * 5 + cz * 3 + z, 907) > 0.5 ? "DEEPSLATE_TILES" : "COBBLED_DEEPSLATE";
+            put(cx + x, 0, cz + z, top); if (q < r - 1) put(cx + x, -1, cz + z, "TUFF"); }
     }
 
     /* ---------- drills ---------- */
@@ -125,13 +176,17 @@ public final class Training implements Session {
     /** Run down the room: start line at x -16, finish at x +18. */
     private void race() {
         double x = player.getLocation().getX() - arena.x;
-        if (clock % 10 == 0) for (int z = -4; z <= 4; z++) { player.spawnParticle(Particle.HAPPY_VILLAGER, arena.at(18.5, 1.2, z + 0.5, 0), 1, 0, 0, 0, 0); player.spawnParticle(Particle.END_ROD, arena.at(-16.5, 1.2, z + 0.5, 0), 1, 0, 0, 0, 0); }
+        if (clock % 10 == 0) raceLines();
         if (!finished && x >= 18) { finished = true; double secs = Math.max(0.5, clock / 20.0); score = (int) Math.round(lunges / secs * 100);
             player.sendMessage(Ui.line(String.format(Locale.ROOT, "Lunge speed: %.2f/s (%.2fs, %d/%d swapped)", lunges / secs, secs, swapped, lunges), NamedTextColor.AQUA));
             Ui.title(player, Component.text(String.format(Locale.ROOT, "%.2f/s", lunges / secs), NamedTextColor.AQUA), Component.text(swapped + "/" + lunges + " swapped", NamedTextColor.WHITE), 0, 40, 10); clock = DRILL_TICKS; }
     }
-    /** The bot stands so many lunges away from you, on open ground. */
+    private void raceLines() { if (idle % 10 != 0 && waiting) return; for (int z = -4; z <= 4; z++) { player.spawnParticle(Particle.END_ROD, arena.at(-15.5, 1.3, z + 0.5, 0), 1, 0, 0, 0, 0); } }
+    /** The bot stands on the floating island closest to so many lunges away from you. */
     private void lunges(int n) {
+        if (!islands.isEmpty()) { Location you = player.getLocation(); double want = 5.5 * n; Location best = null; double gap = 1e9;
+            for (Location l : islands) { double g = Math.abs(l.distance(you) - want) + ThreadLocalRandom.current().nextDouble(2); if (g < gap && l.distance(you) > 5) { gap = g; best = l; } }
+            if (best != null) { target.teleport(best.clone().add(0, 1, 0)); return; } }
         Location you = player.getLocation(); double a = random.nextDouble(Math.PI * 2), d = Math.min(20, 5.5 * n);
         for (int tries = 0; tries < 30; tries++) { double x = you.getX() - arena.x + Math.cos(a) * d, z = you.getZ() - arena.z + Math.sin(a) * d; if (Math.hypot(x, z) < 20) { target.teleport(arena.at(x, 1, z, 0)); return; } a = random.nextDouble(Math.PI * 2); }
         target.teleport(arena.at(0.5, 1, 0.5, 0));
@@ -194,12 +249,14 @@ public final class Training implements Session {
     private void away() { Location you = player.getLocation(), to; int tries = 0; do { double a = random.nextDouble(Math.PI * 2), d = random.nextDouble(4, 15); to = arena.at(0.5 + Math.cos(a) * d, 1, 0.5 + Math.sin(a) * d, 0); } while (to.distance(you) < 8 + level * 2 && ++tries < 40); target.teleport(to); }
     /** The player swung at one of our targets. Runs before vanilla damage; returns true to cancel it. */
     @Override public boolean attacked(Player p, Entity e) {
+        if (e.equals(target) && waiting && ready && !over) return false; // the first hit starts the drill
         if (!e.equals(target) || !active(player)) return true;
         if (mode != Mode.AIM) return false;
         point(1); jump(); return true;
     }
     /** Vanilla worked out a hit on our target. */
     @Override public void hit(Player p, EntityDamageByEntityEvent e) {
+        if (waiting && e.getEntity().equals(target) && e.getDamager().equals(player)) { begin(); if (mode == Mode.LUNGE_MACE) { e.setDamage(0); e.setCancelled(true); Bukkit.getScheduler().runTask(plugin, () -> { if (!over && target != null) lunges(new int[]{2, 3, 4}[level]); }); return; } }
         if (!e.getEntity().equals(target) || !e.getDamager().equals(player) || !active(player)) { e.setCancelled(true); return; }
         float charge = player.getAttackCooldown(); double fall = player.getFallDistance();
         e.setDamage(0); target.setHealth(20); target.setNoDamageTicks(0);

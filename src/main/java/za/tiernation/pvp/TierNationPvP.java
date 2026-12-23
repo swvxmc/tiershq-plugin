@@ -187,7 +187,7 @@ public final class TierNationPvP extends JavaPlugin {
         queue.leave(p.getUniqueId()); p.closeInventory(); BotFight b = new BotFight(this, arena, p, kit, level, toWin); running.add(b); sessions.put(p.getUniqueId(), b); applySettings(p);
     }
     void stun(Player p, int level) {
-        if (busy(p)) return; var arena = arenas.take(false, null, false); if (arena == null) { p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment.")); return; }
+        if (busy(p)) return; var arena = arenas.take(true); if (arena == null) { p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment.")); return; }
         queue.leave(p.getUniqueId()); p.closeInventory(); StunBot s = new StunBot(this, arena, p, level); running.add(s); sessions.put(p.getUniqueId(), s); applySettings(p);
     }
     void train(Player p, Training.Mode mode, int level) {

@@ -96,7 +96,7 @@ final class Events implements Listener {
     @EventHandler(ignoreCancelled = true) public void teleport(PlayerTeleportEvent e) {
         if (e.getCause() != PlayerTeleportEvent.TeleportCause.ENDER_PEARL && e.getCause() != PlayerTeleportEvent.TeleportCause.CONSUMABLE_EFFECT) return;
         if (!ours(e.getFrom().getWorld())) return;
-        Session s = plugin.session(e.getPlayer()); if (s == null || !s.active(e.getPlayer()) || !s.arena().inside(e.getTo())) e.setCancelled(true);
+        Session s = plugin.session(e.getPlayer()); if (s == null || !s.active(e.getPlayer()) || !(s instanceof StunBot sb ? sb.inside(e.getTo()) : s.arena().inside(e.getTo()))) e.setCancelled(true);
     }
 
     /* ---------- hands and menus ---------- */

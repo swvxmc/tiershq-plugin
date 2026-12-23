@@ -19,7 +19,7 @@ public final class Training implements Session {
         TRACK("Tracking", Material.SPYGLASS, "Land charged hits on a strafing target"),
         MACE("Mace smash", Material.MACE, "Launch with wind charges. Score = blocks fallen"),
         TOTEM("Totem refill", Material.TOTEM_OF_UNDYING, "Get the totem into your off hand fast"),
-        STUN("Stun slam bot", Material.NETHERITE_AXE, "A shield bot that lunges and smashes: axe it, then mace it"),
+        STUN("Stun slam bot", Material.NETHERITE_AXE, "Ryxn-style sky platform: axe the shield, then a falling mace. Easy 5 s, Medium 2.5 s, Hard 0.5 s stun"),
         SHIELD("Shield break", Material.SHIELD, "Shield up: axe. Shield down: sword"),
         LUNGE("Lunge", Material.NETHERITE_SPEAR, "Spear a target that keeps moving far away"),
         HOTBAR("Hotbar", Material.CLOCK, "Switch to the item it names"),

@@ -89,10 +89,7 @@ public final class TierNationPvP extends JavaPlugin {
         i.setItem(0, Ui.icon(Material.DIAMOND_SWORD, Component.text("Play", NamedTextColor.GOLD), "Ranked and casual 1v1s"));
         i.setItem(1, Ui.icon(Material.NETHER_STAR, Component.text("Free for All", NamedTextColor.LIGHT_PURPLE), "Sword, Axe, Mace and Spear Mace"));
         i.setItem(2, Ui.icon(Material.NETHERITE_AXE, Component.text("Duel a player", NamedTextColor.RED), "Pick the gamemode, map and rounds"));
-        i.setItem(3, Ui.icon(Material.ZOMBIE_HEAD, Component.text("Bot fights", NamedTextColor.DARK_GREEN), "Four levels, four gamemodes"));
-        i.setItem(4, Ui.icon(Material.TARGET, Component.text("Training", NamedTextColor.GREEN), "Drills with scores"));
-        i.setItem(6, Ui.icon(Material.BOOK, Component.text("Kit editor", NamedTextColor.AQUA), "Your own layouts and armor trims"));
-        i.setItem(7, Ui.icon(Material.GOLD_INGOT, Component.text("Leaderboards", NamedTextColor.YELLOW), "Top 10 in every gamemode"));
+        i.setItem(7, Ui.icon(Material.BOOK, Component.text("Kit editor", NamedTextColor.AQUA), "Your own layouts and armor trims"));
         i.setItem(8, Ui.icon(Material.COMPARATOR, Component.text("Settings", NamedTextColor.AQUA), "Duels, tags, sky, speed and more"));
     }
     /** A role given with /role. Accounts under owners in config.yml are owner until they get another one. */
@@ -208,6 +205,7 @@ public final class TierNationPvP extends JavaPlugin {
         switch (command.getName()) {
             case "tier" -> { tierCommand(sender, a); return true; }
             case "role" -> { roleCommand(sender, a); return true; }
+            case "leaderboards" -> { if (sender instanceof Player p && session(p) == null) Ui.top(this, p); return true; }
             case "top" -> { String kit = a.length == 0 ? "Sword" : Kits.find(String.join("", a)); if (kit == null) return kitHelp(sender); sender.sendMessage(Ui.line("Top " + kit, NamedTextColor.GOLD)); int n = 0; for (var pr : profiles.top(kit, 10)) { var r = pr.ratings.get(kit); sender.sendMessage(Component.text(++n + ". " + pr.name + "  " + r.elo + "  " + Elo.rank(r.elo) + "  " + r.wins + "W " + r.losses + "L", NamedTextColor.GRAY)); } if (n == 0) sender.sendMessage(Component.text("Nobody has played ranked " + kit + " yet.", NamedTextColor.GRAY)); return true; }
             default -> {}
         }

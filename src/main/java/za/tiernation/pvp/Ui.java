@@ -130,9 +130,46 @@ final class Ui {
         m.put(36, icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> duelKit(plugin, p, t));
         p.openInventory(m.inv);
     }
+    private static ItemStack head(java.util.UUID id, Component name, List<Component> lore) {
+        ItemStack i = new ItemStack(Material.PLAYER_HEAD); i.editMeta(org.bukkit.inventory.meta.SkullMeta.class, x -> { x.setOwningPlayer(Bukkit.getOfflinePlayer(id)); x.displayName(name.decoration(TextDecoration.ITALIC, false)); x.lore(lore); }); return i;
+    }
+    private static Component medal(int n) { return Component.text(n == 1 ? "\u2605 #1 " : "#" + n + " ", n == 1 ? NamedTextColor.GOLD : n == 2 ? NamedTextColor.GRAY : n == 3 ? TextColor.color(0xCD7F32) : NamedTextColor.DARK_GRAY, TextDecoration.BOLD); }
+    /** Leaderboards: every gamemode with its top three, FFA kills underneath. Click one for the full top 10. */
     static void top(TierNationPvP plugin, Player p) {
-        Menu m = new Menu("Leaderboards", 3); int slot = 0;
-        for (Kits.Mode k : Kits.MODES.values()) { List<String> l = new ArrayList<>(); int n = 0; for (var x : plugin.profiles.top(k.name(), 10)) l.add(++n + ". " + x.name + "  " + x.ratings.get(k.name()).elo); if (l.isEmpty()) l.add("Nobody yet"); m.put(slot++, icon(k.icon(), Component.text(k.name(), NamedTextColor.GOLD), l.toArray(String[]::new)), null); }
+        Menu m = new Menu("Leaderboards", 6); int slot = 0;
+        for (int i = 0; i < 9; i++) m.put(i, icon(Material.GRAY_STAINED_GLASS_PANE, Component.empty()), null);
+        m.put(4, icon(Material.GOLDEN_HELMET, Component.text("Leaderboards", NamedTextColor.GOLD, TextDecoration.BOLD), "Ranked Elo in every gamemode", "and FFA kills", "", "Click a gamemode for its top 10"), null);
+        for (Kits.Mode k : Kits.MODES.values()) {
+            List<Component> l = new ArrayList<>(); int n = 0;
+            for (var x : plugin.profiles.ranked(k.name(), 3)) { n++; var r = x.getValue().ratings.get(k.name()); l.add(Component.empty().decoration(TextDecoration.ITALIC, false).append(medal(n)).append(Component.text(x.getValue().name + "  ", NamedTextColor.WHITE)).append(Component.text(r.elo + " " + Elo.rank(r.elo), Ui.tierColor(Elo.rank(r.elo))))); }
+            if (n == 0) l.add(plain("Nobody yet: win a ranked match!", NamedTextColor.GRAY)); l.add(Component.empty()); l.add(plain("Click for the top 10", NamedTextColor.YELLOW));
+            ItemStack i = new ItemStack(k.icon()); i.editMeta(x -> { x.displayName(Component.text(k.name(), NamedTextColor.AQUA, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false)); x.lore(l); x.addItemFlags(ItemFlag.values()); });
+            m.put(10 + slot % 7 + slot / 7 * 9, i, c -> board(plugin, p, k.name(), false)); slot++;
+        }
+        for (int i = 0; i < Ffa.KITS.size(); i++) { String k = Ffa.KITS.get(i); List<Component> l = new ArrayList<>(); int n = 0;
+            for (var x : plugin.profiles.killers(k, 3)) { n++; l.add(Component.empty().decoration(TextDecoration.ITALIC, false).append(medal(n)).append(Component.text(x.getValue().name + "  ", NamedTextColor.WHITE)).append(Component.text(x.getValue().ffa.get(k).kills + " kills", NamedTextColor.RED))); }
+            if (n == 0) l.add(plain("No kills yet", NamedTextColor.GRAY)); l.add(Component.empty()); l.add(plain("Click for the top 10", NamedTextColor.YELLOW));
+            ItemStack it = new ItemStack(Material.NETHER_STAR); it.editMeta(x -> { x.displayName(Component.text("FFA " + k, NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false)); x.lore(l); });
+            m.put(new int[]{46, 48, 50, 52}[i], it, c -> board(plugin, p, k, true)); }
+        p.openInventory(m.inv);
+    }
+    /** One gamemode: a podium for the top three, places 4 to 10 below, and where you stand. */
+    static void board(TierNationPvP plugin, Player p, String kit, boolean ffa) {
+        Menu m = new Menu((ffa ? "FFA " : "") + kit, 6); var list = ffa ? plugin.profiles.killers(kit, 10) : plugin.profiles.ranked(kit, 10);
+        for (int i : new int[]{0, 1, 2, 3, 5, 6, 7, 8}) m.put(i, icon(Material.BLACK_STAINED_GLASS_PANE, Component.empty()), null);
+        m.put(4, icon(ffa ? Material.NETHER_STAR : Kits.MODES.get(kit).icon(), Component.text((ffa ? "FFA " : "") + kit, NamedTextColor.AQUA, TextDecoration.BOLD), ffa ? "Most kills" : "Highest Elo"), null);
+        int[] spot = {13, 21, 23, 37, 38, 39, 40, 41, 42, 43}; Material[] stand = {Material.GOLD_BLOCK, Material.IRON_BLOCK, Material.COPPER_BLOCK};
+        for (int i = 0; i < 10; i++) {
+            if (i < 3) m.put(spot[i] + 9, icon(stand[i], medal(i + 1)), null);
+            if (i >= list.size()) { m.put(spot[i], icon(Material.GRAY_DYE, medal(i + 1).append(Component.text("Nobody yet", NamedTextColor.GRAY))), null); continue; }
+            var e = list.get(i); var pr = e.getValue(); List<Component> lore = new ArrayList<>();
+            if (ffa) { var f = pr.ffa.get(kit); lore.add(plain("Kills: " + f.kills + "   Deaths: " + f.deaths, NamedTextColor.GRAY)); lore.add(plain("Best streak: " + f.best, NamedTextColor.GRAY)); }
+            else { var r = pr.ratings.get(kit); lore.add(Component.text("Elo: ", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false).append(Component.text(r.elo + "  ", NamedTextColor.WHITE)).append(Component.text(Elo.rank(r.elo), Ui.tierColor(Elo.rank(r.elo)), TextDecoration.BOLD))); lore.add(plain(r.wins + " wins, " + r.losses + " losses" + (r.played() > 0 ? String.format(Locale.ROOT, "  (%d%%)", Math.round(100.0 * r.wins / r.played())) : ""), NamedTextColor.GRAY)); }
+            m.put(spot[i], head(e.getKey(), medal(i + 1).append(Component.text(pr.name, NamedTextColor.WHITE)), lore), null);
+        }
+        int mine = -1; var all = ffa ? plugin.profiles.killers(kit, 100000) : plugin.profiles.ranked(kit, 100000); for (int i = 0; i < all.size(); i++) if (all.get(i).getKey().equals(p.getUniqueId())) { mine = i + 1; break; }
+        m.put(49, head(p.getUniqueId(), Component.text("You", NamedTextColor.GREEN, TextDecoration.BOLD), List.of(plain(mine < 0 ? (ffa ? "No kills here yet" : "Not ranked here yet") : "#" + mine + " of " + all.size(), NamedTextColor.GRAY))), null);
+        m.put(45, icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> top(plugin, p));
         p.openInventory(m.inv);
     }
 }

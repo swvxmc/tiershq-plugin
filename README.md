@@ -40,6 +40,10 @@ Paper plugin for Minecraft 1.21.11 (Java 21). Website tiers in game, ranked 1v1s
 - `/role <player> <owner|admin|staff|tester|media|booster|vip|none>` gives a rank badge. Ranks listed under `trims` in config.yml may use `/trims`.
 - `/kits` lets players keep their own layout for every kit.
 
+## New in 2.3
+- Pearl catches need the pearl at least 4 blocks away, keep its momentum, and put pearls and wind charges on their normal cooldowns.
+- Leaderboards, Bot Fights and Training are NPCs in spawn; the leaderboards have their own menu with a podium.
+
 ## New in 2.2
 - Catching your pearl with a wind charge teleports you to the pearl, mid-air.
 - Spawn is bigger: a wider island with a second ring of houses, more stalls and palms, and longer piers.

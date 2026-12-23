@@ -11,7 +11,7 @@ import org.bukkit.inventory.ItemStack;
 final class Lobby {
     private static final TextColor BLUE = TextColor.color(0x3FA7FF);
     private final TierNationPvP plugin; private final World world; private final List<Entity> things = new ArrayList<>();
-    private Mannequin play, train; private TextDisplay left, right; private int ticks;
+    private Mannequin play, train, bots, boards; private TextDisplay left, right; private int ticks;
     private final Set<UUID> inPortal = new HashSet<>(); private final Map<UUID, Long> used = new HashMap<>();
 
     Lobby(TierNationPvP plugin) {
@@ -20,12 +20,15 @@ final class Lobby {
         // Saved copies can only exist after a crash. Clear them so nothing is doubled.
         for (Entity e : world.getEntities()) if (!(e instanceof Player) && ArenaWorld.slotAt(e.getLocation().getBlockX(), e.getLocation().getBlockZ()) == 0) e.remove();
         play = host(-12, "Play", "Ranked and casual", NamedTextColor.RED, Material.NETHERITE_SPEAR, "NETHERITE");
-        train = host(12, "Training", "Bots and drills", NamedTextColor.GREEN, Material.DIAMOND_SWORD, "DIAMOND");
+        train = host(12, "Training", "Drills with scores", NamedTextColor.GREEN, Material.DIAMOND_SWORD, "DIAMOND");
+        bots = host(-6, -17, "Bot Fights", "Four levels, four gamemodes", NamedTextColor.DARK_GREEN, Material.NETHERITE_AXE, "IRON");
+        boards = host(7, -17, "Leaderboards", "Top players in every gamemode", NamedTextColor.GOLD, Material.GOLDEN_HELMET, "GOLDEN");
         text(0.5, 4.6, -11, 1.7f, Component.text("TierNation PvP", BLUE, TextDecoration.BOLD).append(Component.text("\n" + Kits.MODES.size() + " gamemodes, ranked and casual", NamedTextColor.WHITE).decoration(TextDecoration.BOLD, false)).append(Component.text("\nWalk into a portal, or use /play and /train", NamedTextColor.GRAY).decoration(TextDecoration.BOLD, false)));
         left = text(-9.5, 3.4, -13, 1.1f, Component.empty()); right = text(10.5, 3.4, -13, 1.1f, Component.empty()); boards();
     }
-    private Mannequin host(int x, String name, String about, TextColor color, Material held, String armor) {
-        Mannequin m = world.spawn(new Location(world, x + 0.5, ArenaWorld.FLOOR + 1, ArenaShape.PORTAL_Z - 3.5, 180, 0), Mannequin.class, n -> {
+    private Mannequin host(int x, String name, String about, TextColor color, Material held, String armor) { return host(x, ArenaShape.PORTAL_Z - 4, name, about, color, held, armor); }
+    private Mannequin host(int x, int z, String name, String about, TextColor color, Material held, String armor) {
+        Mannequin m = world.spawn(new Location(world, x + 0.5, ArenaWorld.FLOOR + 1, z + 0.5, 180, 0), Mannequin.class, n -> {
             n.setPersistent(false); n.setImmovable(true); n.setInvulnerable(true); n.customName(Component.text(name, color, TextDecoration.BOLD)); n.setCustomNameVisible(true); n.setDescription(Component.text(about, NamedTextColor.GRAY));
             String[] part = {"BOOTS", "LEGGINGS", "CHESTPLATE", "HELMET"}; n.getEquipment().setArmorContents(Arrays.stream(part).map(p -> new ItemStack(Material.valueOf(armor + "_" + p))).toArray(ItemStack[]::new)); n.getEquipment().setItemInMainHand(new ItemStack(held));
         });
@@ -64,9 +67,9 @@ final class Lobby {
     }
     /** Someone clicked an entity in the lobby. True when it was one of the hosts. */
     boolean use(Player p, Entity e) {
-        if (!e.equals(play) && !e.equals(train)) return false;
+        if (!e.equals(play) && !e.equals(train) && !e.equals(bots) && !e.equals(boards)) return false;
         long now = System.currentTimeMillis(); if (now - used.getOrDefault(p.getUniqueId(), 0L) < 400) return true;
-        used.put(p.getUniqueId(), now); Bukkit.getScheduler().runTask(plugin, () -> { if (!p.isOnline() || plugin.session(p) != null) return; if (e.equals(play)) Ui.play(plugin, p); else Ui.train(plugin, p); });
+        used.put(p.getUniqueId(), now); Bukkit.getScheduler().runTask(plugin, () -> { if (!p.isOnline() || plugin.session(p) != null) return; if (e.equals(play)) Ui.play(plugin, p); else if (e.equals(train)) Ui.train(plugin, p); else if (e.equals(bots)) Ui.bot(plugin, p, 3); else Ui.top(plugin, p); });
         return true;
     }
     void remove() { things.forEach(Entity::remove); things.clear(); }

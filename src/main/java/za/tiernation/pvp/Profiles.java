@@ -38,6 +38,14 @@ public final class Profiles {
     public UUID find(String name) { return data.players.entrySet().stream().filter(e -> e.getValue().name.equalsIgnoreCase(name)).map(Map.Entry::getKey).findFirst().orElse(null); }
     public void touch() { dirty = true; }
     public Map<UUID, String> allowed() { return data.allowed; }
+    public List<Map.Entry<UUID, Profile>> ranked(String kit, int n) {
+        return data.players.entrySet().stream().filter(e -> e.getValue().ratings.containsKey(kit) && e.getValue().ratings.get(kit).played() > 0)
+            .sorted(Comparator.comparingInt((Map.Entry<UUID, Profile> e) -> e.getValue().ratings.get(kit).elo).reversed()).limit(n).toList();
+    }
+    public List<Map.Entry<UUID, Profile>> killers(String kit, int n) {
+        return data.players.entrySet().stream().filter(e -> e.getValue().ffa != null && e.getValue().ffa.containsKey(kit) && e.getValue().ffa.get(kit).kills > 0)
+            .sorted(Comparator.comparingInt((Map.Entry<UUID, Profile> e) -> e.getValue().ffa.get(kit).kills).reversed()).limit(n).toList();
+    }
     public List<Profile> top(String kit, int n) {
         return data.players.values().stream().filter(p -> p.ratings.containsKey(kit) && p.ratings.get(kit).played() > 0)
             .sorted(Comparator.comparingInt((Profile p) -> p.ratings.get(kit).elo).reversed()).limit(n).toList();

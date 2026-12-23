@@ -143,7 +143,7 @@ final class Events implements Listener {
     /* ---------- hands and menus ---------- */
     @EventHandler public void interact(PlayerInteractEvent e) {
         Player p = e.getPlayer(); if (!ours(p.getWorld()) || staff(p)) return;
-        if (plugin.customKits.building(p)) { e.setCancelled(true); return; }
+        if (plugin.customKits.building(p)) { if (!CustomKits.opens(e)) e.setCancelled(true); return; }
         Session s = plugin.session(p);
         if (s != null && s.over() && e.getAction().isRightClick() && e.getItem() != null && (e.getItem().getType() == Material.LIME_DYE || e.getItem().getType() == Material.RED_DYE)) { e.setCancelled(true); Material type = e.getItem().getType(); Bukkit.getScheduler().runTask(plugin, () -> s.button(p, type)); return; }
         if (s != null) { if (!s.active(p)) { e.setUseItemInHand(Event.Result.DENY); e.setUseInteractedBlock(Event.Result.DENY); } return; }

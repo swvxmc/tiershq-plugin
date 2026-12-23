@@ -49,7 +49,7 @@ final class Guide {
         prof.tests.add(kit); plugin.profiles.touch();
         Ui.title(p, Component.text("TIER TEST UNLOCKED", NamedTextColor.GOLD, TextDecoration.BOLD), Component.text(kit + " · you reached " + Elo.rank(r.elo), NamedTextColor.YELLOW), 10, 80, 20);
         p.playSound(p, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1, 1);
-        p.sendMessage(Component.text("★ You can take a real tier test in " + kit + "!", NamedTextColor.GOLD, TextDecoration.BOLD));
+        p.sendMessage(Component.text("★ You can take a real tier test in " + kit + "! (" + bracketText(kit) + ")", NamedTextColor.GOLD, TextDecoration.BOLD));
         p.sendMessage(Component.text("  " + plugin.getConfig().getString("tiertest.how", "Apply in the TierNation Discord with /apply") + ". A tester will fight you and set your tier on the website.", NamedTextColor.YELLOW));
         Component staff = Component.text("[Tier test] ", NamedTextColor.GOLD).append(Component.text(plugin.auth.realName(p) + " reached " + Elo.rank(r.elo) + " in " + kit + " (" + r.elo + " Elo) and can take a tier test.", NamedTextColor.YELLOW));
         for (Player o : Bukkit.getOnlinePlayers()) { Role role = plugin.role(o); if (o != p && (o.hasPermission("tiernation.admin") || role == Role.TESTER || role == Role.STAFF || role == Role.ADMIN || role == Role.OWNER)) o.sendMessage(staff); }
@@ -86,12 +86,23 @@ final class Guide {
     }
 
     /** /tiertest */
+    /** First-to rounds for a tier test, the same brackets as the TierNation Discord: eval (LT3 and below) and High Tier (HT3+). Some turn FT3 once the testee wins a round. */
+    record Bracket(int eval, int high, boolean ft3) {}
+    static final Map<String, Bracket> BRACKETS = Map.ofEntries(
+        Map.entry("Sword", new Bracket(7, 10, false)), Map.entry("Axe", new Bracket(7, 10, false)), Map.entry("NethPot", new Bracket(3, 4, false)), Map.entry("SMP", new Bracket(3, 4, false)),
+        Map.entry("Crystal", new Bracket(3, 4, false)), Map.entry("Mace", new Bracket(3, 4, false)), Map.entry("Spear Mace", new Bracket(3, 4, false)), Map.entry("Diamond Pot", new Bracket(5, 7, false)),
+        Map.entry("UHC", new Bracket(3, 5, false)), Map.entry("Diamond SMP", new Bracket(3, 4, false)), Map.entry("Creeper", new Bracket(4, 5, false)), Map.entry("Bed", new Bracket(5, 7, false)),
+        Map.entry("Hole Fights", new Bracket(3, 4, false)), Map.entry("Rocket Mace", new Bracket(2, 3, false)), Map.entry("Cart", new Bracket(2, 3, false)),
+        Map.entry("Speed", new Bracket(2, 4, true)), Map.entry("OGV", new Bracket(2, 4, true)), Map.entry("Diamond Vanilla", new Bracket(2, 4, true)), Map.entry("Money SMP", new Bracket(3, 4, false)), Map.entry("Xbow", new Bracket(3, 4, false)));
+    static Bracket bracket(String kit) { return BRACKETS.getOrDefault(kit, new Bracket(3, 4, false)); }
+    static String bracketText(String kit) { Bracket b = bracket(kit); return "LT3 and below FT" + b.eval() + (b.ft3() ? " (FT3 once you win a round)" : "") + " · HT3+ FT" + b.high(); }
+    static boolean tester(TierNationPvP plugin, Player p) { Role r = plugin.role(p); return p.hasPermission("tiernation.admin") || r == Role.TESTER || r == Role.STAFF || r == Role.ADMIN || r == Role.OWNER; }
     static void tests(TierNationPvP plugin, Player p) {
         var prof = plugin.profiles.of(p.getUniqueId(), null); boolean any = false;
         p.sendMessage(Component.text("Tier tests unlock at ", NamedTextColor.AQUA).append(tier(testRank(plugin))).append(Component.text(" after " + testGames(plugin) + " ranked games in a gamemode.", NamedTextColor.AQUA)));
         for (var e : prof.ratings.entrySet()) {
             Profiles.Rating r = e.getValue(); if (r.played() == 0) continue; any = true;
-            if (eligible(plugin, r)) p.sendMessage(Component.text(" ✔ " + e.getKey() + ": ready! ", NamedTextColor.GREEN).append(Component.text(plugin.getConfig().getString("tiertest.how", "Apply in the TierNation Discord with /apply"), NamedTextColor.YELLOW)));
+            if (eligible(plugin, r)) p.sendMessage(Component.text(" ✔ " + e.getKey() + " (" + bracketText(e.getKey()) + "): ready! ", NamedTextColor.GREEN).append(Component.text(plugin.getConfig().getString("tiertest.how", "Apply in the TierNation Discord with /apply"), NamedTextColor.YELLOW)));
             else { int toRank = Math.max(0, Elo.floor(testRank(plugin)) - r.elo), games = Math.max(0, testGames(plugin) - r.played());
                 p.sendMessage(Component.text(" ✘ " + e.getKey() + ": " + (toRank > 0 ? toRank + " Elo to go" : "") + (toRank > 0 && games > 0 ? ", " : "") + (games > 0 ? games + " more games" : ""), NamedTextColor.GRAY)); }
         }

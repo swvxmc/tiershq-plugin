@@ -14,14 +14,18 @@ public final class Match implements Session {
     private static final int COUNT_SECONDS = 5, DROP_LIMIT = 20 * 8;
     private final TierNationPvP plugin; private final ArenaWorld.Arena arena; private final String kit; private final boolean ranked;
     private final Player[] players; private final int[] score = new int[2]; private final double[] dealt = new double[2]; private final boolean[] landed = new boolean[2], thud = new boolean[2]; private final int[] landedAt = new int[2]; private final boolean[] ready = new boolean[2]; private int shatter = -1;
-    private State state = State.LOADING; private int clock, round, lastWinner = -1; private final int toWin, roundTicks;
+    private State state = State.LOADING; private int clock, round, lastWinner = -1, toWin; private final int roundTicks;
 
+    /** A tier test: who is being tested, whether it turns FT3 when they win a round, and the bracket. */
+    record Test(UUID testee, boolean ft3, String label) {}
+    private final Test test;
     private final Boolean resets;
     @Override public Boolean windResets() { return resets; }
-    Match(TierNationPvP plugin, ArenaWorld.Arena arena, Player red, Player blue, String kit, boolean ranked, int firstTo, Boolean resets) {
-        this.plugin = plugin; this.resets = resets; this.arena = arena; this.kit = kit; this.ranked = ranked; players = new Player[]{red, blue};
+    Match(TierNationPvP plugin, ArenaWorld.Arena arena, Player red, Player blue, String kit, boolean ranked, int firstTo, Boolean resets, Test test) {
+        this.plugin = plugin; this.resets = resets; this.test = test; this.arena = arena; this.kit = kit; this.ranked = ranked; players = new Player[]{red, blue};
         toWin = firstTo; roundTicks = 20 * Math.max(30, plugin.getConfig().getInt("match.round-seconds", 480)); arena.terrain = Kits.mode(kit).terrain();
         for (Player p : players) p.sendMessage(Ui.line(ranked ? "Ranked " + kit : kit, NamedTextColor.GOLD).append(Component.text(" vs " + other(p).getName() + " on " + arena.theme.title + ", first to " + toWin, NamedTextColor.GRAY)));
+        if (test != null) for (Player p : players) p.sendMessage(Ui.line("Tier test: " + test.label(), NamedTextColor.LIGHT_PURPLE));
         arena.load().whenComplete((ok, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (state != State.LOADING) return;
             if (error != null) { plugin.getLogger().log(java.util.logging.Level.WARNING, "Arena did not load", error); for (Player p : players) p.sendMessage(Ui.bad("That arena did not load, so the match was cancelled.")); close(); return; }
@@ -102,6 +106,7 @@ public final class Match implements Session {
         score[w]++; lastWinner = w; state = State.BREAK; clock = 60;
         Player loser = players[1 - w];
         burst(loser.getLocation()); ghost(loser); players[w].setFireTicks(0);
+        if (test != null && test.ft3() && toWin < 3 && players[w].getUniqueId().equals(test.testee())) { toWin = 3; for (Player p : players) p.sendMessage(Ui.line(players[w].getName() + " won a round, so this test is now FT3.", NamedTextColor.LIGHT_PURPLE)); }
         if (score[w] >= toWin) { finish(w, false); return; } // the last round: straight to the result, then the lobby
         for (Player p : players) { boolean won = p.equals(players[w]); Ui.title(p, Ui.banner(won ? "ROUND WON" : "ROUND LOST", won ? NamedTextColor.GREEN : NamedTextColor.RED, "\u2694"), Ui.score("Score: ", score[index(p)], score[1 - index(p)], how), 2, 35, 8); }
     }

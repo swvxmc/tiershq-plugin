@@ -9,6 +9,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.*;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -97,17 +98,55 @@ final class CustomKits implements Listener {
         try { yaml.save(file); } catch (IOException e) { plugin.getLogger().warning("custom-kits.yml: " + e); }
         p.sendMessage(Ui.line("Deleted " + n + ".", NamedTextColor.YELLOW));
     }
-    /** A small glass room far from everything. */
+    /** The kit room: a glass room far from everything, a double chest of every kit round the walls, a chest of enchanted books and an anvil. */
+    private final Map<Location, String> chests = new HashMap<>();
     private Location room() {
         if (room != null) return room.clone();
         World w = plugin.arenas.lobby().getWorld(); int cx = -3000, cy = ArenaWorld.FLOOR + 150, cz = -2900;
-        w.getChunkAt(cx >> 4, cz >> 4).load(true);
-        for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) for (int y = -1; y <= 4; y++) {
-            boolean wall = Math.abs(x) == 4 || Math.abs(z) == 4 || y == -1 || y == 4;
-            w.getBlockAt(cx + x, cy + y, cz + z).setType(wall ? (y == -1 ? ((x + z) % 2 == 0 ? Material.SNOW_BLOCK : Material.LIGHT_BLUE_CONCRETE) : y == 4 ? Material.SEA_LANTERN : Material.LIGHT_BLUE_STAINED_GLASS) : Material.AIR, false);
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) w.getChunkAt((cx >> 4) + x, (cz >> 4) + z).load(true);
+        for (int x = -7; x <= 7; x++) for (int z = -7; z <= 7; z++) for (int y = -1; y <= 5; y++) {
+            boolean wall = Math.abs(x) == 7 || Math.abs(z) == 7 || y == -1 || y == 5;
+            w.getBlockAt(cx + x, cy + y, cz + z).setType(wall ? (y == -1 ? ((x + z) % 2 == 0 ? Material.SNOW_BLOCK : Material.LIGHT_BLUE_CONCRETE) : y == 5 ? ((x + z) % 3 == 0 ? Material.SEA_LANTERN : Material.WHITE_STAINED_GLASS) : Material.LIGHT_BLUE_STAINED_GLASS) : Material.AIR, false);
         }
+        for (Entity e : w.getNearbyEntities(new Location(w, cx, cy + 2, cz), 9, 6, 9)) if (e instanceof org.bukkit.entity.TextDisplay) e.remove();
+        // Twenty spots round the walls: the left half, where its other half goes, and which way it faces.
+        List<int[]> spots = new ArrayList<>(); // x, z, partner dx, partner dz, facing index (0 south, 1 west, 2 north, 3 east)
+        for (int k : new int[]{5, 3, 1, -1, -3}) { spots.add(new int[]{k, -6, -1, 0, 0}); spots.add(new int[]{6, k, 0, -1, 1}); spots.add(new int[]{-k, 6, 1, 0, 2}); spots.add(new int[]{-6, -k, 0, 1, 3}); }
+        String[] facing = {"south", "west", "north", "east"}; int n = 0;
+        for (String kit : Kits.MODES.keySet()) {
+            if (n >= spots.size()) break; int[] s = spots.get(n++);
+            chest(w, cx + s[0], cy, cz + s[1], cx + s[0] + s[2], cz + s[1] + s[3], facing[s[4]], kit, Kits.MODES.get(kit).icon());
+        }
+        chest(w, cx, cy, cz - 2, cx - 1, cz - 2, "south", "Enchanted Books", Material.ENCHANTED_BOOK);
+        w.getBlockAt(cx, cy, cz + 2).setBlockData(Bukkit.createBlockData("minecraft:anvil[facing=east]"), false);
+        label(w, cx + 0.5, cy + 1.3, cz + 2.5, Component.text("Anvil", NamedTextColor.GRAY, TextDecoration.BOLD).append(Component.text("\nnever breaks", NamedTextColor.DARK_GRAY).decoration(TextDecoration.BOLD, false)));
         room = new Location(w, cx + 0.5, cy, cz + 0.5); return room.clone();
     }
+    private void chest(World w, int lx, int y, int lz, int rx, int rz, String facing, String kit, Material icon) {
+        org.bukkit.block.Block left = w.getBlockAt(lx, y, lz), right = w.getBlockAt(rx, y, rz);
+        left.setBlockData(Bukkit.createBlockData("minecraft:chest[facing=" + facing + ",type=left]"), false);
+        right.setBlockData(Bukkit.createBlockData("minecraft:chest[facing=" + facing + ",type=right]"), false);
+        for (org.bukkit.block.Block b : List.of(left, right)) if (b.getState() instanceof org.bukkit.block.Chest c) { c.customName(Component.text(kit, NamedTextColor.DARK_AQUA)); c.update(true, false); }
+        chests.put(left.getLocation(), kit); chests.put(right.getLocation(), kit); fill(left, kit);
+        label(w, (lx + rx) / 2.0 + 0.5, y + 1.4, (lz + rz) / 2.0 + 0.5, Component.empty().append(icon == Material.ENCHANTED_BOOK ? Component.empty() : Kits.sprite(kit)).append(Component.text(" " + kit, NamedTextColor.AQUA, TextDecoration.BOLD)));
+    }
+    private void label(World w, double x, double y, double z, Component text) {
+        w.spawn(new Location(w, x, y, z), org.bukkit.entity.TextDisplay.class, d -> { d.setPersistent(false); d.setBillboard(org.bukkit.entity.Display.Billboard.CENTER); d.text(text); d.setBackgroundColor(Color.fromARGB(110, 0, 0, 0)); var t = d.getTransformation(); t.getScale().set(0.7f, 0.7f, 0.7f); d.setTransformation(t); });
+    }
+    /** What a chest holds: the kit as it is played, or every enchantment at its top level. */
+    private void fill(org.bukkit.block.Block b, String kit) {
+        if (!(b.getState() instanceof org.bukkit.block.Chest c)) return; var inv = c.getInventory(); ItemStack[] out = new ItemStack[inv.getSize()];
+        if (kit.equals("Enchanted Books")) { int i = 0; for (org.bukkit.enchantments.Enchantment e : org.bukkit.Registry.ENCHANTMENT) { if (e.isCursed() || i >= out.length) continue; ItemStack book = new ItemStack(Material.ENCHANTED_BOOK); book.editMeta(org.bukkit.inventory.meta.EnchantmentStorageMeta.class, m -> m.addStoredEnchant(e, e.getMaxLevel(), true)); out[i++] = book; } }
+        else { ItemStack[] k = plugin.kits.copy(kit); int i = 0; for (int s : new int[]{39, 38, 37, 36, 40}) if (k[s] != null) out[i++] = k[s]; i = 9; for (int s = 0; s < 36 && i < out.length; s++) if (k[s] != null) out[i++] = k[s]; }
+        inv.setContents(out);
+    }
+    /** The chests fill up again every time someone opens them. */
+    @EventHandler public void open(org.bukkit.event.inventory.InventoryOpenEvent e) {
+        Location at = e.getInventory().getLocation(); if (at == null || !(e.getPlayer() instanceof Player p) || !building(p)) return;
+        String kit = chests.get(at.getBlock().getLocation()); if (kit == null) { for (var en : chests.entrySet()) if (en.getKey().getWorld() == at.getWorld() && en.getKey().distanceSquared(at) < 1.6) { kit = en.getValue(); break; } }
+        if (kit != null) fill(at.getBlock(), kit);
+    }
+    @EventHandler public void anvil(com.destroystokyo.paper.event.block.AnvilDamagedEvent e) { if (e.getInventory().getLocation() != null && room != null && e.getInventory().getLocation().getWorld() == room.getWorld() && e.getInventory().getLocation().distanceSquared(room) < 400) e.setCancelled(true); }
 
     /* ---------- while building ---------- */
     @EventHandler(priority = EventPriority.LOWEST) public void command(PlayerCommandPreprocessEvent e) {
@@ -119,6 +158,7 @@ final class CustomKits implements Listener {
     @EventHandler public void quit(PlayerQuitEvent e) { building.remove(e.getPlayer().getUniqueId()); }
     @EventHandler(priority = EventPriority.LOWEST) public void place(org.bukkit.event.block.BlockPlaceEvent e) { if (building(e.getPlayer())) e.setCancelled(true); }
     @EventHandler(priority = EventPriority.LOWEST) public void brk(org.bukkit.event.block.BlockBreakEvent e) { if (building(e.getPlayer())) e.setCancelled(true); }
-    @EventHandler(priority = EventPriority.LOWEST) public void use(PlayerInteractEvent e) { if (building(e.getPlayer()) && e.getAction() != org.bukkit.event.block.Action.LEFT_CLICK_AIR) e.setCancelled(true); }
+    static boolean opens(PlayerInteractEvent e) { return e.getAction() == org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK && e.getClickedBlock() != null && (e.getClickedBlock().getType() == Material.CHEST || e.getClickedBlock().getType().name().endsWith("ANVIL")); }
+    @EventHandler(priority = EventPriority.LOWEST) public void use(PlayerInteractEvent e) { if (building(e.getPlayer()) && e.getAction() != org.bukkit.event.block.Action.LEFT_CLICK_AIR && !opens(e)) e.setCancelled(true); }
     @EventHandler public void gm(PlayerGameModeChangeEvent e) { if (building(e.getPlayer()) && e.getNewGameMode() != GameMode.CREATIVE) building.remove(e.getPlayer().getUniqueId()); }
 }

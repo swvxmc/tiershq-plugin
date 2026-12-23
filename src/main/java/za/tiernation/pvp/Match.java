@@ -13,7 +13,7 @@ public final class Match implements Session {
     enum State { LOADING, COUNTDOWN, FIGHT, BREAK, OVER }
     private static final int COUNT_SECONDS = 5, DROP_LIMIT = 20 * 8;
     private final TierNationPvP plugin; private final ArenaWorld.Arena arena; private final String kit; private final boolean ranked;
-    private final Player[] players; private final int[] score = new int[2]; private final double[] dealt = new double[2]; private final boolean[] landed = new boolean[2], thud = new boolean[2]; private int shatter = -1;
+    private final Player[] players; private final int[] score = new int[2]; private final double[] dealt = new double[2]; private final boolean[] landed = new boolean[2], thud = new boolean[2]; private final int[] landedAt = new int[2]; private int shatter = -1;
     private State state = State.LOADING; private int clock, round, lastWinner = -1; private final int toWin, roundTicks;
 
     Match(TierNationPvP plugin, ArenaWorld.Arena arena, Player red, Player blue, String kit, boolean ranked, int firstTo) {
@@ -65,7 +65,7 @@ public final class Match implements Session {
             Player p = players[i];
             if (!landed[i] && gone > 5 && (gone > DROP_LIMIT || (p.getLocation().getY() < ArenaWorld.FLOOR + 20 && (p.isOnGround() || p.isInWater())))) landed[i] = true;
             if (!landed[i] && gone % 2 == 0) p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation().add(0, 0.2, 0), 3, 0.2, 0.1, 0.2, 0.01);
-            if (landed[i] && !thud[i]) { thud[i] = true; land(p); }
+            if (landed[i] && !thud[i]) { thud[i] = true; landedAt[i] = Bukkit.getCurrentTick(); p.setFallDistance(0); land(p); }
             if (!arena.inside(p.getLocation())) { p.setFallDistance(0); int x = i == 0 ? -10 : 10; p.teleport(arena.at(x + 0.5, ArenaShape.ground(arena.theme, x, 0) + 1, 0.5, i == 0 ? -90 : 90)); }
         }
         if (clock % 20 == 0) {
@@ -89,6 +89,7 @@ public final class Match implements Session {
         int v = index(victim);
         if (state != State.FIGHT) return false;
         if (!landed[v]) { if (e.getCause() == EntityDamageEvent.DamageCause.FALL) landed[v] = true; return false; } // the drop never hurts
+        if (e.getCause() == EntityDamageEvent.DamageCause.FALL && Bukkit.getCurrentTick() - landedAt[v] < 60) return false; // nor does stepping off a roof or tree right after it
         if (attacker instanceof Player a && !a.equals(victim)) { if (!a.equals(other(victim)) || !landed[index(a)]) return false; }
         return true;
     }

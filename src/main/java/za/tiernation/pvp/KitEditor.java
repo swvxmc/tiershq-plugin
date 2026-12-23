@@ -36,6 +36,13 @@ final class KitEditor {
 
     /* ---------- trims ---------- */
     boolean mayTrim(Player p) { Role r = plugin.role(p); return r != null && plugin.getConfig().getStringList("trims").contains(r.id()); }
+    /** Players without a trim rank never keep trimmed armor: worn, in the inventory or picked up. Runs every half second and when a rank changes. */
+    void strip(Player p) {
+        if (mayTrim(p)) return; var inv = p.getInventory(); boolean changed = false;
+        for (int i = 0; i < inv.getSize(); i++) { ItemStack it = inv.getItem(i); if (it == null || !(it.getItemMeta() instanceof ArmorMeta m) || !m.hasTrim()) continue; m.setTrim(null); it.setItemMeta(m); inv.setItem(i, it); changed = true; }
+        ItemStack cur = p.getItemOnCursor(); if (cur.getItemMeta() instanceof ArmorMeta m && m.hasTrim()) { m.setTrim(null); cur.setItemMeta(m); p.setItemOnCursor(cur); changed = true; }
+        if (changed) p.updateInventory();
+    }
     void trim(Player p, ItemStack[] kit) { if (!mayTrim(p)) return; var set = plugin.profiles.of(p.getUniqueId(), p.getName()).trims; for (int i = 0; i < 4; i++) kit[39 - i] = trimmed(kit[39 - i], set.get(PIECES[i])); }
     static ItemStack trimmed(ItemStack armor, String trim) {
         if (armor == null || trim == null || !trim.contains(":")) return armor; String[] t = trim.split(":");

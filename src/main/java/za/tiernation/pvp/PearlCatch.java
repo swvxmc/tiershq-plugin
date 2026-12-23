@@ -13,8 +13,8 @@ import org.bukkit.util.Vector;
  */
 final class PearlCatch {
     static final int MIN_GAP = 3, WINDOW = 12; // ticks between the pearl and the wind charge
-    static final double MIN_DISTANCE = 4, LIFT = 0.75; // the pearl must be this far from you when it is caught
-    static final double SAME_LINE = Math.toRadians(14);
+    static final double MIN_DISTANCE = 4, LIFT = 0.6, MAX_UP = 1.0; // the pearl must be this far from you when it is caught
+    static final double SAME_LINE = Math.toRadians(22);
     private record Thrown(EnderPearl pearl, Vector aim, long tick) {}
     private final TierNationPvP plugin; private final Map<UUID, Thrown> pearls = new HashMap<>(); private long now;
     PearlCatch(TierNationPvP plugin) { this.plugin = plugin; Bukkit.getScheduler().runTaskTimer(plugin, () -> now++, 1, 1); }
@@ -29,11 +29,11 @@ final class PearlCatch {
         new BukkitRunnable() {
             int life = 0;
             @Override public void run() {
-                if (!charge.isValid() || !pearl.isValid() || ++life > 30) { cancel(); return; }
+                if (!charge.isValid() || !pearl.isValid() || ++life > 50) { cancel(); return; }
                 Vector gap = pearl.getLocation().toVector().subtract(charge.getLocation().toVector()); double d = gap.length();
                 if (d < 1.6 && pearl.getLocation().distance(p.getLocation()) >= MIN_DISTANCE) {
                     // Caught: you go to the pearl right where it is, mid-air, as if it had landed there, and the wind charge bursts on the spot.
-                    Vector carry = pearl.getVelocity().clone(); if (carry.length() > 1.4) carry.normalize().multiply(1.4);
+                    Vector carry = pearl.getVelocity().clone(); Vector flat = carry.clone().setY(0); if (flat.length() > 1.2) flat.normalize().multiply(1.2); carry = flat.setY(carry.getY());
                     // Where the pearl is on your screen: one tick on from where the server last moved it, unless that is inside a block.
                     Location at = pearl.getLocation(); Location ahead = at.clone().add(pearl.getVelocity());
                     if (ahead.getBlock().isPassable() && ahead.clone().add(0, 1, 0).getBlock().isPassable()) at = ahead;
@@ -42,7 +42,7 @@ final class PearlCatch {
                     charge.remove();
                     if (p.isOnline() && p.teleport(at, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.ENDER_PEARL, io.papermc.paper.entity.TeleportFlag.Relative.VELOCITY_X, io.papermc.paper.entity.TeleportFlag.Relative.VELOCITY_Y, io.papermc.paper.entity.TeleportFlag.Relative.VELOCITY_Z)) {
                         // You keep the pearl's speed and get the wind burst's lift on top. Sent now and again next tick, so the teleport can't wipe it.
-                        Vector go = carry.clone().setY(Math.max(carry.getY(), 0) + LIFT);
+                        Vector go = carry.clone().setY(Math.min(Math.max(carry.getY(), 0) * 0.5 + LIFT, MAX_UP)); // capped, so a steep pearl can't fling you sky-high
                         p.setVelocity(go); p.setFallDistance(0); p.setCooldown(Material.ENDER_PEARL, 20); p.setCooldown(Material.WIND_CHARGE, 10);
                         Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) p.setVelocity(go.clone().setY(go.getY() - 0.08)); });
                         p.getWorld().playSound(at, Sound.ENTITY_PLAYER_TELEPORT, 1, 1); p.getWorld().playSound(at, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1, 1);
@@ -50,7 +50,8 @@ final class PearlCatch {
                     }
                     cancel(); return;
                 }
-                double speed = Math.max(charge.getVelocity().length(), 1.6) + 0.15; charge.setVelocity(gap.multiply(Math.min(speed, d) / d));
+                // Always faster than the pearl, so it catches up on steep and diagonal throws too.
+                double speed = Math.max(pearl.getVelocity().length() + 0.9, 2.2); charge.setVelocity(gap.multiply(Math.min(speed, d) / d));
             }
         }.runTaskTimer(plugin, 1, 1);
     }

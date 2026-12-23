@@ -3,87 +3,159 @@ package za.tiernation.pvp;
 import java.io.File;
 import java.io.IOException;
 import java.util.*;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.*;
 import org.bukkit.*;
+import org.bukkit.block.ShulkerBox;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.*;
-import org.bukkit.inventory.meta.PotionMeta;
-import org.bukkit.potion.PotionType;
+import org.bukkit.inventory.meta.*;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.*;
 
-/** Kits by website gamemode name. The defaults are starting points: staff can change any of them with /tnkit save. */
+/**
+ * Every gamemode on the TierNation tier list. The layouts copy the official testing kits (kits/kits.js and its pictures,
+ * December 2026). Modes marked draft have no official kit yet. Staff can change any kit in game with /tnkit.
+ */
 public final class Kits {
-    public static final Map<String, Material> ICONS = new LinkedHashMap<>();
-    static { ICONS.put("Sword", Material.DIAMOND_SWORD); ICONS.put("Axe", Material.DIAMOND_AXE); ICONS.put("Mace", Material.MACE); ICONS.put("Diamond SMP", Material.SHIELD); }
+    /** terrain: explosions and tools may break the arena itself. natural: health comes back from food. sub: a sub tier. */
+    public record Mode(String name, Material icon, boolean terrain, boolean natural, boolean sub, boolean draft, String layout) {}
+    static final NamespacedKey HEAD = new NamespacedKey("tiernation", "golden_head");
+    public static final Map<String, Mode> MODES = new LinkedHashMap<>();
+    private static void mode(String name, Material icon, String flags, String layout) { MODES.put(name, new Mode(name, icon, flags.contains("t"), !flags.contains("u"), flags.contains("s"), flags.contains("d"), layout)); }
+
+    /*
+     * Layout: helmet chestplate leggings boots | off hand | 3 rows of 9 | hotbar.
+     * item*count, item:enchantments (letter + level), - is an empty slot, item x7 repeats a slot.
+     */
+    private static final String
+        NETH = "netherite_helmet:P4,U3,M1,R3,Q1 netherite_chestplate:P4,U3,M1 netherite_leggings:B4,U3,M1,W3 netherite_boots:P4,U3,M1,F4,D3",
+        CART_SWORD = "netherite_sword:S5,E3,U3,M1,A2", CART_BOW = "bow:O5,L1,U3,I1", CART_PICK = "netherite_pickaxe:Y5,U3,M1",
+        XBOW_ROWS = "arrow*64 ender_pearl*16 tnt_minecart x4 experience_bottle*64 speed2 strength2 / @cart ender_pearl*16 tnt_minecart x3 firework_rocket*64 fire speed2 strength2 / @cart ender_pearl*16 golden_apple*64 tnt_minecart x2 elytra fire speed2 strength2",
+        MACE_ARMOR = "netherite_helmet:P4 netherite_chestplate:P4 netherite_leggings:P4 netherite_boots:P4,F4";
+    static {
+        mode("Sword", Material.DIAMOND_SWORD, "", "diamond_helmet:P3,U3 diamond_chestplate:P3,U3 diamond_leggings:P3,U3 diamond_boots:P3,U3 | - | - x9 / - x9 / - x9 | diamond_sword:U3,E3 - x8");
+        mode("Axe", Material.DIAMOND_AXE, "", "diamond_helmet diamond_chestplate diamond_leggings diamond_boots | shield | - x9 / - x9 / - x9 | diamond_sword diamond_axe bow crossbow - x4 arrow*6");
+        mode("Mace", Material.MACE, "", MACE_ARMOR + " | totem_of_undying | wind_charge*64 strength2 x7 @potions / ender_pearl*16 speed2 x7 golden_apple*64 / ender_pearl*16 strength2 x4 speed2 x3 totem_of_undying | netherite_sword:S5,U3 netherite_axe:S5,U3 ender_pearl*16 golden_apple*64 wind_charge*64 elytra mace:N5,U3,Z1 mace:H4,U3 shield:U3");
+        mode("Spear Mace", Material.NETHERITE_SPEAR, "", "netherite_helmet:P4,R3,Q1 netherite_chestplate:P4 netherite_leggings:P4,W3 netherite_boots:P4,F4,D3,V3 | shield:U3 | wind_charge*64 x2 strength2 speed2 strength2 speed2 strength2 speed2 strength2 / ender_pearl*16 cooked_beef*64 speed2 x2 strength2 speed2 strength2 speed2 strength2 / ender_pearl*16 totem_of_undying speed2 x2 strength2 speed2 strength2 speed2 strength2 | netherite_sword:S5,E3,U3,M1 netherite_axe:S5,Y5,U3,M1 ender_pearl*16 golden_apple*64 totem_of_undying wind_charge*64 mace:N5,Z1,U3 netherite_spear:S5,J3,U3,M1 strength2");
+        mode("Rocket Mace", Material.FIREWORK_ROCKET, "d", MACE_ARMOR + " | totem_of_undying | firework_rocket*64 strength2 x7 golden_apple*64 / firework_rocket*64 speed2 x7 ender_pearl*16 / wind_charge*64 strength2 x4 speed2 x3 totem_of_undying | netherite_sword:S5,U3 netherite_axe:S5,U3 ender_pearl*16 golden_apple*64 firework_rocket*64 elytra:U3 mace:N5,U3,Z1 mace:H4,U3 shield:U3");
+        mode("SMP", Material.NETHERITE_SWORD, "", "netherite_helmet:P4,U3,M1 netherite_chestplate:P4,U3,M1 netherite_leggings:P4,U3,M1,W3 netherite_boots:P4,U3,M1,F4 | shield:U3,M1 | strength2 x9 / speed2 x9 / experience_bottle*64 golden_apple*64 ender_pearl*16 strength2 x2 speed2 x2 fire x2 | netherite_sword:S5,A2,E3 golden_apple*64 ender_pearl*16 netherite_axe:S5 netherite_sword:S5,A2,E3,K1 strength2 speed2 fire totem_of_undying");
+        mode("Diamond SMP", Material.DIAMOND_CHESTPLATE, "", "diamond_helmet:P4,U3,M1 diamond_chestplate:P4,U3,M1 diamond_leggings:P4,U3,M1,W3 diamond_boots:P4,U3,M1,F4,D3 | shield:U3,M1 | netherite_pickaxe:T1,Y5,U3,M1 oak_log*64 water_bucket x4 strength2 x3 / strength2 x7 speed1long fire / experience_bottle*64 chorus_fruit*3 strength2 golden_apple*64 strength2 x3 speed1long fire | diamond_sword:S5,A2,U3 diamond_axe:S5,U3 ender_pearl*12 golden_apple*64 cobweb*48 totem_of_undying strength2 speed1long fire");
+        mode("Money SMP", Material.GOLD_INGOT, "d", "netherite_helmet:P4,U3,M1 netherite_chestplate:P4,U3,M1 netherite_leggings:P4,U3,M1,W3 netherite_boots:P4,U3,M1,F4,D3 | shield:U3,M1 | strength2 x7 totem_of_undying x2 / speed2 x7 cobweb*64 water_bucket / experience_bottle*64 golden_apple*64 ender_pearl*16 x2 oak_log*64 strength2 speed2 fire x2 | netherite_sword:S5,A2,E3,U3,M1 netherite_axe:S5,Y5,U3,M1 ender_pearl*16 golden_apple*64 cobweb*64 water_bucket strength2 speed2 totem_of_undying");
+        mode("Cart", Material.TNT_MINECART, "t", NETH + " | totem_of_undying | arrow*64 ender_pearl*16 tnt_minecart x4 experience_bottle*64 speed2 strength2 / @cart ender_pearl*16 tnt_minecart x4 fire speed2 strength2 / @cart ender_pearl*16 " + CART_PICK + " tnt_minecart x2 golden_apple*64 fire speed2 strength2 | " + CART_SWORD + " tnt_minecart " + CART_BOW + " golden_apple*64 cobweb*64 rail*64 ender_pearl*16 oak_log*64 netherite_axe:S5,Y5,U3,M1");
+        mode("Xbow", Material.CROSSBOW, "t", NETH + " | totem_of_undying | " + XBOW_ROWS + " | " + CART_SWORD + " ender_pearl*16 crossbow:C3,U3,M1 golden_apple*64 rail*64 tnt_minecart " + CART_PICK + " cobweb*64 " + CART_BOW);
+        mode("NethPot", Material.NETHERITE_HELMET, "", "netherite_helmet:P4,U3 netherite_chestplate:P4,U3 netherite_leggings:P4,U3 netherite_boots:P4,U3,F4 | golden_apple*64 | heal2 x5 strength2 x4 / heal2 x5 speed2 x4 / heal2 x7 experience_bottle*64 totem_of_undying | netherite_sword:S5,U3 heal2 x5 strength2 speed2 totem_of_undying");
+        mode("Diamond Pot", Material.DIAMOND_HELMET, "", "diamond_helmet:P4,U3 diamond_chestplate:P4,U3 diamond_leggings:P4,U3 diamond_boots:P4,U3 | heal2 | heal2 x6 speed2 strength2 regen / heal2 x6 speed2 strength2 regen / heal2 x6 speed2 strength2 regen | diamond_sword:S5 heal2 x7 cooked_beef*5");
+        mode("Crystal", Material.END_CRYSTAL, "t", NETH + " | totem_of_undying | ender_pearl*16 experience_bottle*64 elytra shield:U3,M1 totem_of_undying x4 slowfall_arrow*64 / ender_pearl*16 experience_bottle*64 firework_rocket*24 " + CART_PICK + " totem_of_undying x4 end_crystal*64 / ender_pearl*16 experience_bottle*64 x2 netherite_axe:S5,Y5,U3,M1 totem_of_undying x4 obsidian*64 | netherite_sword:S5,U3,M1,E3,K1 ender_pearl*16 golden_apple*64 crossbow:C3,G4,U3,M1 obsidian*64 end_crystal*64 totem_of_undying respawn_anchor*64 glowstone*64");
+        mode("UHC", Material.GOLDEN_APPLE, "u", "diamond_helmet:P3 diamond_chestplate:P2 diamond_leggings:P3 diamond_boots:P3 | shield | - x3 water_bucket x3 - x2 arrow*10 / - x4 lava_bucket - x3 bow:O1 / - x4 diamond_pickaxe:Y3 - x3 oak_planks*64 | diamond_sword:S4 diamond_axe:S1,Y3 cobweb*8 @head*2 golden_apple*8 water_bucket lava_bucket crossbow:G1 oak_planks*64");
+        mode("OGV", Material.BOW, "", "diamond_helmet:P4,U3,R3,Q1 diamond_chestplate:P4,U3 diamond_leggings:P4,U3 diamond_boots:P4,U3,F4,D3 | golden_apple*64 | diamond_helmet:P4,U3,R3,Q1 diamond_chestplate:P4,U3 diamond_leggings:P4,U3 diamond_boots:P4,U3,F4,D3 diamond_pickaxe:Y5,U3,T1 arrow golden_apple*64 fire x2 / ender_pearl*16 x2 strength2 x7 / ender_pearl*16 x2 speed2 x7 | diamond_sword:S5,U3,A2,E3 bow:O5,L1,X2,I1 strength2 speed2 ender_pearl*16 strength2 speed2 strength2 speed2");
+        mode("Diamond Vanilla", Material.DIAMOND_LEGGINGS, "t", "diamond_helmet:P4,U3,M1,R3,Q1 diamond_chestplate:P4,U3,M1 diamond_leggings:B4,U3,M1 diamond_boots:P4,U3,M1,F4,D3 | totem_of_undying | ender_pearl*16 x2 experience_bottle*64 totem_of_undying x4 strength2 speed2 / ender_pearl*16 x2 experience_bottle*64 totem_of_undying x3 speed2 strength2 speed2 / end_crystal*64 obsidian*64 experience_bottle*64 totem_of_undying x3 strength2 x2 speed2 | end_crystal*64 obsidian*64 speed2 diamond_sword:S5,E3,U3,M1 ender_pearl*16 diamond_pickaxe:Y5,U3,M1 strength2 totem_of_undying golden_apple*64");
+        mode("Speed", Material.SUGAR, "s", "diamond_helmet:P3 diamond_chestplate:P3 iron_leggings:P3 diamond_boots:P3 | - | - x9 / - x9 / - x9 | diamond_sword - x8");
+        mode("Creeper", Material.CREEPER_SPAWN_EGG, "ts", "chainmail_helmet:P3 chainmail_chestplate:P3 chainmail_leggings:P3 chainmail_boots:P3,F4 | totem_of_undying | golden_pickaxe:Y5,U3 slow_arrow*10 wind x5 cobblestone*64 creeper_spawn_egg*64 / water_bucket harm_arrow*10 wind x5 cobblestone*64 creeper_spawn_egg*64 / stone_axe:S5,Y5,U3 ender_pearl*16 wind x5 shield creeper_spawn_egg*64 | stone_sword:S5,A2,K2,U3 ender_pearl*16 totem_of_undying crossbow:C1 tnt*32 cobweb*32 golden_apple*64 bow:O1,X2 creeper_spawn_egg*64");
+        mode("Bed", Material.RED_BED, "tsd", NETH + " | totem_of_undying | red_bed x7 totem_of_undying x2 / red_bed x7 totem_of_undying ender_pearl*16 / experience_bottle*64 red_bed x4 strength2 speed2 totem_of_undying ender_pearl*16 | netherite_sword:S5,U3,M1,E3,K1 red_bed ender_pearl*16 golden_apple*64 obsidian*64 " + CART_PICK + " red_bed x2 totem_of_undying");
+        mode("Hole Fights", Material.DIAMOND_PICKAXE, "tsd", NETH + " | totem_of_undying | experience_bottle*64 x2 totem_of_undying x5 strength2 speed2 / obsidian*64 golden_apple*64 totem_of_undying x5 strength2 speed2 / cobweb*64 ender_pearl*16 - x5 strength2 speed2 | netherite_sword:S5,U3,M1,E3 netherite_axe:S5,Y5,U3,M1 " + CART_PICK + " golden_apple*64 obsidian*64 cobweb*64 ender_pearl*16 shield:U3,M1 totem_of_undying");
+    }
+
     private final File file; private final YamlConfiguration yaml;
     private final Map<String, ItemStack[]> kits = new HashMap<>();
 
     public Kits(File file) {
         this.file = file; yaml = YamlConfiguration.loadConfiguration(file);
-        for (String kit : ICONS.keySet()) {
-            List<?> list = yaml.getList(kit);
-            kits.put(kit, list == null ? standard(kit) : list.stream().map(o -> o instanceof ItemStack i ? i : null).toArray(ItemStack[]::new));
+        for (Mode m : MODES.values()) {
+            List<?> list = yaml.getList(m.name);
+            kits.put(m.name, list == null ? build(m) : list.stream().map(o -> o instanceof ItemStack i ? i : null).toArray(ItemStack[]::new));
         }
     }
-    public static String find(String text) { String t = text.replace("_", "").replace(" ", "").replace("-", ""); for (String k : ICONS.keySet()) if (k.replace(" ", "").equalsIgnoreCase(t)) return k; return null; }
+    /** Accepts "spear_mace", "spear mace" and the usual short names. */
+    public static String find(String text) {
+        String t = text.replaceAll("[ _-]", "").toLowerCase(Locale.ROOT);
+        t = switch (t) { case "vanilla", "cpvp" -> "crystal"; case "diasmp", "dsmp" -> "diamondsmp"; case "diapot", "pot" -> "diamondpot"; case "diavanilla", "dv" -> "diamondvanilla"; case "crossbow" -> "xbow"; case "neth", "nethop" -> "nethpot"; case "hole", "holefight" -> "holefights"; case "msmp" -> "moneysmp"; case "smace" -> "spearmace"; default -> t; };
+        for (String k : MODES.keySet()) if (id(k).replace("_", "").equals(t)) return k;
+        return null;
+    }
     public static String id(String kit) { return kit.toLowerCase(Locale.ROOT).replace(' ', '_'); }
 
     public void give(Player p, String kit) {
         ItemStack[] from = kits.get(kit), copy = new ItemStack[41];
         for (int i = 0; i < copy.length && i < from.length; i++) copy[i] = from[i] == null ? null : from[i].clone();
         p.getInventory().setContents(copy); p.getInventory().setHeldItemSlot(0);
+        if (kit.equals("Speed")) p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, PotionEffect.INFINITE_DURATION, 1, false, false, true));
     }
     public ItemStack[] armor(String kit) { ItemStack[] k = kits.get(kit); return new ItemStack[]{k[36], k[37], k[38], k[39]}; }
+    public int count(String kit) { int n = 0; for (ItemStack i : kits.get(kit)) if (i != null && !i.isEmpty()) n++; return n; }
     public void save(String kit, Player p) throws IOException {
         ItemStack[] c = new ItemStack[41], from = p.getInventory().getContents();
         for (int i = 0; i < 41; i++) c[i] = from[i] == null ? null : from[i].clone();
         yaml.set(kit, Arrays.asList(c)); yaml.save(file); kits.put(kit, c);
     }
-    public void reset(String kit) throws IOException { yaml.set(kit, null); yaml.save(file); kits.put(kit, standard(kit)); }
+    public void reset(String kit) throws IOException { yaml.set(kit, null); yaml.save(file); kits.put(kit, build(MODES.get(kit))); }
 
-    /* slots: 0-8 hotbar, 9-35 inventory, 36-39 boots to helmet, 40 off hand */
-    private static ItemStack[] standard(String kit) {
-        ItemStack[] k = new ItemStack[41];
-        switch (kit) {
-            case "Sword" -> { armor(k, "DIAMOND", 0); k[0] = item(Material.DIAMOND_SWORD, 1); }
-            case "Axe" -> {
-                armor(k, "DIAMOND", 0); k[0] = item(Material.DIAMOND_AXE, 1); k[1] = item(Material.DIAMOND_SWORD, 1);
-                k[2] = item(Material.CROSSBOW, 1); k[3] = item(Material.BOW, 1); k[9] = item(Material.ARROW, 6); k[40] = item(Material.SHIELD, 1);
-            }
-            case "Mace" -> {
-                armor(k, "NETHERITE", 4);
-                k[0] = item(Material.NETHERITE_SWORD, 1, Enchantment.SHARPNESS, 5, Enchantment.UNBREAKING, 3);
-                k[1] = item(Material.NETHERITE_AXE, 1, Enchantment.SHARPNESS, 5, Enchantment.UNBREAKING, 3);
-                k[2] = item(Material.MACE, 1, Enchantment.DENSITY, 5, Enchantment.UNBREAKING, 3);
-                k[3] = item(Material.MACE, 1, Enchantment.BREACH, 4, Enchantment.UNBREAKING, 3);
-                k[4] = item(Material.WIND_CHARGE, 64); k[5] = item(Material.ENDER_PEARL, 16); k[6] = item(Material.GOLDEN_APPLE, 64);
-                k[7] = item(Material.ELYTRA, 1, Enchantment.UNBREAKING, 3); k[8] = item(Material.TOTEM_OF_UNDYING, 1);
-                for (int i = 9; i < 14; i++) k[i] = item(Material.TOTEM_OF_UNDYING, 1);
-                k[14] = item(Material.WIND_CHARGE, 64); k[15] = item(Material.ENDER_PEARL, 16);
-                for (int i = 27; i < 31; i++) k[i] = potion(PotionType.STRONG_STRENGTH);
-                for (int i = 31; i < 35; i++) k[i] = potion(PotionType.STRONG_SWIFTNESS);
-                k[40] = item(Material.SHIELD, 1, Enchantment.UNBREAKING, 3);
-            }
-            default -> {
-                armor(k, "DIAMOND", 4);
-                k[0] = item(Material.DIAMOND_SWORD, 1, Enchantment.SHARPNESS, 5, Enchantment.UNBREAKING, 3);
-                k[1] = item(Material.DIAMOND_AXE, 1, Enchantment.SHARPNESS, 5, Enchantment.UNBREAKING, 3);
-                k[2] = item(Material.ENDER_PEARL, 16); k[3] = item(Material.GOLDEN_APPLE, 64); k[4] = item(Material.COBWEB, 16);
-                k[5] = item(Material.WATER_BUCKET, 1); k[6] = item(Material.OAK_PLANKS, 64);
-                k[7] = potion(PotionType.STRONG_STRENGTH); k[8] = potion(PotionType.STRONG_SWIFTNESS);
-                for (int i = 9; i < 13; i++) k[i] = potion(PotionType.STRONG_STRENGTH);
-                for (int i = 18; i < 22; i++) k[i] = potion(PotionType.STRONG_SWIFTNESS);
-                k[27] = item(Material.EXPERIENCE_BOTTLE, 64); k[28] = item(Material.EXPERIENCE_BOTTLE, 64);
-                k[40] = item(Material.SHIELD, 1, Enchantment.UNBREAKING, 3);
-            }
-        }
-        return k;
+    /* ---------- reading the layouts ---------- */
+    /** Splits a layout into 41 slot texts: 0-8 hotbar, 9-35 inventory, 36-39 boots to helmet, 40 off hand. No Bukkit, so tests can check it. */
+    static String[] slots(String layout) {
+        String[] part = layout.split("\\|"), out = new String[41];
+        if (part.length != 4) throw new IllegalArgumentException("4 parts expected: " + layout);
+        List<String> armor = row(part[0], 4), rows = new ArrayList<>(), bar = row(part[3], 9);
+        String[] three = part[2].split("/"); if (three.length != 3) throw new IllegalArgumentException("3 rows expected: " + layout);
+        for (String r : three) rows.addAll(row(r, 9));
+        for (int i = 0; i < 9; i++) out[i] = bar.get(i);
+        for (int i = 0; i < 27; i++) out[9 + i] = rows.get(i);
+        for (int i = 0; i < 4; i++) out[39 - i] = armor.get(i);
+        out[40] = row(part[1], 1).get(0);
+        for (int i = 0; i < 41; i++) if (out[i].equals("-")) out[i] = null;
+        return out;
     }
-    private static void armor(ItemStack[] k, String set, int protection) {
-        String[] part = {"BOOTS", "LEGGINGS", "CHESTPLATE", "HELMET"};
-        for (int i = 0; i < 4; i++) { k[36 + i] = new ItemStack(Material.valueOf(set + "_" + part[i])); if (protection > 0) { k[36 + i].addUnsafeEnchantment(Enchantment.PROTECTION, protection); k[36 + i].addUnsafeEnchantment(Enchantment.UNBREAKING, 3); k[36 + i].addUnsafeEnchantment(Enchantment.MENDING, 1); } }
-        if (protection > 0) k[36].addUnsafeEnchantment(Enchantment.FEATHER_FALLING, 4);
+    private static List<String> row(String text, int size) {
+        List<String> out = new ArrayList<>(); String[] w = text.trim().split("\\s+");
+        for (int i = 0; i < w.length; i++) if (w[i].matches("x\\d+")) { String last = out.get(out.size() - 1); for (int n = Integer.parseInt(w[i].substring(1)); n > 1; n--) out.add(last); } else out.add(w[i]);
+        if (out.size() != size) throw new IllegalArgumentException(out.size() + " slots instead of " + size + ": " + text);
+        return out;
     }
-    static ItemStack item(Material m, int amount, Object... enchants) { ItemStack i = new ItemStack(m, amount); for (int n = 0; n < enchants.length; n += 2) i.addUnsafeEnchantment((Enchantment) enchants[n], (Integer) enchants[n + 1]); return i; }
-    private static ItemStack potion(PotionType type) { ItemStack i = new ItemStack(Material.SPLASH_POTION); i.editMeta(PotionMeta.class, m -> m.setBasePotionType(type)); return i; }
+    private static ItemStack[] build(Mode m) { String[] s = slots(m.layout); ItemStack[] out = new ItemStack[41]; for (int i = 0; i < 41; i++) if (s[i] != null) out[i] = item(s[i]); return out; }
+
+    private static ItemStack item(String text) {
+        String[] a = text.split(":"), n = a[0].split("\\*"); int amount = n.length > 1 ? Integer.parseInt(n[1]) : 1;
+        ItemStack special = switch (n[0]) {
+            case "strength2" -> potion(Material.SPLASH_POTION, PotionType.STRONG_STRENGTH); case "speed2" -> potion(Material.SPLASH_POTION, PotionType.STRONG_SWIFTNESS);
+            case "speed1long" -> potion(Material.SPLASH_POTION, PotionType.LONG_SWIFTNESS); case "fire" -> potion(Material.SPLASH_POTION, PotionType.LONG_FIRE_RESISTANCE);
+            case "heal2" -> potion(Material.SPLASH_POTION, PotionType.STRONG_HEALING); case "regen" -> potion(Material.SPLASH_POTION, PotionType.LONG_REGENERATION);
+            case "wind" -> potion(Material.SPLASH_POTION, PotionType.WIND_CHARGED); case "harm_arrow" -> potion(Material.TIPPED_ARROW, PotionType.STRONG_HARMING);
+            case "slow_arrow" -> potion(Material.TIPPED_ARROW, PotionType.STRONG_SLOWNESS); case "slowfall_arrow" -> potion(Material.TIPPED_ARROW, PotionType.LONG_SLOW_FALLING);
+            case "@head" -> head();
+            case "@cart" -> shulker("tnt_minecart x9 / tnt_minecart x5 golden_apple*64 rail*64 - x2 / strength2 x5 speed2 x3 fire", "speed2 x2");
+            case "@potions" -> shulker("speed2 x9 / speed2 x4 strength2 x5 / strength2 x9", null);
+            default -> null;
+        };
+        ItemStack i = special != null ? special : new ItemStack(Material.valueOf(n[0].toUpperCase(Locale.ROOT)));
+        i.setAmount(amount);
+        if (a.length > 1) for (String e : a[1].split(",")) i.addUnsafeEnchantment(enchantment(e.charAt(0)), Integer.parseInt(e.substring(1)));
+        return i;
+    }
+    private static Enchantment enchantment(char c) {
+        return switch (c) {
+            case 'P' -> Enchantment.PROTECTION; case 'B' -> Enchantment.BLAST_PROTECTION; case 'U' -> Enchantment.UNBREAKING; case 'M' -> Enchantment.MENDING;
+            case 'R' -> Enchantment.RESPIRATION; case 'Q' -> Enchantment.AQUA_AFFINITY; case 'W' -> Enchantment.SWIFT_SNEAK; case 'F' -> Enchantment.FEATHER_FALLING;
+            case 'D' -> Enchantment.DEPTH_STRIDER; case 'V' -> Enchantment.SOUL_SPEED; case 'S' -> Enchantment.SHARPNESS; case 'E' -> Enchantment.SWEEPING_EDGE;
+            case 'A' -> Enchantment.FIRE_ASPECT; case 'K' -> Enchantment.KNOCKBACK; case 'Y' -> Enchantment.EFFICIENCY; case 'T' -> Enchantment.SILK_TOUCH;
+            case 'O' -> Enchantment.POWER; case 'L' -> Enchantment.FLAME; case 'I' -> Enchantment.INFINITY; case 'X' -> Enchantment.PUNCH;
+            case 'C' -> Enchantment.QUICK_CHARGE; case 'G' -> Enchantment.PIERCING; case 'N' -> Enchantment.DENSITY; case 'H' -> Enchantment.BREACH;
+            case 'Z' -> Enchantment.WIND_BURST; case 'J' -> Enchantment.LUNGE; default -> throw new IllegalArgumentException("enchantment " + c);
+        };
+    }
+    static ItemStack item(Material m, int amount) { return new ItemStack(m, amount); }
+    private static ItemStack potion(Material m, PotionType type) { ItemStack i = new ItemStack(m); i.editMeta(PotionMeta.class, x -> x.setBasePotionType(type)); return i; }
+    private static ItemStack head() {
+        ItemStack i = new ItemStack(Material.GOLDEN_APPLE);
+        i.editMeta(m -> { m.displayName(Component.text("Golden Head", NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false)); m.setEnchantmentGlintOverride(true); m.getPersistentDataContainer().set(HEAD, PersistentDataType.BOOLEAN, true); });
+        return i;
+    }
+    private static ItemStack shulker(String rows, String gaps) {
+        ItemStack box = new ItemStack(Material.SHULKER_BOX); List<ItemStack> items = new ArrayList<>();
+        for (String r : rows.split("/")) for (String s : row(r, 9)) items.add(s.equals("-") ? null : item(s));
+        if (gaps != null) for (String s : row(gaps, 2)) items.set(items.indexOf(null), item(s));
+        box.editMeta(BlockStateMeta.class, m -> { ShulkerBox b = (ShulkerBox) m.getBlockState(); b.getInventory().setContents(items.toArray(ItemStack[]::new)); m.setBlockState(b); });
+        return box;
+    }
 }

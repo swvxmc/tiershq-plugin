@@ -46,6 +46,8 @@ public final class ArenaWorld {
         public World world() { return world; }
         private final Map<Location, BlockData> changed = new LinkedHashMap<>();
         private final Set<Location> placed = new HashSet<>();
+        /** True when this gamemode may damage the floor. */
+        public boolean terrain;
         private Arena(int slot) { this.slot = slot; theme = theme(slot); x = centreX(slot); z = centreZ(slot); }
         public Location at(double dx, double dy, double dz, float yaw) { return new Location(world, x + dx, FLOOR + dy, z + dz, yaw, 0); }
         public Location pod(boolean red) { return at((red ? -1 : 1) * ArenaShape.POD_X + 0.5, ArenaShape.POD_Y + 1, 0.5, red ? -90 : 90); }

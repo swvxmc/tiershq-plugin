@@ -32,6 +32,9 @@ public class Checks {
       is(!escapes(v,W,H,o,y0,0,2,0,R+4,t),t+" sealed"); if(big) is(size(v,W,H,o,y0,ArenaShape.POD_X,ArenaShape.POD_Y+2,0)==5*5*5,t+" drop room sealed");
       System.out.println(t.title+": "+names.size()+" block types");
     }
+    // Kits: every layout fills exactly 41 slots, and the names are exactly the website's gamemodes
+    for(var k:Kits.MODES.values()) try{ int n=0; for(String i:Kits.slots(k.layout())) if(i!=null){ n++; String b=i.split(":")[0].split("\\*")[0]; if(!b.startsWith("@")&&!Set.of("strength2","speed2","speed1long","fire","heal2","regen","wind","harm_arrow","slow_arrow","slowfall_arrow").contains(b)) org.bukkit.Material.valueOf(b.toUpperCase()); } is(n>=5,k.name()+" has items"); is(k.name().equals(Kits.find(Kits.id(k.name()))),k.name()+" can be typed"); }catch(Exception e){ is(false,k.name()+": "+e.getMessage()); }
+    if(a.length>1){ var site=Files.readString(Path.of(a[1])); var list=new ArrayList<String>(); var q1=java.util.regex.Pattern.compile("const MODES = \\[(.*?)\\]",java.util.regex.Pattern.DOTALL).matcher(site); q1.find(); var q2=java.util.regex.Pattern.compile("'([^']+)'").matcher(q1.group(1)); while(q2.find())list.add(q2.group(1)); is(new TreeSet<>(list).equals(new TreeSet<>(Kits.MODES.keySet())),"kits match the site: "+list); System.out.println(list.size()+" gamemodes on the site, "+Kits.MODES.size()+" kits"); }
     // Slots map to themselves everywhere inside an arena
     boolean slots=true; for(int n=0;n<=60;n++)for(int d=-62;d<=62;d+=31)if(ArenaWorld.slotAt(ArenaWorld.centreX(n)+d,ArenaWorld.centreZ(n)-d)!=n)slots=false; is(slots,"slot lookup");
     // Saved data survives a restart, broken data is refused

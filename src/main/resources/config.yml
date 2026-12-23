@@ -7,7 +7,7 @@ world: tiernation_pvp
 
 match:
   rounds-to-win: 2      # 2 = best of three
-  round-seconds: 300    # when time runs out, whoever dealt more damage wins the round
+  round-seconds: 480    # when time runs out, whoever dealt more damage wins the round
 
 ranked:
   same-opponent-per-hour: 5

@@ -36,6 +36,7 @@ public final class TierNationPvP extends JavaPlugin {
         timer.runTaskTimer(this, () -> save(false), 1200, 1200);
         long every = 20L * Math.max(15, getConfig().getInt("tier-refresh-seconds", 60));
         timer.runTaskTimerAsynchronously(this, () -> { if (feed.refresh()) timer.runTask(this, () -> Bukkit.getOnlinePlayers().forEach(this::tag)); }, 20, every);
+        getLogger().info(Kits.MODES.size() + " kits ready: " + String.join(", ", Kits.MODES.keySet().stream().map(k -> k + " " + kits.count(k)).toList()));
         if (!rankedOpen()) getLogger().warning("This server is in offline mode, so ranked is off: anyone could join under another player's name.");
         Bukkit.getOnlinePlayers().forEach(this::toLobby);
     }
@@ -147,14 +148,14 @@ public final class TierNationPvP extends JavaPlugin {
             case "leave" -> leave(p);
             case "duel" -> duel(p, a);
             case "accept" -> accept(p, a);
-            case "stats" -> { Player t = a.length == 0 ? p : Bukkit.getPlayerExact(a[0]); if (t == null) { p.sendMessage(Ui.bad("That player isn't online.")); break; } p.sendMessage(Ui.line("", NamedTextColor.WHITE).append(badge(t)).append(Component.text(t.getName(), NamedTextColor.GOLD))); for (String k : Kits.ICONS.keySet()) { var r = rating(t, k); p.sendMessage(Component.text(k + ": " + r.elo + " " + Elo.rank(r.elo) + ", " + r.wins + "W " + r.losses + "L", NamedTextColor.GRAY)); } }
+            case "stats" -> { Player t = a.length == 0 ? p : Bukkit.getPlayerExact(a[0]); if (t == null) { p.sendMessage(Ui.bad("That player isn't online.")); break; } p.sendMessage(Ui.line("", NamedTextColor.WHITE).append(badge(t)).append(Component.text(t.getName(), NamedTextColor.GOLD))); int shown = 0; for (String k : Kits.MODES.keySet()) { var r = rating(t, k); if (r.played() == 0) continue; shown++; p.sendMessage(Component.text(k + ": " + r.elo + " " + Elo.rank(r.elo) + ", " + r.wins + "W " + r.losses + "L", NamedTextColor.GRAY)); } if (shown == 0) p.sendMessage(Component.text("No ranked matches yet.", NamedTextColor.GRAY)); }
             case "spectate" -> { Player t = a.length == 0 ? null : Bukkit.getPlayerExact(a[0]); if (session(p) != null) p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); else if (t == null || !(session(t) instanceof Match)) p.sendMessage(Ui.bad("That player isn't in a match.")); else { queue.leave(p.getUniqueId()); fresh(p, GameMode.SPECTATOR); p.teleport(t.getLocation()); p.sendMessage(Ui.line("Spectating. /leave to go back.", NamedTextColor.GREEN)); } }
             case "tnkit" -> kitCommand(p, a);
             default -> { return false; }
         }
         return true;
     }
-    private boolean kitHelp(CommandSender s) { s.sendMessage(Ui.bad("Kits: " + String.join(", ", Kits.ICONS.keySet()))); return true; }
+    private boolean kitHelp(CommandSender s) { s.sendMessage(Ui.bad("Kits: " + String.join(", ", Kits.MODES.keySet()))); return true; }
     private void duel(Player p, String[] a) {
         Player t = a.length < 2 ? null : Bukkit.getPlayerExact(a[0]); String kit = a.length < 2 ? null : Kits.find(String.join("", Arrays.copyOfRange(a, 1, a.length)));
         if (a.length < 2) { p.sendMessage(Ui.bad("/duel <player> <kit>")); return; } if (kit == null) { kitHelp(p); return; }
@@ -202,9 +203,9 @@ public final class TierNationPvP extends JavaPlugin {
     }
     @Override public List<String> onTabComplete(CommandSender s, Command c, String label, String[] a) {
         List<String> all = switch (c.getName()) {
-            case "play", "top" -> a.length == 1 ? Kits.ICONS.keySet().stream().map(Kits::id).toList() : c.getName().equals("play") ? List.of("casual") : List.of();
-            case "duel" -> a.length == 1 ? null : Kits.ICONS.keySet().stream().map(Kits::id).toList();
-            case "tnkit" -> a.length == 1 ? List.of("load", "save", "reset") : Kits.ICONS.keySet().stream().map(Kits::id).toList();
+            case "play", "top" -> a.length == 1 ? Kits.MODES.keySet().stream().map(Kits::id).toList() : c.getName().equals("play") ? List.of("casual") : List.of();
+            case "duel" -> a.length == 1 ? null : Kits.MODES.keySet().stream().map(Kits::id).toList();
+            case "tnkit" -> a.length == 1 ? List.of("load", "save", "reset") : Kits.MODES.keySet().stream().map(Kits::id).toList();
             case "tier" -> a.length == 1 ? List.of("allow", "remove", "list", "reload") : a[0].equalsIgnoreCase("remove") ? List.copyOf(profiles.allowed().values()) : null;
             case "stats", "spectate" -> null;
             default -> List.of();

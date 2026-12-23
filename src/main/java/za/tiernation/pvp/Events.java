@@ -100,7 +100,19 @@ final class Events implements Listener {
         if (e instanceof BlockMultiPlaceEvent multi) for (BlockState st : multi.getReplacedBlockStates()) plugin.session(e.getPlayer()).arena().remember(st.getBlock(), st.getBlockData(), true);
         else plugin.session(e.getPlayer()).arena().remember(e.getBlock(), e.getBlockReplacedState().getBlockData(), true);
     }
-    @EventHandler(ignoreCancelled = true) public void breaks(BlockBreakEvent e) { if (ours(e.getBlock().getWorld()) && !staff(e.getPlayer()) && !(mayBuild(e.getPlayer(), e.getBlock()) && plugin.session(e.getPlayer()).arena().wasPlaced(e.getBlock()))) e.setCancelled(true); }
+    /** Crystal, cart, creeper and bed modes may dig into the floor, but never through it, into the edge or into the drop rooms. */
+    private boolean diggable(ArenaWorld.Arena a, Block b) {
+        if (a == null) return false; if (a.wasPlaced(b)) return true;
+        int y = b.getY() - ArenaWorld.FLOOR;
+        return a.terrain && y >= -3 && y <= 20 && Math.hypot(b.getX() - a.x, b.getZ() - a.z) < 44 && b.getType() != Material.BARRIER;
+    }
+    @EventHandler(ignoreCancelled = true) public void breaks(BlockBreakEvent e) {
+        if (!ours(e.getBlock().getWorld()) || staff(e.getPlayer())) return;
+        var a = mayBuild(e.getPlayer(), e.getBlock()) ? plugin.session(e.getPlayer()).arena() : null;
+        if (!diggable(a, e.getBlock())) { e.setCancelled(true); return; }
+        if (!a.wasPlaced(e.getBlock())) e.setDropItems(false); // nobody mines gold out of the floor
+        a.remember(e.getBlock(), e.getBlock().getBlockData(), false);
+    }
     @EventHandler(ignoreCancelled = true) public void empty(PlayerBucketEmptyEvent e) { if (!ours(e.getBlock().getWorld()) || staff(e.getPlayer())) return; if (mayBuild(e.getPlayer(), e.getBlock())) plugin.session(e.getPlayer()).arena().remember(e.getBlock(), e.getBlock().getBlockData(), true); else e.setCancelled(true); }
     @EventHandler(ignoreCancelled = true) public void fill(PlayerBucketFillEvent e) { if (ours(e.getBlock().getWorld()) && !staff(e.getPlayer()) && !(mayBuild(e.getPlayer(), e.getBlock()) && plugin.session(e.getPlayer()).arena().wasPlaced(e.getBlock()))) e.setCancelled(true); }
     private void changing(Block b, Cancellable e) { if (!ours(b.getWorld())) return; var a = arenaAt(b); if (a == null) e.setCancelled(true); else a.remember(b, b.getBlockData(), false); }
@@ -111,6 +123,33 @@ final class Events implements Listener {
     @EventHandler(ignoreCancelled = true) public void burn(BlockBurnEvent e) { if (ours(e.getBlock().getWorld())) e.setCancelled(true); }
     @EventHandler(ignoreCancelled = true) public void decay(LeavesDecayEvent e) { if (ours(e.getBlock().getWorld())) e.setCancelled(true); }
     @EventHandler(ignoreCancelled = true) public void change(EntityChangeBlockEvent e) { if (ours(e.getBlock().getWorld())) changing(e.getBlock(), e); }
-    @EventHandler(ignoreCancelled = true) public void boom(EntityExplodeEvent e) { if (ours(e.getLocation().getWorld())) e.blockList().removeIf(b -> { var a = arenaAt(b); return a == null || !a.wasPlaced(b); }); }
-    @EventHandler(ignoreCancelled = true) public void boom(BlockExplodeEvent e) { if (ours(e.getBlock().getWorld())) e.blockList().removeIf(b -> { var a = arenaAt(b); return a == null || !a.wasPlaced(b); }); }
+    private void boom(java.util.List<Block> blocks) { blocks.removeIf(b -> { var a = arenaAt(b); if (!diggable(a, b)) return true; a.remember(b, b.getBlockData(), false); return false; }); }
+    @EventHandler(ignoreCancelled = true) public void boom(EntityExplodeEvent e) { if (ours(e.getLocation().getWorld())) { boom(e.blockList()); e.setYield(0); } }
+    @EventHandler(ignoreCancelled = true) public void boom(BlockExplodeEvent e) { if (ours(e.getBlock().getWorld())) { boom(e.blockList()); e.setYield(0); } }
+
+    /* ---------- kit rules ---------- */
+    /** Beds only explode outside the overworld, so the Bed mode does it here with the same strength. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true) public void bed(PlayerInteractEvent e) {
+        Block b = e.getClickedBlock(); Player p = e.getPlayer();
+        if (e.getAction() != Action.RIGHT_CLICK_BLOCK || b == null || !(b.getBlockData() instanceof org.bukkit.block.data.type.Bed bed) || !ours(b.getWorld())) return;
+        e.setCancelled(true);
+        if (!(plugin.session(p) instanceof Match m) || !m.active(p) || !m.arena().wasPlaced(b)) return;
+        boolean head = bed.getPart() == org.bukkit.block.data.type.Bed.Part.HEAD; Block other = b.getRelative(head ? bed.getFacing().getOppositeFace() : bed.getFacing());
+        Block top = head ? b : other; other.setType(Material.AIR, false); b.setType(Material.AIR, false);
+        b.getWorld().createExplosion(p, top.getLocation().add(0.5, 0.5, 0.5), 5f, false, true, false);
+    }
+    @EventHandler(ignoreCancelled = true) public void regen(EntityRegainHealthEvent e) {
+        if (e.getEntity() instanceof Player p && e.getRegainReason() == EntityRegainHealthEvent.RegainReason.SATIATED && plugin.session(p) instanceof Match m && !Kits.MODES.get(m.kit()).natural()) e.setCancelled(true);
+    }
+    @EventHandler(ignoreCancelled = true) public void head(PlayerItemConsumeEvent e) {
+        var meta = e.getItem().getItemMeta(); if (meta == null || !meta.getPersistentDataContainer().has(Kits.HEAD)) return;
+        Player p = e.getPlayer();
+        Bukkit.getScheduler().runTask(plugin, () -> { if (!p.isOnline()) return; p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.REGENERATION, 200, 1)); p.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.ABSORPTION, 2400, 0)); });
+    }
+    /** Totems and creepers work as normal; mobs only exist when a kit brings them. */
+    @EventHandler(ignoreCancelled = true) public void spawn(CreatureSpawnEvent e) {
+        if (!ours(e.getLocation().getWorld()) || e.getSpawnReason() == CreatureSpawnEvent.SpawnReason.CUSTOM) return;
+        if (!(e.getSpawnReason() == CreatureSpawnEvent.SpawnReason.SPAWNER_EGG && e.getEntity() instanceof Creeper) || arenaAt(e.getLocation().getBlock()) == null) e.setCancelled(true);
+    }
+    @EventHandler(ignoreCancelled = true) public void sleep(PlayerBedEnterEvent e) { if (ours(e.getPlayer().getWorld())) e.setCancelled(true); }
 }

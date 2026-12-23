@@ -32,12 +32,16 @@ final class Ui {
     }
 
     static void play(TierNationPvP plugin, Player p) {
-        Menu m = new Menu("Play", 3); int col = 1;
-        for (var kit : Kits.ICONS.entrySet()) {
-            String k = kit.getKey(); var r = plugin.rating(p, k);
-            m.put(9 + col, icon(kit.getValue(), Component.text(k, NamedTextColor.GOLD), r.played() < Elo.PLACEMENTS ? "Placements " + r.played() + "/" + Elo.PLACEMENTS : Elo.rank(r.elo) + "  " + r.elo + " Elo", r.wins + " wins, " + r.losses + " losses",
-                "In queue: " + plugin.queue.size(Matchmaker.key(k, true)) + " ranked, " + plugin.queue.size(Matchmaker.key(k, false)) + " casual", "", "Left click: ranked", "Right click: casual"), c -> { p.closeInventory(); plugin.join(p, k, !c.isRightClick()); });
-            col += 2;
+        Menu m = new Menu("Play", 5); int main = 0, sub = 0;
+        for (Kits.Mode mode : Kits.MODES.values()) {
+            String k = mode.name(); var r = plugin.rating(p, k);
+            // 16 main gamemodes in two rows of eight, the sub tiers underneath.
+            int slot = mode.sub() ? 38 + sub++ + (sub > 2 ? 1 : 0) : 9 + main % 8 + main++ / 8 * 9;
+            List<String> lore = new ArrayList<>();
+            if (mode.sub()) lore.add("Sub tier"); if (mode.draft()) lore.add("Draft kit: no official kit yet");
+            lore.add(r.played() < Elo.PLACEMENTS ? "Placements " + r.played() + "/" + Elo.PLACEMENTS : Elo.rank(r.elo) + "  " + r.elo + " Elo"); lore.add(r.wins + " wins, " + r.losses + " losses");
+            lore.add("In queue: " + plugin.queue.size(Matchmaker.key(k, true)) + " ranked, " + plugin.queue.size(Matchmaker.key(k, false)) + " casual"); lore.add(""); lore.add("Left click: ranked"); lore.add("Right click: casual");
+            m.put(slot, icon(mode.icon(), Component.text(k, NamedTextColor.GOLD), lore.toArray(String[]::new)), c -> { p.closeInventory(); plugin.join(p, k, !c.isRightClick()); });
         }
         p.openInventory(m.inv);
     }

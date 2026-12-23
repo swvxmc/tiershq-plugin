@@ -431,6 +431,52 @@ public final class ArenaShape {
     static final int SHIP_X = 84;
     private static final String[][] STALLS = {{"RED_WOOL", "WHITE_WOOL"}, {"LIGHT_BLUE_WOOL", "WHITE_WOOL"}, {"LIME_WOOL", "WHITE_WOOL"}, {"YELLOW_WOOL", "WHITE_WOOL"}, {"CYAN_WOOL", "WHITE_WOOL"}, {"ORANGE_WOOL", "WHITE_WOOL"}};
     private static final String[] ROOFS = {"ORANGE_TERRACOTTA", "CYAN_TERRACOTTA", "RED_TERRACOTTA", "LIGHT_BLUE_TERRACOTTA"};
+    /* ---------- spawn plaza details ---------- */
+    /** Irregular flagstones with dark joins: stones on a jittered grid, the join where two stones are about equally near. */
+    static String flagstone(int x, int z) {
+        double best = 1e9, second = 1e9; int pick = 0;
+        int gx = Math.floorDiv(x, 4), gz = Math.floorDiv(z, 4);
+        for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+            int cx = gx + i, cz = gz + j; double px = cx * 4 + hash(cx * 92821 + cz, 801) * 4, pz = cz * 4 + hash(cx * 68903 + cz * 7, 802) * 4;
+            double dd = Math.hypot(x + 0.5 - px, z + 0.5 - pz); if (dd < best) { second = best; best = dd; pick = cx * 31 + cz; } else if (dd < second) second = dd;
+        }
+        if (second - best < 0.7) return "MUD";
+        double r = hash(pick, 803);
+        return r < 0.34 ? "PACKED_MUD" : r < 0.58 ? "MUD_BRICKS" : r < 0.78 ? "BROWN_TERRACOTTA" : r < 0.92 ? "COARSE_DIRT" : "GRANITE";
+    }
+    /** A winding moss path round the plaza, between the fountain and the stalls. */
+    static String garden(int x, int z, double d) {
+        if (Math.abs(x) <= 2 || Math.abs(z) <= 2) return null; // the four main paths cross it
+        double a = angle(x, z), wave = 17.5 + Math.sin(a * 3) * 2.2;
+        double off = Math.abs(d - wave); if (off > 1.6) return null;
+        return off < 0.8 ? "MOSS_BLOCK" : "ROOTED_DIRT";
+    }
+    /** Lamp posts, benches facing the fountain, flower beds and two big blossom trees. */
+    private static String plazaProp(int x, int y, int z, double d, double a) {
+        int ax = Math.abs(x), az = Math.abs(z);
+        if (ax <= 3 || az <= 3) return null; // keep the main paths clear
+        if (Math.abs(ax - PORTAL_X) <= 5 && z >= 2 && z <= 12) return null; // and the portals
+        if (z <= -12 && z >= -20 && ax <= 10) return null; // and the hosts by spawn
+        // flowers along the winding path
+        double wave = 17.5 + Math.sin(a * 3) * 2.2;
+        if (y == 1 && Math.abs(d - wave) < 0.8) { double r = hash(x * 911 + z * 37, 811); return r < 0.18 ? "AZALEA" : r < 0.3 ? "FLOWERING_AZALEA" : r < 0.42 ? "PINK_PETALS[flower_amount=4,facing=north]" : r < 0.5 ? "ALLIUM" : r < 0.58 ? "CORNFLOWER" : null; }
+        // lamp posts every 30 degrees on a ring, benches between them
+        double seg = frac(a * 12 / (2 * Math.PI));
+        if (Math.abs(d - 25.5) < 0.6 && Math.abs(seg - 0.5) < 0.03) { if (y <= 3) return "SPRUCE_FENCE"; if (y == 4) return "LANTERN"; return null; }
+        if (Math.abs(d - 24.5) < 0.55 && (Math.abs(seg - 0.18) < 0.035 || Math.abs(seg - 0.82) < 0.035) && y == 1) {
+            String out = ax > az ? (x > 0 ? "east" : "west") : (z > 0 ? "south" : "north");
+            return "SPRUCE_STAIRS[facing=" + out + ",half=bottom]";
+        }
+        // two blossom trees on the town side of the plaza
+        for (int side = -1; side <= 1; side += 2) {
+            int tx = side * 10, tz = 21; double q = Math.hypot(x - tx, z - tz);
+            if (q < 0.8 && y <= 7) return "CHERRY_LOG";
+            if (y >= 5 && y <= 11) { double ly = (y - 8.5) / 1.4, r = Math.sqrt(q * q / 16 + ly * ly); if (r < 1 && hash(x * 13 + y * 7 + z, 812) > 0.12) return "CHERRY_LEAVES[persistent=true]"; }
+            if (y == 1 && q < 3.2 && q > 1.4) return hash(x + z * 3, 813) > 0.5 ? "PINK_PETALS[flower_amount=4,facing=east]" : null;
+        }
+        return null;
+    }
+
     /* ---------- big block letters in spawn, PvPHQ style ---------- */
     private static final java.util.Map<String, String[]> FONT = java.util.Map.of(
         "T", new String[]{"#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."},
@@ -478,7 +524,7 @@ public final class ArenaShape {
             if (d < 9.4) return d > 8.4 ? "CHISELED_POLISHED_BLACKSTONE" : d > 5 ? "PRISMARINE_BRICKS" : "POLISHED_BLACKSTONE_BRICKS";
             if (path && d < 28) return ax == 2 || az == 2 && ax > 2 ? "POLISHED_BLACKSTONE" : "SMOOTH_QUARTZ";
             if (band(d, 14) || band(d, 28)) return "GOLD_BLOCK";
-            if (d < 28) return star(a, 8, d, 22) && d > 14 ? "ORANGE_TERRACOTTA" : ((x + z) & 1) == 0 ? "MUD_BRICKS" : "PACKED_MUD";
+            if (d < 28) { String g = garden(x, z, d); return g != null ? g : flagstone(x, z); }
             if (d > ISLAND - 5.5 + noise(x, z, 5, 94) * 2) return "SAND";
             if (path) return hash(x * 7 + z * 13, 95) > 0.7 ? "COBBLESTONE" : (x + z & 3) == 0 ? "ANDESITE" : "STONE_BRICKS";
             if (ax <= 4 || az <= 4) return "COARSE_DIRT";
@@ -500,7 +546,7 @@ public final class ArenaShape {
                 if (frame && !inside) return y == 9 ? "GOLD_BLOCK" : w == 3 && y % 3 == 0 ? "SEA_LANTERN" : x < 0 ? "POLISHED_BLACKSTONE_BRICKS" : "STONE_BRICKS";
             }
         }
-        if (d < 28) return null;
+        if (d < 28) return plazaProp(x, y, z, d, a);
         // Lanterns along the town streets.
         int along = Math.max(ax, az), side = Math.min(ax, az);
         if (side == 3 && along % 7 == 0 && along < ISLAND - 3) return y <= 2 ? "SPRUCE_FENCE" : y == 3 ? "LANTERN" : null;

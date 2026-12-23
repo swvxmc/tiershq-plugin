@@ -173,6 +173,8 @@ final class AntiCheat implements Listener {
         t = t.toLowerCase(Locale.ROOT); if (t.equals("perm") || t.equals("permanent") || t.equals("forever")) return -1;
         try { long n = Long.parseLong(t.substring(0, t.length() - 1)); return switch (t.charAt(t.length() - 1)) { case 's' -> n * 1000; case 'm' -> n * 60000; case 'h' -> n * 3600000; case 'd' -> n * 86400000; default -> 0; }; } catch (RuntimeException e) { return 0; }
     }
+    /** Build the cell early, so /jail is instant. */
+    void prepareJail() { try { jail(); } catch (RuntimeException e) { plugin.getLogger().warning("Jail cell not ready: " + e); } }
     private Location jail() {
         if (jail != null) return jail.clone();
         World w = plugin.arenas.lobby().getWorld(); int cx = -3000, cy = ArenaWorld.FLOOR + 120, cz = -3000;

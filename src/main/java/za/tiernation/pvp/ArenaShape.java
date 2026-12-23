@@ -295,7 +295,11 @@ public final class ArenaShape {
      * Rolling hills in one-block steps (the step sides show dirt, which draws the brown contour lines), one big hill to the
      * north with three huts on top, and a bowl rising to the wall. Low under the drop rooms.
      */
-    static int stadiumHeight(int x, int z) {
+    /** Heights are worked out once: the map generator asks for every block, and this is the slow part. */
+    private static final int[] HEIGHTS = new int[(2 * 100 + 1) * (2 * 100 + 1)];
+    static { for (int x = -100; x <= 100; x++) for (int z = -100; z <= 100; z++) HEIGHTS[(x + 100) * 201 + z + 100] = computeHeight(x, z); }
+    static int stadiumHeight(int x, int z) { return Math.abs(x) <= 100 && Math.abs(z) <= 100 ? HEIGHTS[(x + 100) * 201 + z + 100] : computeHeight(x, z); }
+    private static int computeHeight(int x, int z) {
         double d = Math.hypot(x, z);
         double h = 14 * Math.exp(-(sq(x - SUMMIT[0]) + sq(z - SUMMIT[1])) / (2 * 19 * 19))
             + 11 * Math.exp(-(sq(x - 46) + sq(z + 44)) / (2 * 15 * 15))

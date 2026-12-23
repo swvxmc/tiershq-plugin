@@ -62,18 +62,17 @@ public final class ArenaWorld {
         public void remember(Block b, BlockData before, boolean byPlayer) { changed.putIfAbsent(key(b), before); if (byPlayer) placed.add(key(b)); }
         public boolean wasPlaced(Block b) { return placed.contains(key(b)); }
         public void dropFloor(boolean open) {
-            for (int side = -1; side <= 1; side += 2) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
-                Block b = world.getBlockAt(x + side * ArenaShape.POD_X + dx, FLOOR + ArenaShape.POD_Y, z + dz);
-                b.setType(open ? Material.AIR : side < 0 ? Material.RED_STAINED_GLASS : Material.BLUE_STAINED_GLASS, false);
-            }
+            if (theme.ordinal() >= Theme.RANKED_COUNT) return;
+            for (int side = -1; side <= 1; side += 2) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+                world.getBlockAt(x + side * ArenaShape.POD_X + dx, FLOOR + ArenaShape.POD_Y, z + dz).setBlockData(Bukkit.createBlockData("minecraft:" + ArenaShape.trapdoor(dx, dz, open).toLowerCase(java.util.Locale.ROOT)), false);
         }
         /** The drop-room floors flash white on the last beats of the countdown. */
-        public void flashFloor(boolean last) { forFloor((b, side) -> b.setType(last ? Material.WHITE_STAINED_GLASS : Material.LIGHT_GRAY_STAINED_GLASS, false)); }
-        /** Breaks one ring of the floor: 0 the middle block, 1 the ring round it, 2 the rest. */
+        public void flashFloor(boolean last) {}
+        /** Ring 0 swings the trapdoor floor open under both players. */
         public void shatter(int ring) {
-            forFloor((b, side) -> { int r = Math.max(Math.abs(b.getX() - (x + side * ArenaShape.POD_X)), Math.abs(b.getZ() - z)); if (r != ring && !(ring == 2 && r > 2)) return;
-                var data = b.getBlockData(); if (data.getMaterial().isAir()) return; b.setType(Material.AIR, false); world.spawnParticle(Particle.BLOCK, b.getLocation().add(0.5, 0.5, 0.5), 12, 0.3, 0.2, 0.3, 0.1, data);
-                if (b.getX() == x + side * ArenaShape.POD_X && b.getZ() == z || ring == 2 && (b.getX() + b.getZ()) % 3 == 0) world.playSound(b.getLocation(), Sound.BLOCK_GLASS_BREAK, 1, 0.8f + ring * 0.2f); });
+            if (ring != 0) return; dropFloor(true);
+            for (int side = -1; side <= 1; side += 2) { Location c = new Location(world, x + side * ArenaShape.POD_X + 0.5, FLOOR + ArenaShape.POD_Y, z + 0.5);
+                world.playSound(c, Sound.BLOCK_WOODEN_TRAPDOOR_OPEN, 1.2f, 0.7f); world.playSound(c, Sound.BLOCK_IRON_TRAPDOOR_OPEN, 0.8f, 0.6f); world.spawnParticle(Particle.CLOUD, c, 10, 0.8, 0.1, 0.8, 0.02); }
         }
         private void forFloor(java.util.function.BiConsumer<Block, Integer> run) { for (int side = -1; side <= 1; side += 2) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) run.accept(world.getBlockAt(x + side * ArenaShape.POD_X + dx, FLOOR + ArenaShape.POD_Y, z + dz), side); }
         public void reset() {

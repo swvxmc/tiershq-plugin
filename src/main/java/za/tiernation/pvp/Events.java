@@ -49,7 +49,6 @@ final class Events implements Listener {
         if (e instanceof AreaEffectCloud c && c.getSource() instanceof Entity s) return s;
         return e;
     }
-    @EventHandler public void swing(org.bukkit.event.player.PlayerAnimationEvent e) { if (e.getAnimationType() == org.bukkit.event.player.PlayerAnimationType.ARM_SWING && plugin.session(e.getPlayer()) instanceof Match m) m.punch(e.getPlayer()); }
     @EventHandler public void attack(PrePlayerAttackEntityEvent e) {
         if (!ours(e.getPlayer().getWorld())) return;
         Session s = plugin.session(e.getPlayer());

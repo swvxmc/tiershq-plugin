@@ -11,7 +11,7 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 /** A 1v1. Both players wait in a drop room, the glass floor opens, they fall in without damage, and the round begins. */
 public final class Match implements Session {
     enum State { LOADING, COUNTDOWN, FIGHT, BREAK, OVER }
-    private static final int COUNT_SECONDS = 8, DROP_LIMIT = 20 * 8;
+    private static final int COUNT_SECONDS = 3, DROP_LIMIT = 20 * 8;
     private final TierNationPvP plugin; private final ArenaWorld.Arena arena; private final String kit; private final boolean ranked;
     private final Player[] players; private final int[] score = new int[2]; private final double[] dealt = new double[2]; private final boolean[] landed = new boolean[2], thud = new boolean[2]; private final int[] landedAt = new int[2]; private final boolean[] ready = new boolean[2]; private int shatter = -1;
     private State state = State.LOADING; private int clock, round, lastWinner = -1; private final int toWin, roundTicks;
@@ -50,9 +50,6 @@ public final class Match implements Session {
         clock--;
         if (state == State.COUNTDOWN) {
             if (clock > 0 && clock % 20 == 0) { int s = clock / 20; for (Player p : players) { if (s <= 5) Ui.title(p, Component.text(s, NamedTextColor.GREEN, net.kyori.adventure.text.format.TextDecoration.BOLD), Component.empty(), 0, 22, 0); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f, s <= 3 ? 1.6f : 1.2f); } arena.flashFloor(s <= 2); }
-            if (clock % 10 == 0) { Component bar = Component.text("PUNCH TO READY UP", NamedTextColor.GOLD, net.kyori.adventure.text.format.TextDecoration.BOLD).append(Component.text(" | ", NamedTextColor.DARK_GRAY));
-                for (int i = 0; i < 2; i++) bar = bar.append(Component.text(players[i].getName() + " ", NamedTextColor.WHITE)).append(Component.text(ready[i] ? "✔" : "✘", ready[i] ? NamedTextColor.GREEN : NamedTextColor.RED)).append(Component.text(i == 0 ? ", " : "", NamedTextColor.GRAY));
-                for (Player p : players) p.sendActionBar(bar); }
             if (clock > 0 && clock % 20 == 3) arena.dropFloor(false);
             if (clock <= 0) {
                 state = State.FIGHT; clock = roundTicks; shatter = 0;
@@ -86,13 +83,6 @@ public final class Match implements Session {
         var l = p.getLocation(); var under = l.clone().add(0, -0.5, 0).getBlock().getBlockData(); if (under.getMaterial().isAir()) under = Material.DIRT.createBlockData();
         p.getWorld().spawnParticle(Particle.BLOCK, l.clone().add(0, 0.1, 0), 60, 1.2, 0.1, 1.2, 0.2, under); p.getWorld().spawnParticle(Particle.CLOUD, l.clone().add(0, 0.2, 0), 16, 0.8, 0.05, 0.8, 0.06);
         p.getWorld().playSound(l, Sound.BLOCK_HEAVY_CORE_PLACE, 1, 0.7f); p.getWorld().playSound(l, Sound.ENTITY_GENERIC_BIG_FALL, 0.8f, 0.8f);
-    }
-    /** Punch (left-click) in the drop room to say you're ready. When both are, the countdown skips to 3. */
-    void punch(Player p) {
-        if (state != State.COUNTDOWN) return; int i = index(p); if (ready[i]) return;
-        ready[i] = true; p.playSound(p, Sound.BLOCK_NOTE_BLOCK_PLING, 1, 1.4f);
-        for (Player o : players) o.sendMessage(Ui.line(p.getName() + " is ready.", NamedTextColor.GREEN));
-        if (ready[0] && ready[1] && clock > 61) clock = 61;
     }
     @Override public boolean damage(Player victim, EntityDamageEvent e, Entity attacker) {
         int v = index(victim);

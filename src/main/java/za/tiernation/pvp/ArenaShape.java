@@ -65,26 +65,25 @@ public final class ArenaShape {
 
     /* ---------- drop rooms ---------- */
     /**
-     * A drop room like PvPHQ's: four deepslate pillars standing on the arena floor, linked by chains, with a lantern hanging over
-     * a 3x3 glass floor. Invisible walls keep you in until the floor opens, then you drop down the shaft between the pillars.
+     * The drop room: a cage floating over the arena, hung on chains, with a lantern inside. Its floor is trapdoors that swing
+     * open from both sides when the round starts. Invisible walls between the corner posts keep you in until then.
      */
     private static String pod(Theme t, int x, int y, int z) {
-        int ax = Math.abs(Math.abs(x) - POD_X), az = Math.abs(z), dy = y - POD_Y;
-        boolean red = x < 0;
-        if (ax > 3 || az > 3 || y < 1 || dy > 8) return null;
-        if (ax >= 2 && az >= 2) { // the pillars, 2x2 each
-            if (dy == 8) return "CHISELED_DEEPSLATE";
-            if (dy == 0 || (y % 6) == 0) return "POLISHED_DEEPSLATE";
-            return ((x + z + y / 3) & 3) == 0 ? "DEEPSLATE_BRICKS" : "DEEPSLATE_TILES";
-        }
-        if (dy == 8) return ax == 3 || az == 3 ? "POLISHED_DEEPSLATE" : ax == 0 && az == 0 ? "POLISHED_DEEPSLATE" : "BARRIER"; // the roof
-        if ((dy == 6 || dy == -5) && az == 3) return "IRON_CHAIN[axis=x]";
-        if ((dy == 6 || dy == -5) && ax == 3) return "IRON_CHAIN[axis=z]";
-        if (ax == 0 && az == 0 && dy == 7) return "IRON_CHAIN";
-        if (ax == 0 && az == 0 && dy == 6) return "LANTERN[hanging=true]";
-        if (dy == 0) return ax <= 1 && az <= 1 ? red ? "RED_STAINED_GLASS" : "BLUE_STAINED_GLASS" : ax == 2 || az == 2 ? "POLISHED_DEEPSLATE" : null;
-        if (dy >= 1 && dy <= 7 && (ax == 2 || az == 2)) return "BARRIER"; // invisible walls between the pillars
-        return null;
+        int dx = x - (x < 0 ? -POD_X : POD_X), ax = Math.abs(dx), az = Math.abs(z), dy = y - POD_Y;
+        if (ax > 2 || az > 2 || dy < -1 || dy > 9) return null;
+        boolean corner = ax == 2 && az == 2, ring = ax == 2 || az == 2;
+        if (dy > 4) return corner ? "IRON_CHAIN" : null; // the chains it hangs from
+        if (dy == -1) return corner ? "CHISELED_DEEPSLATE" : null;
+        if (dy == 0) return ring ? "POLISHED_DEEPSLATE" : trapdoor(dx, z, false);
+        if (dy == 4) return ring || (ax == 0 && az == 0) ? "POLISHED_DEEPSLATE" : "BARRIER";
+        if (corner) return "POLISHED_DEEPSLATE";
+        if (ring) return dy == 2 ? "BARRIER" : az == 2 ? "IRON_CHAIN[axis=x]" : "IRON_CHAIN[axis=z]";
+        return dy == 3 && ax == 0 && az == 0 ? "LANTERN[hanging=true]" : null;
+    }
+    /** A floor trapdoor. Left of the middle swings down to the left, right of it to the right, the middle row to the front and back. */
+    public static String trapdoor(int dx, int dz, boolean open) {
+        String facing = dx < 0 ? "east" : dx > 0 ? "west" : dz < 0 ? "south" : dz > 0 ? "north" : "east";
+        return "DARK_OAK_TRAPDOOR[half=top,open=" + open + ",facing=" + facing + "]";
     }
 
     /* ---------- themes ---------- */

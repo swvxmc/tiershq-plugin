@@ -118,12 +118,29 @@ public final class TierNationPvP extends JavaPlugin {
     TierFeed.Entry tiers(Player p) { return everyone() || profiles.allowed().containsKey(p.getUniqueId()) ? tierEntry(p) : null; }
     private TierFeed.Entry tierEntry(Player p) { var e = feed.get(p.getUniqueId()); return e == null && !Bukkit.getOnlineMode() && auth.in(p) ? feed.named(auth.realName(p)) : e; }
     Component badge(Player p) { return roleBadge(p).append(tierBadge(p)); }
+    /** Each gamemode's tier to show: the tested website tier, or the rank earned in ranked here if that is higher (after placements). */
+    Map<String, String> shownTiers(Player p) {
+        Map<String, String> out = new LinkedHashMap<>(); var e = tiers(p); if (e != null) out.putAll(e.tiers());
+        for (var r : profiles.of(p.getUniqueId(), null).ratings.entrySet()) {
+            if (r.getValue().played() < Elo.PLACEMENTS) continue; String mine = Elo.rank(r.getValue().elo), web = out.get(r.getKey());
+            if (web == null || Elo.RANKS.indexOf(mine) > Elo.RANKS.indexOf(web)) out.put(r.getKey(), mine);
+        }
+        return out;
+    }
+    /** The best shown tier, or the one for this gamemode. */
+    Map.Entry<String, String> shownTier(Player p, String kit) {
+        var m = shownTiers(p); if (kit != null && m.containsKey(kit) && Kits.MODES.containsKey(kit)) return Map.entry(kit, m.get(kit));
+        return m.entrySet().stream().filter(x -> Kits.MODES.containsKey(x.getKey())).max(Comparator.comparingInt(x -> Elo.RANKS.indexOf(x.getValue()))).orElse(null);
+    }
     private Component tierBadge(Player p) {
-        var e = tiers(p); if (e == null || !settings(p).tag) return Component.empty();
-        Session s = session(p); var t = TierFeed.best(e, s == null ? null : s.kit()); if (t != null && !Kits.MODES.containsKey(t.getKey())) t = null; if (t == null) t = TierFeed.best(e, null); if (t == null) return Component.empty();
-        var lines = Component.text(e.name() + " on TierNation", NamedTextColor.GOLD);
-        for (var x : e.tiers().entrySet()) lines = lines.append(Component.text("\n" + x.getKey() + ": ", NamedTextColor.GRAY)).append(Component.text(x.getValue(), Ui.tierColor(x.getValue())));
-        return Component.empty().append(Kits.sprite(t.getKey())).append(Component.text(e.retired().contains(t.getKey()) ? " R" : " ", NamedTextColor.GRAY)).append(Component.text(t.getValue(), Ui.tierColor(t.getValue()), net.kyori.adventure.text.format.TextDecoration.BOLD)).hoverEvent(HoverEvent.showText(lines)).append(Component.text(" "));
+        if (!settings(p).tag) return Component.empty();
+        Session s = session(p); var t = shownTier(p, s == null ? null : s.kit()); if (t == null) return Component.empty();
+        var e = tiers(p); var prof = profiles.of(p.getUniqueId(), null);
+        var lines = Component.text(auth.realName(p) + "'s tiers", NamedTextColor.GOLD);
+        for (var x : shownTiers(p).entrySet()) { String web = e == null ? null : e.tiers().get(x.getKey()); boolean ranked = !x.getValue().equals(web);
+            lines = lines.append(Component.text("\n" + x.getKey() + ": ", NamedTextColor.GRAY)).append(Component.text(x.getValue(), Ui.tierColor(x.getValue()))).append(Component.text(ranked ? " (ranked here" + (web != null ? ", tested " + web : "") + ")" : " (tested)", NamedTextColor.DARK_GRAY)); }
+        boolean retired = e != null && e.retired().contains(t.getKey()) && t.getValue().equals(e.tiers().get(t.getKey()));
+        return Component.empty().append(Kits.sprite(t.getKey())).append(Component.text(retired ? " R" : " ", NamedTextColor.GRAY)).append(Component.text(t.getValue(), Ui.tierColor(t.getValue()), net.kyori.adventure.text.format.TextDecoration.BOLD)).hoverEvent(HoverEvent.showText(lines)).append(Component.text(" "));
     }
     /** Tab list and the name above the head. */
     void tag(Player p) {
@@ -189,10 +206,10 @@ public final class TierNationPvP extends JavaPlugin {
         var w = rating(winner, kit); var l = rating(loser, kit); int we = w.elo, le = l.elo;
         w.elo = Elo.after(we, le, true, w.played()); l.elo = Elo.after(le, we, false, l.played());
         w.wins++; w.streak = Math.max(1, w.streak + 1); l.losses++; l.streak = 0; profiles.touch(); save(false);
-        show(winner, RankShow.of(we, w.elo, w.played())); show(loser, RankShow.of(le, l.elo, l.played()));
+        show(winner, RankShow.of(we, w.elo, w.played())); show(loser, RankShow.of(le, l.elo, l.played())); tag(winner); tag(loser); // a new rank shows on the name tag straight away
         winner.sendMessage(Ui.line(kit + " " + we + " -> " + w.elo + "  (+" + (w.elo - we) + ")  " + standing(w), NamedTextColor.GREEN));
         loser.sendMessage(Ui.line(kit + " " + le + " -> " + l.elo + "  (" + (l.elo - le) + ")  " + standing(l), NamedTextColor.RED));
-        for (var x : List.of(Map.entry(winner, w), Map.entry(loser, l))) getServer().getScheduler().runTaskLater(this, () -> { if (x.getKey().isOnline()) { Guide.progress(this, x.getKey(), kit, x.getValue()); Guide.tierTest(this, x.getKey(), kit, x.getValue()); } }, 160);
+        for (var x : List.of(Map.entry(winner, w), Map.entry(loser, l))) getServer().getScheduler().runTaskLater(this, () -> { if (x.getKey().isOnline()) { tag(x.getKey()); Guide.progress(this, x.getKey(), kit, x.getValue()); Guide.tierTest(this, x.getKey(), kit, x.getValue()); } }, 160);
     }
     /** Kept until the player is back in spawn, so it never covers the end of the match. */
     /** Right after the VICTORY or DEFEAT title, still in the arena. */

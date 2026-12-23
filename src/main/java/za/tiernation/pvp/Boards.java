@@ -59,7 +59,7 @@ final class Boards {
             for (int i = 1; i < info.size(); i++) l.add(row(cap(info.get(i)[0]), info.get(i)[1]));
             l.add(row("Ping", ping(p.getPing())));
         } else {
-            Role r = plugin.role(p); var e = plugin.tiers(p); var t = e == null ? null : TierFeed.best(e, null);
+            Role r = plugin.role(p); var t = plugin.shownTier(p, null);
             l.add(head(p.getName(), NamedTextColor.GREEN));
             l.add(row("Rank", r == null ? Component.text("Member", NamedTextColor.WHITE) : Component.text(r.title(), r.colour)));
             l.add(row("Tier", t == null ? Component.text("Untested", NamedTextColor.WHITE) : Component.empty().append(Kits.sprite(t.getKey())).append(Component.text(" " + t.getValue(), Ui.tierColor(t.getValue())))));

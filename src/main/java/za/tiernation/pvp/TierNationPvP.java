@@ -84,7 +84,7 @@ public final class TierNationPvP extends JavaPlugin {
     void toLobby(Player p) {
         sessions.remove(p.getUniqueId()); 
         if (!p.isOnline()) return;
-        fresh(p, GameMode.ADVENTURE); p.teleport(arenas.lobby());
+        fresh(p, GameMode.ADVENTURE); p.teleport(arenas.lobby()); p.setPlayerWeather(WeatherType.DOWNFALL); // snow falls in spawn
         lobbyItems(p);
         p.getInventory().setHeldItemSlot(0); tag(p); applySettings(p);
         String again = requeue.remove(p.getUniqueId()); if (again != null && settings(p).requeue) join(p, again, true);

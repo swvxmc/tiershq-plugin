@@ -16,7 +16,7 @@ final class Lobby {
 
     Lobby(TierNationPvP plugin) {
         this.plugin = plugin; world = plugin.arenas.world;
-        for (int x = -7; x <= 7; x++) for (int z = -7; z <= 7; z++) { world.getChunkAt(x, z); world.addPluginChunkTicket(x, z, plugin); }
+        for (int x = -10; x <= 10; x++) for (int z = -10; z <= 10; z++) { world.getChunkAt(x, z); world.addPluginChunkTicket(x, z, plugin); }
         // Saved copies can only exist after a crash. Clear them so nothing is doubled.
         for (Entity e : world.getEntities()) if (!(e instanceof Player) && ArenaWorld.slotAt(e.getLocation().getBlockX(), e.getLocation().getBlockZ()) == 0) e.remove();
         play = host(-12, "Play", "Ranked and casual", NamedTextColor.RED, Material.NETHERITE_SPEAR, "NETHERITE");

@@ -198,7 +198,7 @@ final class AntiCheat implements Listener {
     }
     private void lock(Player t) {
         if (plugin.session(t) != null) plugin.leave(t); plugin.queue.leave(t.getUniqueId());
-        t.getInventory().clear(); t.setGameMode(GameMode.ADVENTURE); t.setAllowFlight(false); t.setFlying(false); t.teleport(jail());
+        t.getInventory().clear(); t.setPlayerWeather(WeatherType.CLEAR); t.setGameMode(GameMode.ADVENTURE); t.setAllowFlight(false); t.setFlying(false); t.teleport(jail());
     }
     void unjail(CommandSender s, Player t) {
         var prof = plugin.profiles.of(t.getUniqueId(), null); if (!jailed(prof)) { s.sendMessage(Ui.bad(plugin.auth.realName(t) + " isn't jailed.")); return; }

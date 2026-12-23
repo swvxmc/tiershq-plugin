@@ -88,7 +88,6 @@ public final class TierNationPvP extends JavaPlugin {
         var i = p.getInventory(); i.clear();
         i.setItem(0, Ui.icon(Material.DIAMOND_SWORD, Component.text("Play", NamedTextColor.GOLD), "Ranked and casual 1v1s"));
         i.setItem(1, Ui.icon(Material.NETHER_STAR, Component.text("Free for All", NamedTextColor.LIGHT_PURPLE), "Sword, Axe, Mace and Spear Mace"));
-        i.setItem(2, Ui.icon(Material.NETHERITE_AXE, Component.text("Duel a player", NamedTextColor.RED), "Pick the gamemode, map and rounds"));
         i.setItem(7, Ui.icon(Material.BOOK, Component.text("Kit editor", NamedTextColor.AQUA), "Your own layouts and armor trims"));
         i.setItem(8, Ui.icon(Material.COMPARATOR, Component.text("Settings", NamedTextColor.AQUA), "Duels, tags, sky, speed and more"));
     }

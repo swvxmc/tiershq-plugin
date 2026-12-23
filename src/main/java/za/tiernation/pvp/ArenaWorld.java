@@ -28,6 +28,8 @@ public final class ArenaWorld {
         world.setSpawnLocation(lobby());
         used.set(0);
     }
+    /** Block data from a shape name like "IRON_CHAIN[axis=x]" or "STONE"; null is air. */
+    static org.bukkit.block.data.BlockData data(String name) { return name == null ? Material.AIR.createBlockData() : name.indexOf('[') >= 0 ? Bukkit.createBlockData("minecraft:" + name.toLowerCase(java.util.Locale.ROOT)) : Material.valueOf(name).createBlockData(); }
     private static org.bukkit.plugin.Plugin plugin() { return org.bukkit.plugin.java.JavaPlugin.getProvidingPlugin(ArenaWorld.class); }
     static Theme theme(int slot) { return slot == 0 ? Theme.LOBBY : slot <= RANKED_SLOTS ? Theme.values()[(slot - 1) % Theme.RANKED_COUNT] : Theme.DOJO; }
     static int centreX(int slot) { return (slot % 8) * SPACING; }
@@ -58,7 +60,7 @@ public final class ArenaWorld {
         public boolean terrain;
         private Arena(int slot) { this.slot = slot; theme = theme(slot); x = centreX(slot); z = centreZ(slot); }
         public Location at(double dx, double dy, double dz, float yaw) { return new Location(world, x + dx, FLOOR + dy, z + dz, yaw, 0); }
-        public Location pod(boolean red) { return at((red ? -1 : 1) * ArenaShape.POD_X + 0.5, ArenaShape.POD_Y + 1, 0.5, red ? -90 : 90); }
+        public Location pod(boolean red) { return at((red ? -1 : 1) * ArenaShape.podX(theme) + 0.5, ArenaShape.POD_Y + 1, 0.5, red ? -90 : 90); }
         public boolean inside(Location l) { return l.getWorld() == world && l.getY() > FLOOR + ArenaShape.MIN_Y && l.getY() < FLOOR + ArenaShape.MAX_Y + 25 && Math.hypot(l.getX() - x, l.getZ() - z) < ArenaShape.radius(theme) + 3; }
         private Location key(Block b) { return b.getLocation(); }
         /** Call before a block changes. */
@@ -71,7 +73,20 @@ public final class ArenaWorld {
             if (!open) { for (var d : doors) d.remove(); doors.clear(); }
             Material m = open ? Material.AIR : Material.valueOf(ArenaShape.FLOOR_BLOCK);
             for (int side = -1; side <= 1; side += 2) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
-                world.getBlockAt(x + side * ArenaShape.POD_X + dx, FLOOR + ArenaShape.POD_Y, z + dz).setType(m, false);
+                world.getBlockAt(x + side * ArenaShape.podX(theme) + dx, FLOOR + ArenaShape.POD_Y, z + dz).setType(m, false);
+        }
+        /** The cages vanish a moment after the drop, with a puff of smoke, and come back for the next round. */
+        public void cages(boolean on) {
+            if (theme.ordinal() >= Theme.RANKED_COUNT) return; int px = ArenaShape.podX(theme);
+            for (int side = -1; side <= 1; side += 2) {
+                for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) for (int dy = -3; dy <= 12; dy++) {
+                    int lx = side * px + dx, ly = ArenaShape.POD_Y + dy; if (!ArenaShape.isPod(theme, lx, ly, dz)) continue;
+                    Block b = world.getBlockAt(x + lx, FLOOR + ly, z + dz);
+                    if (on) b.setBlockData(data(ArenaShape.block(theme, lx, ly, dz)), false); else if (!b.getType().isAir()) b.setType(Material.AIR, false);
+                }
+                if (!on) { Location c = new Location(world, x + side * px + 0.5, FLOOR + ArenaShape.POD_Y + 3, z + 0.5);
+                    world.spawnParticle(Particle.LARGE_SMOKE, c, 40, 1.6, 2.5, 1.6, 0.02); world.spawnParticle(Particle.ASH, c, 60, 2, 3, 2, 0); world.playSound(c, Sound.BLOCK_CHAIN_BREAK, 1.2f, 0.7f); world.playSound(c, Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 0.8f, 0.8f); }
+            }
         }
         public void flashFloor(boolean last) {}
         /**
@@ -82,7 +97,7 @@ public final class ArenaWorld {
             if (ring != 0 || theme.ordinal() >= Theme.RANKED_COUNT) return;
             var data = Bukkit.createBlockData(Material.valueOf(ArenaShape.FLOOR_BLOCK));
             for (int side = -1; side <= 1; side += 2) {
-                double cx = x + side * ArenaShape.POD_X - 1, cz = z, top = FLOOR + ArenaShape.POD_Y + 1;
+                double cx = x + side * ArenaShape.podX(theme) - 1, cz = z, top = FLOOR + ArenaShape.POD_Y + 1;
                 for (int half = 0; half < 2; half++) {
                     boolean a = half == 0; // a: the half towards -z, hinged on its -z edge
                     Location hinge = new Location(world, cx, top, a ? cz - 1 : cz + 2);
@@ -97,6 +112,7 @@ public final class ArenaWorld {
                 world.playSound(c, Sound.BLOCK_IRON_TRAPDOOR_OPEN, 1.3f, 0.6f); world.playSound(c, Sound.BLOCK_PISTON_CONTRACT, 0.8f, 0.7f);
             }
             dropFloor(true);
+            Bukkit.getScheduler().runTaskLater(plugin(), () -> cages(false), 30);
             Bukkit.getScheduler().runTaskLater(plugin(), () -> { for (var d : doors) d.remove(); doors.clear(); }, 50);
         }
         /** A 3 x 1 x 1.5 floor half turned by this many degrees about its hinge edge (which sits at the entity). */
@@ -105,11 +121,11 @@ public final class ArenaWorld {
             var t = rot.transform(new org.joml.Vector3f(hinge)).negate();
             return new org.bukkit.util.Transformation(t, rot, new org.joml.Vector3f(3, 1, 1.5f), new org.joml.Quaternionf());
         }
-        private void forFloor(java.util.function.BiConsumer<Block, Integer> run) { for (int side = -1; side <= 1; side += 2) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) run.accept(world.getBlockAt(x + side * ArenaShape.POD_X + dx, FLOOR + ArenaShape.POD_Y, z + dz), side); }
+        private void forFloor(java.util.function.BiConsumer<Block, Integer> run) { for (int side = -1; side <= 1; side += 2) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) run.accept(world.getBlockAt(x + side * ArenaShape.podX(theme) + dx, FLOOR + ArenaShape.POD_Y, z + dz), side); }
         public void reset() {
             for (var e : changed.entrySet()) e.getKey().getBlock().setBlockData(e.getValue(), false);
             changed.clear(); placed.clear();
-            if (theme.ordinal() < Theme.RANKED_COUNT) dropFloor(false);
+            if (theme.ordinal() < Theme.RANKED_COUNT) { cages(true); dropFloor(false); }
             for (Entity e : world.getNearbyEntities(at(0, 20, 0, 0), ArenaShape.radius(theme) + 8, 90, ArenaShape.radius(theme) + 8)) if (!(e instanceof Player)) e.remove();
         }
         public void release() { reset(); used.clear(slot); }

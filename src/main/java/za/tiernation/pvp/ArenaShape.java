@@ -14,6 +14,8 @@ public final class ArenaShape {
         public static final int RANKED_COUNT = 8;
         /** Open, slightly bumpy grass: where the mace gamemodes are played. */
         public boolean grass() { return this == MEADOW || this == DOWNS || this == STADIUM; }
+        /** Small arenas for the sword gamemodes. */
+        public boolean sword() { return false; }
     }
 
     /** Playable radius of the grass maps for the mace gamemodes (about 200 blocks across). */
@@ -31,9 +33,14 @@ public final class ArenaShape {
     private ArenaShape() {}
 
     /** True for the glass floor of a drop room: the blocks that vanish when the fight starts. */
-    public static boolean isDropFloor(int x, int y, int z) {
-        return y == POD_Y && Math.abs(Math.abs(x) - POD_X) <= 1 && Math.abs(z) <= 1;
+    public static boolean isDropFloor(Theme t, int x, int y, int z) {
+        return y == POD_Y && Math.abs(Math.abs(x) - podX(t)) <= 1 && Math.abs(z) <= 1;
     }
+    /** How far each drop room hangs from the middle: closer together on the small sword arenas. */
+    public static int podX(Theme t) { return t.sword() ? SWORD_POD_X : POD_X; }
+    public static final int SWORD_POD_X = 18;
+    /** True for a block that belongs to a drop room (it vanishes once both players have dropped). */
+    public static boolean isPod(Theme t, int x, int y, int z) { return t.ordinal() < Theme.RANKED_COUNT && pod(t, x, y, z) != null; }
 
     public static int radius(Theme t) { return t == Theme.DOJO ? SMALL_RADIUS : t == Theme.LOBBY ? LOBBY_RADIUS : t.grass() ? GRASS_RADIUS : RADIUS; }
 
@@ -71,7 +78,7 @@ public final class ArenaShape {
      * and both halves swing down when the round starts. Invisible walls between the pillars keep you in until then.
      */
     private static String pod(Theme t, int x, int y, int z) {
-        int dx = x - (x < 0 ? -POD_X : POD_X), ax = Math.abs(dx), az = Math.abs(z), dy = y - POD_Y;
+        int px = podX(t), dx = x - (x < 0 ? -px : px), ax = Math.abs(dx), az = Math.abs(z), dy = y - POD_Y;
         if (ax > 4 || az > 4 || dy < -3 || dy > 12) return null;
         boolean pillar = ax >= 2 && ax <= 3 && az >= 2 && az <= 3;
         if (pillar) {
@@ -253,7 +260,7 @@ public final class ArenaShape {
      */
     static int stadiumHeight(int x, int z) {
         double d = Math.hypot(x, z);
-        double h = 26 * Math.exp(-(sq(x - SUMMIT[0]) + sq(z - SUMMIT[1])) / (2 * 21 * 21))
+        double h = 14 * Math.exp(-(sq(x - SUMMIT[0]) + sq(z - SUMMIT[1])) / (2 * 19 * 19))
             + 11 * Math.exp(-(sq(x - 46) + sq(z + 44)) / (2 * 15 * 15))
             + 8 * Math.exp(-(sq(x + 54) + sq(z + 28)) / (2 * 13 * 13))
             + 5 * Math.exp(-(sq(x - 62) + sq(z - 30)) / (2 * 10 * 10))

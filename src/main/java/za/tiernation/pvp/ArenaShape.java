@@ -432,6 +432,50 @@ public final class ArenaShape {
     private static final String[][] STALLS = {{"RED_WOOL", "WHITE_WOOL"}, {"LIGHT_BLUE_WOOL", "WHITE_WOOL"}, {"LIME_WOOL", "WHITE_WOOL"}, {"YELLOW_WOOL", "WHITE_WOOL"}, {"CYAN_WOOL", "WHITE_WOOL"}, {"ORANGE_WOOL", "WHITE_WOOL"}};
     private static final String[] ROOFS = {"ORANGE_TERRACOTTA", "CYAN_TERRACOTTA", "RED_TERRACOTTA", "LIGHT_BLUE_TERRACOTTA"};
     /* ---------- spawn plaza details ---------- */
+    static final double SHRINE = 11;
+    /** Eight lamp posts in the hedge, halfway between the ways in. */
+    private static boolean post(int x, int z) { for (int k = 0; k < 8; k++) { double t = Math.PI / 8 + k * Math.PI / 4; if (x == (int) Math.round(Math.cos(t) * (SHRINE - 0.1)) && z == (int) Math.round(Math.sin(t) * (SHRINE - 0.1))) return true; } return false; }
+    /** The centrepiece: a round garden with a low hedge wall and lamp posts, four ways in, and a raised dais with a sword in the stone. */
+    private static String shrine(int x, int y, int z, double d, double a, int ax, int az) {
+        boolean way = ax <= 1 || az <= 1; String in = ax <= 1 ? (z > 0 ? "north" : "south") : (x > 0 ? "west" : "east");
+        double seg = frac(a * 8 / (2 * Math.PI) + 0.5); // 0.5 on the diagonals
+        if (d > SHRINE - 0.4) { // hedge wall
+            if (way) return null;
+            if (post(x, z)) return y <= 2 ? "STRIPPED_SPRUCE_LOG" : y == 3 ? "LANTERN" : null;
+            if (y == 1) return hash(x * 71 + z * 13, 821) > 0.45 ? "SPRUCE_LEAVES[persistent=true]" : "MUD_BRICK_SLAB[type=bottom]";
+            if (y == 2 && hash(x * 71 + z * 13, 821) > 0.72) return "SPRUCE_LEAVES[persistent=true]";
+            return null;
+        }
+        if (d > 6.2) { // garden
+            if (way) return y == 1 && d < 7.2 ? "MUD_BRICK_STAIRS[facing=" + in + ",half=bottom]" : null;
+            if (y != 1) { if (y == 2 && Math.abs(seg - 0.5) < 0.06 && Math.abs(d - 8.6) < 0.8) return "FLOWERING_AZALEA_LEAVES[persistent=true]"; return null; }
+            if (Math.abs(seg - 0.5) < 0.06 && Math.abs(d - 8.6) < 0.8) return "FLOWERING_AZALEA_LEAVES[persistent=true]";
+            double r = hash(x * 911 + z * 37, 822);
+            return r < 0.12 ? "AZURE_BLUET" : r < 0.22 ? "CORNFLOWER" : r < 0.3 ? "LILY_OF_THE_VALLEY" : r < 0.36 ? "ALLIUM" : r < 0.44 ? "PINK_PETALS[flower_amount=3,facing=north]" : r < 0.8 ? "MOSS_CARPET" : null;
+        }
+        // the dais, one block up
+        if (y == 1) {
+            if (d > 5.3) return "POLISHED_DEEPSLATE";
+            if (d > 4.2) return ax == az || ax == 0 || az == 0 ? "DARK_OAK_PLANKS" : "SPRUCE_PLANKS";
+            if (d > 2.8) return ((int) Math.floor(a * 16 / (2 * Math.PI)) & 1) == 0 ? "CYAN_TERRACOTTA" : "LIGHT_BLUE_TERRACOTTA";
+            if (d > 1.8) return "GOLD_BLOCK";
+            return "CHISELED_QUARTZ_BLOCK";
+        }
+        if (d > 5.3) { // rail with lamps on the diagonals
+            if (way) return null;
+            if (ax == az) return y <= 4 ? "SPRUCE_FENCE" : y == 5 ? "LANTERN" : null;
+            return y == 2 ? "SPRUCE_FENCE" : null;
+        }
+        if (y == 2 && d > 3.6 && d <= 4.2) return ((int) Math.floor(a * 24 / (2 * Math.PI)) & 1) == 0 ? "WHITE_CARPET" : "LIGHT_BLUE_CARPET";
+        // the stone, and the sword stuck in it
+        if (y == 2 && d < 1.9) return d < 1 ? "MOSSY_STONE_BRICKS" : hash(x * 5 + z, 823) > 0.5 ? "MOSSY_COBBLESTONE" : "STONE_BRICKS";
+        if (y == 3 && d < 1.2) return d < 0.5 ? "CHISELED_STONE_BRICKS" : "MOSSY_STONE_BRICK_SLAB[type=bottom]";
+        if (az == 0 && y >= 4 && y <= 9 && ax <= 1) return ax == 0 ? "SEA_LANTERN" : "DIAMOND_BLOCK";
+        if (az == 0 && y == 10 && ax <= 3) return ax == 3 ? "GOLD_BLOCK" : "GILDED_BLACKSTONE";
+        if (ax == 0 && az == 0 && (y == 11 || y == 12)) return "DARK_OAK_LOG";
+        if (ax == 0 && az == 0 && y == 13) return "GOLD_BLOCK";
+        return null;
+    }
     /** Irregular flagstones with dark joins: stones on a jittered grid, the join where two stones are about equally near. */
     static String flagstone(int x, int z) {
         double best = 1e9, second = 1e9; int pick = 0;
@@ -521,7 +565,7 @@ public final class ArenaShape {
         if (d > ISLAND) return y == 0 ? "WATER" : null;
         boolean path = ax <= 2 && d > 9 || az <= 2 && d > 9;
         if (y == 0) {
-            if (d < 9.4) return d > 8.4 ? "CHISELED_POLISHED_BLACKSTONE" : d > 5 ? "PRISMARINE_BRICKS" : "POLISHED_BLACKSTONE_BRICKS";
+            if (d < SHRINE + 0.6) return ax <= 1 || az <= 1 ? d > 6.2 ? "POLISHED_ANDESITE" : "PACKED_MUD" : d > SHRINE - 0.4 ? "MUD_BRICKS" : d > 6.2 ? "MOSS_BLOCK" : "PACKED_MUD";
             if (path && d < 28) return ax == 2 || az == 2 && ax > 2 ? "POLISHED_BLACKSTONE" : "SMOOTH_QUARTZ";
             if (band(d, 14) || band(d, 28)) return "GOLD_BLOCK";
             if (d < 28) { String g = garden(x, z, d); return g != null ? g : flagstone(x, z); }
@@ -530,12 +574,7 @@ public final class ArenaShape {
             if (ax <= 4 || az <= 4) return "COARSE_DIRT";
             return noise(x, z, 4, 73) > 0.62 ? "MOSS_BLOCK" : "GRASS_BLOCK";
         }
-        // Fountain: a raised basin around the pedestal of the great sword.
-        if (d > 8.4 && d < 9.4 && y == 1) return "POLISHED_BLACKSTONE_BRICKS";
-        if (d <= 8.4 && d > 4.6 && y == 1) return "WATER";
-        if (d <= 4.6 && y <= 2) return y == 2 && d > 3.6 ? "GILDED_BLACKSTONE" : "POLISHED_BLACKSTONE_BRICKS";
-        if (d <= 3 && y == 3) return "OBSIDIAN";
-        String sword = greatSword(x, y, z); if (sword != null) return sword;
+        if (d < SHRINE + 0.6) return shrine(x, y, z, d, a, ax, az);
         String letter = LETTERS.get(key(x, y, z)); if (letter != null) return letter;
         // Two portals: ranked on one side, training on the other.
         if (az >= PORTAL_Z - 1 && z >= PORTAL_Z - 1 && z <= PORTAL_Z + 1) {
@@ -669,16 +708,6 @@ public final class ArenaShape {
         return null;
     }
     /** A sword stuck point-down in the pedestal, facing the entrance. */
-    private static String greatSword(int x, int y, int z) {
-        int ax = Math.abs(x), az = Math.abs(z), h = y - 3;
-        if (h < 1 || az > 1) return null;
-        if (h <= 16) { int w = h < 3 ? 0 : h < 5 ? 1 : 2; return az == 0 ? ax <= w ? ax == 0 && h > 4 ? "SEA_LANTERN" : ax == w ? "DIAMOND_BLOCK" : "LIGHT_BLUE_CONCRETE" : null : ax == 0 && h > 4 ? "DIAMOND_BLOCK" : null; }
-        if (h <= 18) return ax <= 6 - (h - 17) ? ax == 6 || ax == 0 ? "GOLD_BLOCK" : "GILDED_BLACKSTONE" : null;
-        if (h <= 24) return ax <= 1 && az + ax <= 1 ? h % 2 == 0 ? "DARK_OAK_LOG" : "RED_WOOL" : null;
-        if (h <= 26) return ax <= 1 ? "GOLD_BLOCK" : null;
-        return null;
-    }
-
     /* ---------- maths ---------- */
     /** Gentle dunes outside the flat middle: never steeper than a jump. */
     static int roll(int x, int z, double d, int seed) { if (d <= FLAT) return 0; double k = Math.min(1, (d - FLAT) / 14); return (int) (k * noise(x, z, 14, seed) * 6); }

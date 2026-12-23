@@ -19,9 +19,15 @@ match:
   rounds-to-win: 2      # 2 = best of three
   round-seconds: 480    # when time runs out, whoever dealt more damage wins the round
 
+# Cracked (offline-mode) servers: everyone registers a password for their name and logs in each time.
+# Only one player with a name can be online. Staff names also need the code in staff-code.txt to register.
+auth:
+  enabled: true
+  # Log in automatically from the same IP for this many hours after the last login.
+  session-hours: 12
 ranked:
   same-opponent-per-hour: 5
-  # Ranked is off on cracked servers. Set to true only if this server sits behind a Velocity proxy that is in online mode.
+  # On cracked servers ranked stays on while auth is enabled. Set this to true only if a Velocity proxy in online mode checks accounts instead.
   behind-online-mode-proxy: false
 
 # Shown at the bottom of the side panel.

@@ -22,7 +22,7 @@ final class Events implements Listener {
     private boolean staff(Player p) { return p.getGameMode() == GameMode.CREATIVE && p.hasPermission("tiernation.admin"); }
 
     @EventHandler public void join(PlayerJoinEvent e) {
-        Player p = e.getPlayer(); plugin.profiles.of(p.getUniqueId(), p.getName()); plugin.boards.join(p); plugin.toLobby(p); Component name = plugin.roleBadge(p).append(Component.text(p.getName(), NamedTextColor.WHITE));
+        Player p = e.getPlayer(); plugin.profiles.of(p.getUniqueId(), p.getName()); plugin.boards.join(p); plugin.toLobby(p); if (!plugin.auth.enabled()) Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) plugin.nicks.apply(p); }); Component name = plugin.roleBadge(p).append(Component.text(p.getName(), NamedTextColor.WHITE));
         e.joinMessage(Component.text("[+] ", NamedTextColor.GREEN).append(name));
         Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline() && plugin.session(p) == null) Ui.title(p, Component.text("WELCOME", net.kyori.adventure.text.format.TextColor.color(0x3FA7FF), net.kyori.adventure.text.format.TextDecoration.BOLD), name, 6, 40, 12); }, 30);
     }

@@ -1,5 +1,5 @@
 name: TierNationPvP
-version: 2.3.4
+version: 2.4.0
 main: za.tiernation.pvp.TierNationPvP
 api-version: '1.21.11'
 description: Website tiers in game, ranked 1v1s with a drop start, bots and drills.
@@ -12,6 +12,11 @@ commands:
   settings: { description: "Your settings" }
   restart: { description: "Restart the server and put in any waiting update", permission: tiernation.admin }
   fly: { description: "Fly in spawn" }
+  register: { description: "Pick a password for your name (cracked server)", usage: "/register <password> <password>", aliases: [reg] }
+  login: { description: "Log in (cracked server)", usage: "/login <password>", aliases: [l] }
+  changepassword: { description: "Change your password", usage: "/changepassword <old> <new>", aliases: [changepass] }
+  unregister: { description: "Remove a name's password so it can register again", usage: "/unregister <name>", permission: tiernation.admin }
+  nick: { description: "Change the name others see (VIP and above)", usage: "/nick <name|off>" }
   usage: { description: "CPU, memory and TPS", permission: tiernation.admin, aliases: [cpu] }
   animation: { description: "Preview a rank animation", usage: "/animation <placed|rankup|demoted>", permission: tiernation.admin }
   ffa: { description: "Free for all", usage: "/ffa [sword|axe|mace|spear_mace]" }

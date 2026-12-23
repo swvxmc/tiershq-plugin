@@ -12,7 +12,7 @@ public final class Profiles {
     public static final class Rating { public int elo = Elo.START, wins, losses, streak; public int played() { return wins + losses; } }
     public static final class Best { public double all, day; public String on = ""; }
     public static final class Profile { public String name = "?"; public Map<String, Rating> ratings = new HashMap<>(); public Map<String, Best> drills = new HashMap<>(); public Settings settings = new Settings();
-        public String role; /** armour piece to "pattern:material" */ public Map<String, String> trims = new HashMap<>(); /** kit to: which kit slot sits in each inventory slot, -1 for none */ public Map<String, int[]> layouts = new HashMap<>(); public Map<String, Ffa> ffa = new HashMap<>();
+        public String role; public String nick; /** armour piece to "pattern:material" */ public Map<String, String> trims = new HashMap<>(); /** kit to: which kit slot sits in each inventory slot, -1 for none */ public Map<String, int[]> layouts = new HashMap<>(); public Map<String, Ffa> ffa = new HashMap<>();
         public Settings settings() { return settings == null ? settings = new Settings() : settings; } }
     /** What a player picked in the settings menu. */
     public static final class Settings { public boolean duels = true, spectators = true, requeue = false, lobbyPlayers = true, tag = true, sidebar = true, fly = false; public int time = 0, speed = 0; }
@@ -29,7 +29,7 @@ public final class Profiles {
         if (Files.exists(file)) { Data read = gson.fromJson(Files.readString(file), new TypeToken<Data>() {}.getType()); if (read != null) data = read; }
         if (data.players == null) data.players = new HashMap<>(); if (data.allowed == null) data.allowed = new LinkedHashMap<>();
     }
-    public Profile of(UUID id, String name) { Profile p = data.players.computeIfAbsent(id, k -> new Profile()); if (name != null && !name.equals(p.name)) { p.name = name; dirty = true; } return p; }
+    public Profile of(UUID id, String name) { Profile p = data.players.computeIfAbsent(id, k -> new Profile()); if (name != null && !name.equals(p.name) && !name.equals(p.nick)) { p.name = name; dirty = true; } return p; }
     public Rating rating(UUID id, String name, String kit, String siteTier) {
         Rating r = of(id, name).ratings.computeIfAbsent(kit, k -> new Rating());
         if (r.played() == 0) r.elo = Elo.seed(siteTier); // the website tier only decides where you start
@@ -37,6 +37,14 @@ public final class Profiles {
     }
     public UUID find(String name) { return data.players.entrySet().stream().filter(e -> e.getValue().name.equalsIgnoreCase(name)).map(Map.Entry::getKey).findFirst().orElse(null); }
     public void touch() { dirty = true; }
+    public Map<UUID, Profile> all() { return data.players; }
+    /** Cracked server: a name played before on a premium account keeps its stats under the new offline id, if the new id has none yet. */
+    public void adopt(UUID now, String name) {
+        UUID old = data.players.entrySet().stream().filter(e -> !e.getKey().equals(now) && name.equalsIgnoreCase(e.getValue().name)).map(Map.Entry::getKey).findFirst().orElse(null);
+        if (old == null) return; Profile mine = data.players.get(now);
+        if (mine != null && !mine.ratings.isEmpty()) return;
+        data.players.put(now, data.players.remove(old)); String a = data.allowed.remove(old); if (a != null) data.allowed.put(now, a); dirty = true;
+    }
     public Map<UUID, String> allowed() { return data.allowed; }
     public List<Map.Entry<UUID, Profile>> ranked(String kit, int n) {
         return data.players.entrySet().stream().filter(e -> e.getValue().ratings.containsKey(kit) && e.getValue().ratings.get(kit).played() > 0)

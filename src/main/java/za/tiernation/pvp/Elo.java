@@ -26,6 +26,10 @@ public final class Elo {
         return (int) Math.max(FLOOR, mine + change);
     }
 
+    /** Lowest Elo of a rank. */
+    public static int floor(String rank) { int i = RANKS.indexOf(rank); return i <= 0 ? 0 : MT5 + (i - 1) * STEP; }
+    /** The next rank up, or null at HT1. */
+    public static String next(String rank) { int i = RANKS.indexOf(rank); return i < 0 || i >= RANKS.size() - 1 ? null : RANKS.get(i + 1); }
     /** In-game rank for a rating. It is earned in ranked matches and never changes the tested tier on the website. */
     public static String rank(int elo) { return RANKS.get(elo < MT5 ? 0 : Math.min(RANKS.size() - 1, 1 + (elo - MT5) / STEP)); }
 }

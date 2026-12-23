@@ -25,6 +25,12 @@ auth:
   enabled: true
   # Log in automatically from the same IP for this many hours after the last login.
   session-hours: 12
+# Tier tests: reach this in-game rank in ranked (after enough games) and you're offered a tier test for that gamemode.
+tiertest:
+  rank: HT3
+  games: 10
+  # How to apply. Shown to the player.
+  how: "Apply in the TierNation Discord with /apply"
 ranked:
   same-opponent-per-hour: 5
   # On cracked servers ranked stays on while auth is enabled. Set this to true only if a Velocity proxy in online mode checks accounts instead.

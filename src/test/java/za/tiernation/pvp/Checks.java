@@ -28,7 +28,7 @@ public class Checks {
     { var seen=new java.util.ArrayList<String>(); for(int e=100;e<3000;e++){String k=Elo.rank(e); if(seen.isEmpty()||!seen.get(seen.size()-1).equals(k))seen.add(k);} is(seen.equals(Elo.RANKS)&&seen.size()==15,"all 15 ranks in order"); }
     // Matchmaking
     UUID p=UUID.randomUUID(),q=UUID.randomUUID(),r=UUID.randomUUID(),s=UUID.randomUUID(); Matchmaker m=new Matchmaker();
-    m.join("R:Sword",p,1000,0); m.join("R:Sword",q,1300,0); is(m.pairUp(1000).isEmpty(),"300 apart waits"); is(m.pairUp(16000).size()==1,"window grows"); is(m.size("R:Sword")==0,"paired players leave");
+    m.join("R:Sword",p,1000,0); m.join("R:Sword",q,1300,0); is(m.pairUp(0).size()==1,"queue is instant even 300 apart"); is(m.size("R:Sword")==0,"paired players leave");
     m.join("R:Sword",p,1000,0); m.join("R:Sword",q,1140,0); m.join("R:Sword",r,1010,0); var x=m.pairUp(0); is(x.size()==1&&Set.of(x.get(0).a(),x.get(0).b()).equals(Set.of(p,r)),"closest first"); is(m.queueOf(q)!=null,"third keeps waiting");
     m.join("C:Axe",q,0,0); is(m.size("R:Sword")==0,"one queue at a time"); m.join("C:Axe",s,2500,0); is(m.pairUp(0).size()==1,"casual ignores rating"); m.join("R:Axe",p,1,0); m.join("R:Mace",q,1,0); is(m.pairUp(99999).isEmpty(),"kits never mix");
     // Arenas

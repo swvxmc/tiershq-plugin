@@ -12,7 +12,7 @@ public final class Profiles {
     public static final class Rating { public int elo = Elo.START, wins, losses, streak; public int played() { return wins + losses; } }
     public static final class Best { public double all, day; public String on = ""; }
     public static final class Profile { public String name = "?"; public Map<String, Rating> ratings = new HashMap<>(); public Map<String, Best> drills = new HashMap<>(); public Settings settings = new Settings();
-        public String role; public String nick; public String skin; /** armour piece to "pattern:material" */ public Map<String, String> trims = new HashMap<>(); /** kit to: which kit slot sits in each inventory slot, -1 for none */ public Map<String, int[]> layouts = new HashMap<>(); public Map<String, Ffa> ffa = new HashMap<>();
+        public String role; public String nick; public String skin; /** kits a tier test was offered for */ public Set<String> tests = new HashSet<>(); /** armour piece to "pattern:material" */ public Map<String, String> trims = new HashMap<>(); /** kit to: which kit slot sits in each inventory slot, -1 for none */ public Map<String, int[]> layouts = new HashMap<>(); public Map<String, Ffa> ffa = new HashMap<>();
         public Settings settings() { return settings == null ? settings = new Settings() : settings; } }
     /** What a player picked in the settings menu. */
     public static final class Settings { public boolean duels = true, spectators = true, requeue = false, lobbyPlayers = true, tag = true, sidebar = true, fly = false; public int time = 0, speed = 0; }

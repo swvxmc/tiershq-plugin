@@ -2,7 +2,7 @@ package za.tiernation.pvp;
 
 import java.util.*;
 
-/** One queue per kit and type. Pairs the closest ratings; the allowed gap grows the longer someone waits. */
+/** One queue per kit and type. Two people in a queue are matched straight away, closest ratings first. */
 public final class Matchmaker {
     public record Entry(UUID id, int elo, long since) {}
     public record Pair(String queue, UUID a, UUID b) {}
@@ -19,8 +19,8 @@ public final class Matchmaker {
     public Entry entry(UUID id) { for (var q : queues.values()) for (Entry e : q) if (e.id.equals(id)) return e; return null; }
     public int size(String queue) { return queues.getOrDefault(queue, List.of()).size(); }
 
-    /** 150 Elo at first, 10 more per second, and anyone after a minute. Casual ignores rating. */
-    static int window(long waitedMs) { return waitedMs >= 60_000 ? Integer.MAX_VALUE : 150 + (int) (waitedMs / 1000) * 10; }
+    /** Instant: anyone waiting in the same queue is a match, closest rating first. */
+    static int window(long waitedMs) { return Integer.MAX_VALUE; }
 
     public List<Pair> pairUp(long now) {
         List<Pair> out = new ArrayList<>();

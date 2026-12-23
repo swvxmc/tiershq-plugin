@@ -36,7 +36,7 @@ public final class TierNationPvP extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new Events(this), this); getServer().getPluginManager().registerEvents(auth, this);
         var timer = getServer().getScheduler();
         timer.runTaskTimer(this, () -> { for (Session s : List.copyOf(running)) try { s.tick(); } catch (RuntimeException e) { getLogger().log(java.util.logging.Level.SEVERE, "A match or drill hit an error and was closed", e); crash(s); } }, 1, 1);
-        timer.runTaskTimer(this, this::matchmake, 20, 20); timer.runTaskTimer(this, lobby::tick, 20, 4); timer.runTaskTimer(this, boards::healthTick, 20, 2); timer.runTaskTimer(this, boards::panels, 20, 20); timer.runTaskTimer(this, () -> { for (World w : Bukkit.getWorlds()) if (w.hasStorm() || w.isThundering()) { w.setStorm(false); w.setThundering(false); w.setClearWeatherDuration(Integer.MAX_VALUE); } }, 20, 100);
+        timer.runTaskTimer(this, this::matchmake, 20, 10); timer.runTaskTimer(this, lobby::tick, 20, 4); timer.runTaskTimer(this, boards::healthTick, 20, 2); timer.runTaskTimer(this, boards::panels, 20, 20); timer.runTaskTimer(this, () -> { for (World w : Bukkit.getWorlds()) if (w.hasStorm() || w.isThundering()) { w.setStorm(false); w.setThundering(false); w.setClearWeatherDuration(Integer.MAX_VALUE); } }, 20, 100);
         timer.runTaskTimer(this, () -> save(false), 1200, 1200); timer.runTaskTimer(this, this::updateWaiting, 1200, 1200); timer.runTaskTimer(this, auth::tick, 20, 20); timer.runTaskTimer(this, () -> Bukkit.getOnlinePlayers().forEach(editor::strip), 20, 10);
         long every = 20L * Math.max(15, getConfig().getInt("tier-refresh-seconds", 60));
         timer.runTaskTimerAsynchronously(this, () -> { if (feed.refresh()) timer.runTask(this, () -> Bukkit.getOnlinePlayers().forEach(this::tag)); }, 20, every);
@@ -65,7 +65,7 @@ public final class TierNationPvP extends JavaPlugin {
     }
     boolean rankedOpen() { return Bukkit.getOnlineMode() || (auth != null && auth.enabled()) || getConfig().getBoolean("ranked.behind-online-mode-proxy", false); }
     Session session(Player p) { return sessions.get(p.getUniqueId()); }
-    void ended(Session s) { running.remove(s); }
+    void ended(Session s) { running.remove(s); getServer().getScheduler().runTaskLater(this, this::matchmake, 2); } // an arena just opened up
 
     /** Clean slate: health, food, effects, inventory and momentum. */
     static void fresh(Player p, GameMode mode) { p.setPlayerWeather(WeatherType.CLEAR);
@@ -136,7 +136,7 @@ public final class TierNationPvP extends JavaPlugin {
         if (session(p) != null) { p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); return; }
         if (ranked && !rankedOpen()) { p.sendMessage(Ui.bad("Ranked is off because this server allows cracked accounts. Casual still works.")); return; }
         if (p.getGameMode() == GameMode.SPECTATOR) toLobby(p);
-        queue.join(Matchmaker.key(kit, ranked), p.getUniqueId(), rating(p, kit).elo, System.currentTimeMillis());
+        queue.join(Matchmaker.key(kit, ranked), p.getUniqueId(), rating(p, kit).elo, System.currentTimeMillis()); matchmake(); // instant if someone is already waiting
         p.sendMessage(Ui.line("Queued for " + (ranked ? "ranked " : "casual ") + kit + ". /leave to stop.", NamedTextColor.GREEN));
     }
     private void matchmake() {
@@ -191,6 +191,7 @@ public final class TierNationPvP extends JavaPlugin {
         show(winner, RankShow.of(we, w.elo, w.played())); show(loser, RankShow.of(le, l.elo, l.played()));
         winner.sendMessage(Ui.line(kit + " " + we + " -> " + w.elo + "  (+" + (w.elo - we) + ")  " + standing(w), NamedTextColor.GREEN));
         loser.sendMessage(Ui.line(kit + " " + le + " -> " + l.elo + "  (" + (l.elo - le) + ")  " + standing(l), NamedTextColor.RED));
+        for (var x : List.of(Map.entry(winner, w), Map.entry(loser, l))) getServer().getScheduler().runTaskLater(this, () -> { if (x.getKey().isOnline()) { Guide.progress(this, x.getKey(), kit, x.getValue()); Guide.tierTest(this, x.getKey(), kit, x.getValue()); } }, 160);
     }
     /** Kept until the player is back in spawn, so it never covers the end of the match. */
     /** Right after the VICTORY or DEFEAT title, still in the arena. */
@@ -224,6 +225,8 @@ public final class TierNationPvP extends JavaPlugin {
             case "unregister" -> { if (a.length < 1) return false; sender.sendMessage(auth.unregister(a[0]) ? Ui.line(a[0] + " can register again.", NamedTextColor.GREEN) : Ui.bad("No account called " + a[0] + ".")); return true; }
             case "announcement" -> { if (a.length == 0) return false; announce(sender instanceof Player p ? auth.realName(p) : "Server", String.join(" ", a)); return true; }
             case "staffcode" -> { sender.sendMessage(auth.enabled() ? Ui.line("Staff code: " + auth.staffCode() + "  (staff use /register <password> <password> " + auth.staffCode() + ")", NamedTextColor.GOLD) : Ui.bad("Only used on the cracked server.")); return true; }
+            case "ranks", "rankup" -> { if (sender instanceof Player p) Guide.show(this, p, a.length == 0 ? null : Kits.find(String.join("", a))); return true; }
+            case "tiertest" -> { if (sender instanceof Player p) Guide.tests(this, p); return true; }
             case "skin" -> { if (sender instanceof Player p) skins.command(p, a); return true; }
             case "nick" -> { if (sender instanceof Player p) nicks.command(p, a); return true; }
             case "role" -> { roleCommand(sender, a); return true; }

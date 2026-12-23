@@ -1,5 +1,5 @@
 name: TierNationPvP
-version: 2.4.2
+version: 2.4.3
 main: za.tiernation.pvp.TierNationPvP
 api-version: '1.21.11'
 description: Website tiers in game, ranked 1v1s with a drop start, bots and drills.
@@ -18,6 +18,8 @@ commands:
   unregister: { description: "Remove a name's password so it can register again", usage: "/unregister <name>", permission: tiernation.admin }
   announcement: { description: "Show a big message on everyone's screen", usage: "/announcement <message>", permission: tiernation.admin, aliases: [announce, ann] }
   staffcode: { description: "Show the code staff need to register", permission: tiernation.admin }
+  ranks: { description: "How to rank up: every rank, its Elo and what you need next", usage: "/ranks [gamemode]", aliases: [rankup, guide] }
+  tiertest: { description: "See which gamemodes you can take a tier test in", aliases: [tiertests] }
   skin: { description: "Wear a premium player's skin (cracked server)", usage: "/skin <name|reset>" }
   nick: { description: "Change the name others see (VIP and above)", usage: "/nick <name|off>" }
   usage: { description: "CPU, memory and TPS", permission: tiernation.admin, aliases: [cpu] }

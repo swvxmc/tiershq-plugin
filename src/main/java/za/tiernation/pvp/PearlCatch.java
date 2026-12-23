@@ -13,7 +13,7 @@ import org.bukkit.util.Vector;
  */
 final class PearlCatch {
     static final int MIN_GAP = 0, WINDOW = 12; // ticks between the pearl and the wind charge
-    static final double MIN_DISTANCE = 5, LIFT = 0.6, MAX_UP = 1.0; // the pearl must be this far from you when it is caught
+    static final double MIN_DISTANCE = 5, MAX_UP = 0.42; // at most a normal jump's lift // the pearl must be this far from you when it is caught
     static final double SAME_LINE = Math.toRadians(22);
     private record Thrown(EnderPearl pearl, Vector aim, long tick) {}
     private final TierNationPvP plugin; private final Map<UUID, Thrown> pearls = new HashMap<>(); private long now;
@@ -42,7 +42,7 @@ final class PearlCatch {
                     charge.remove();
                     if (p.isOnline() && p.teleport(at, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.ENDER_PEARL, io.papermc.paper.entity.TeleportFlag.Relative.VELOCITY_X, io.papermc.paper.entity.TeleportFlag.Relative.VELOCITY_Y, io.papermc.paper.entity.TeleportFlag.Relative.VELOCITY_Z)) {
                         // You keep the pearl's speed and get the wind burst's lift on top. Sent now and again next tick, so the teleport can't wipe it.
-                        Vector go = carry.clone().setY(Math.min(Math.max(carry.getY(), 0) * 0.5 + LIFT, MAX_UP)); // capped, so a steep pearl can't fling you sky-high
+                        Vector go = carry.clone().setY(Math.max(-0.6, Math.min(carry.getY(), MAX_UP))); // only the pearl's own speed: no extra boost upward
                         p.setVelocity(go); p.setFallDistance(0); p.setCooldown(Material.ENDER_PEARL, 20); p.setCooldown(Material.WIND_CHARGE, 10);
                         Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) p.setVelocity(go.clone().setY(go.getY() - 0.08)); });
                         p.getWorld().playSound(at, Sound.ENTITY_PLAYER_TELEPORT, 1, 1); p.getWorld().playSound(at, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1, 1);

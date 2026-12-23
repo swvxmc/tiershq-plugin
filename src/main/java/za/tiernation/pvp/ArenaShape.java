@@ -427,6 +427,36 @@ public final class ArenaShape {
     static final int SHIP_X = 84;
     private static final String[][] STALLS = {{"RED_WOOL", "WHITE_WOOL"}, {"LIGHT_BLUE_WOOL", "WHITE_WOOL"}, {"LIME_WOOL", "WHITE_WOOL"}, {"YELLOW_WOOL", "WHITE_WOOL"}, {"CYAN_WOOL", "WHITE_WOOL"}, {"ORANGE_WOOL", "WHITE_WOOL"}};
     private static final String[] ROOFS = {"ORANGE_TERRACOTTA", "CYAN_TERRACOTTA", "RED_TERRACOTTA", "LIGHT_BLUE_TERRACOTTA"};
+    /* ---------- big block letters in spawn, PvPHQ style ---------- */
+    private static final java.util.Map<String, String[]> FONT = java.util.Map.of(
+        "T", new String[]{"#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."},
+        "I", new String[]{"#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####"},
+        "E", new String[]{"#####", "#....", "#....", "####.", "#....", "#....", "#####"},
+        "R", new String[]{"####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"},
+        "N", new String[]{"#...#", "##..#", "##..#", "#.#.#", "#..##", "#..##", "#...#"},
+        "A", new String[]{".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"},
+        "O", new String[]{".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."},
+        "P", new String[]{"####.", "#...#", "#...#", "####.", "#....", "#....", "#...."},
+        "L", new String[]{"#....", "#....", "#....", "#....", "#....", "#....", "#####"},
+        "Y", new String[]{"#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."});
+    static final java.util.Map<Long, String> LETTERS = new java.util.HashMap<>();
+    static long key(int x, int y, int z) { return ((long) (x + 512) << 40) | ((long) (y + 512) << 20) | (z + 512); }
+    /** A word in 5x7 letters, two blocks deep, read from spawn (looking +z): it runs from +x to -x. */
+    private static void word(String text, int centreX, int baseY, int z, String front, String back) {
+        int width = text.length() * 6 - 1, x0 = centreX + width / 2;
+        for (int i = 0; i < text.length(); i++) {
+            String[] g = FONT.get(String.valueOf(text.charAt(i)));
+            for (int row = 0; row < 7; row++) for (int col = 0; col < 5; col++) if (g[row].charAt(col) == '#') {
+                int x = x0 - i * 6 - col, y = baseY + 6 - row; LETTERS.put(key(x, y, z), front); LETTERS.put(key(x, y, z + 1), back);
+            }
+        }
+    }
+    static {
+        word("PLAY", -PORTAL_X - 4, 11, PORTAL_Z, "RED_CONCRETE", "RED_NETHER_BRICKS");
+        word("TRAIN", PORTAL_X + 4, 11, PORTAL_Z, "LIME_CONCRETE", "GREEN_CONCRETE");
+        word("TIERNATION", 0, 30, 46, "SMOOTH_QUARTZ", "LIGHT_BLUE_CONCRETE");
+    }
+
     private static String lobby(int x, int y, int z, double d) {
         int ax = Math.abs(x), az = Math.abs(z); double a = angle(x, z);
         if (d > LOBBY_RADIUS - 0.5) return y >= -5 && y <= 1 ? y == 1 ? "DARK_PRISMARINE" : "PRISMARINE_BRICKS" : y < -5 ? rock(x, y, z, d) : null; // sea wall
@@ -444,7 +474,7 @@ public final class ArenaShape {
             if (d < 9.4) return d > 8.4 ? "CHISELED_POLISHED_BLACKSTONE" : d > 5 ? "PRISMARINE_BRICKS" : "POLISHED_BLACKSTONE_BRICKS";
             if (path && d < 28) return ax == 2 || az == 2 && ax > 2 ? "POLISHED_BLACKSTONE" : "SMOOTH_QUARTZ";
             if (band(d, 14) || band(d, 28)) return "GOLD_BLOCK";
-            if (d < 28) return star(a, 8, d, 22) && d > 14 ? "LIGHT_BLUE_CONCRETE" : ((x + z) & 1) == 0 ? "POLISHED_DEEPSLATE" : "DEEPSLATE_TILES";
+            if (d < 28) return star(a, 8, d, 22) && d > 14 ? "ORANGE_TERRACOTTA" : ((x + z) & 1) == 0 ? "MUD_BRICKS" : "PACKED_MUD";
             if (d > ISLAND - 5.5 + noise(x, z, 5, 94) * 2) return "SAND";
             if (path) return hash(x * 7 + z * 13, 95) > 0.7 ? "COBBLESTONE" : (x + z & 3) == 0 ? "ANDESITE" : "STONE_BRICKS";
             if (ax <= 4 || az <= 4) return "COARSE_DIRT";
@@ -456,6 +486,7 @@ public final class ArenaShape {
         if (d <= 4.6 && y <= 2) return y == 2 && d > 3.6 ? "GILDED_BLACKSTONE" : "POLISHED_BLACKSTONE_BRICKS";
         if (d <= 3 && y == 3) return "OBSIDIAN";
         String sword = greatSword(x, y, z); if (sword != null) return sword;
+        String letter = LETTERS.get(key(x, y, z)); if (letter != null) return letter;
         // Two portals: ranked on one side, training on the other.
         if (az >= PORTAL_Z - 1 && z >= PORTAL_Z - 1 && z <= PORTAL_Z + 1) {
             int px = ax - PORTAL_X, w = Math.abs(px);

@@ -49,10 +49,25 @@ final class Ui {
      * PvPClub-style queue menu: a coloured border, the kits in two rows, and a disc at the bottom that flips between
      * Main Kits (blue) and Subtiers (green). Each icon is stacked to how many people are in that gamemode right now.
      */
+    private static final Map<UUID, Boolean> LAST_RANKED = new HashMap<>(), DUEL_RESETS = new HashMap<>();
+    static boolean duelResets(Player p) { return DUEL_RESETS.getOrDefault(p.getUniqueId(), true); }
+    /** After a ranked match: the Elo counts from the old number to the new one, ticking as it goes. */
+    static void eloCount(TierNationPvP plugin, Player p, String kit, int from, int to) {
+        int steps = 24, diff = to - from; boolean up = diff >= 0;
+        for (int i = 0; i <= steps; i++) { int k = i; Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline()) return; double t = 1 - Math.pow(1 - k / (double) steps, 3); int now = from + (int) Math.round(diff * t);
+            Component bar = Component.text(kit + " Elo  ", NamedTextColor.GRAY).append(Component.text(now, k == steps ? (up ? NamedTextColor.GREEN : NamedTextColor.RED) : NamedTextColor.WHITE, TextDecoration.BOLD)).append(Component.text("  " + (up ? "+" : "") + (int) Math.round(diff * t), up ? NamedTextColor.GREEN : NamedTextColor.RED));
+            p.sendActionBar(bar); if (k % 2 == 0 && k < steps) p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 0.5f, up ? 1.2f + k * 0.03f : 1.4f - k * 0.03f);
+            if (k == steps) p.playSound(p, up ? Sound.ENTITY_PLAYER_LEVELUP : Sound.BLOCK_NOTE_BLOCK_BASS, 0.7f, up ? 1.5f : 0.7f);
+        }, 20 + i * 2L); }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) p.sendActionBar(Component.text(kit + " Elo  ", NamedTextColor.GRAY).append(Component.text(to, up ? NamedTextColor.GREEN : NamedTextColor.RED, TextDecoration.BOLD)).append(Component.text("  " + (up ? "+" : "") + diff, up ? NamedTextColor.GREEN : NamedTextColor.RED))); }, 20 + steps * 2L + 30);
+    }
+    static boolean lastRanked(Player p) { return LAST_RANKED.getOrDefault(p.getUniqueId(), false); }
     static void queue(TierNationPvP plugin, Player p, boolean ranked) { queue(plugin, p, ranked, false); }
     static boolean subPage(Kits.Mode m) { return m.sub() || m.draft(); }
     static void queue(TierNationPvP plugin, Player p, boolean ranked, boolean subs) {
         if (plugin.session(p) != null) { p.sendMessage(bad("Finish or /leave what you're doing first.")); return; }
+        LAST_RANKED.put(p.getUniqueId(), ranked);
         TextColor tone = subs ? NamedTextColor.GREEN : TextColor.color(0x5B7BFF);
         Menu m = new Menu("⚔ " + (ranked ? "Ranked" : "Unranked") + " Duels", 5, tone);
         Material edge = subs ? Material.LIME_STAINED_GLASS_PANE : Material.BLUE_STAINED_GLASS_PANE, middle = subs ? Material.GREEN_STAINED_GLASS_PANE : Material.LIGHT_BLUE_STAINED_GLASS_PANE;
@@ -74,11 +89,16 @@ final class Ui {
             m.put(slots[n++], icon, c -> { p.closeInventory(); if (in) { plugin.noRequeue(p); plugin.leave(p); p.sendMessage(line("Left the queue.", NamedTextColor.YELLOW)); } else plugin.join(p, k, ranked); });
         }
         int all = 0; for (Kits.Mode mode : Kits.MODES.values()) all += plugin.queue.size(Matchmaker.key(mode.name(), ranked)) + plugin.playing(mode.name(), ranked);
-        ItemStack info = new ItemStack(ranked ? Material.GOLDEN_SWORD : Material.IRON_SWORD);
-        int total = all; info.editMeta(x -> { x.itemName(Component.text((ranked ? "Ranked" : "Unranked") + " Duels", tone, TextDecoration.BOLD)); x.lore(List.of(plain(ranked ? "Win to gain Elo and climb the tiers." : "Casual 1v1s: no Elo on the line.", NamedTextColor.GRAY), Component.empty(), arrow("Players in " + (ranked ? "ranked" : "unranked") + ": ", total + ""), Component.empty(), plain("Click to switch to " + (ranked ? "unranked" : "ranked"), NamedTextColor.YELLOW))); x.addItemFlags(org.bukkit.inventory.ItemFlag.values()); x.setEnchantmentGlintOverride(true); });
-        m.put(22, info, c -> queue(plugin, p, !ranked, subs));
+        // Unranked and Ranked side by side in the middle; the one you're on glows.
+        for (int r = 0; r < 2; r++) {
+            boolean rk = r == 1, on = rk == ranked; int count = 0; for (Kits.Mode mode : Kits.MODES.values()) count += plugin.queue.size(Matchmaker.key(mode.name(), rk)) + plugin.playing(mode.name(), rk);
+            ItemStack it = new ItemStack(rk ? Material.GOLDEN_SWORD : Material.IRON_SWORD); int players = count;
+            it.editMeta(x -> { x.itemName(Component.text(rk ? "Ranked" : "Unranked", on ? (rk ? NamedTextColor.GOLD : NamedTextColor.WHITE) : NamedTextColor.GRAY, TextDecoration.BOLD)); x.lore(List.of(plain(rk ? "Win to gain Elo and climb the tiers." : "Casual 1v1s: no Elo on the line.", NamedTextColor.GRAY), Component.empty(), arrow("Players: ", players + ""), Component.empty(), plain(on ? "▶ Showing these queues" : "Click to show these queues", on ? NamedTextColor.GREEN : NamedTextColor.YELLOW))); x.addItemFlags(org.bukkit.inventory.ItemFlag.values()); if (on) x.setEnchantmentGlintOverride(true); });
+            m.put(rk ? 23 : 21, it, c -> { if (!on) { p.playSound(p, Sound.UI_BUTTON_CLICK, 0.5f, 1.4f); queue(plugin, p, rk, subs); } });
+        }
         ItemStack pages = new ItemStack(subs ? Material.MUSIC_DISC_CAT : Material.MUSIC_DISC_WAIT);
         pages.editMeta(x -> { x.itemName(Component.text("⟳ Kit Pages", NamedTextColor.GOLD, TextDecoration.BOLD)); x.lore(List.of(plain((subs ? "  " : "▶ ") + "Main Kits", subs ? NamedTextColor.GRAY : TextColor.color(0x5B7BFF)), plain((subs ? "▶ " : "  ") + "Subtiers", subs ? NamedTextColor.GREEN : NamedTextColor.GRAY))); x.addItemFlags(org.bukkit.inventory.ItemFlag.values()); });
+        m.put(4, icon(Material.CLOCK, Component.text("Quick Queue", NamedTextColor.GREEN, TextDecoration.BOLD), "Straight back into your last queue,", "or the busiest one"), c -> plugin.quickQueue(p));
         m.put(40, pages, c -> { p.playSound(p, Sound.UI_BUTTON_CLICK, 0.5f, 1.4f); queue(plugin, p, ranked, !subs); });
         if (!mine.isEmpty()) m.put(36, icon(Material.BARRIER, Component.text("Leave Queue", NamedTextColor.RED, TextDecoration.BOLD), "You're queued for " + mine.substring(2)), c -> { p.closeInventory(); plugin.noRequeue(p); plugin.leave(p); p.sendMessage(line("Left the queue.", NamedTextColor.YELLOW)); });
         p.openInventory(m.inv);
@@ -153,6 +173,7 @@ final class Ui {
         m.put(29, toggle(Material.PLAYER_HEAD, "Players in Spawn", "See others while you're in spawn", s.lobbyPlayers), c -> set.accept(() -> s.lobbyPlayers = !s.lobbyPlayers));
         m.put(30, toggle(Material.POPPY, "Friend Requests", "Let players send you friend requests", s.friendRequests), c -> set.accept(() -> s.friendRequests = !s.friendRequests));
         m.put(32, choice(Material.CAKE, "Party Invites", "Who can invite you to a party", WHO[Math.clamp(s.partyInvites, 0, 2)], WHO_COLOR[Math.clamp(s.partyInvites, 0, 2)]), c -> set.accept(() -> s.partyInvites = (s.partyInvites + 1) % 3));
+        m.put(31, toggle(Material.BELL, "Queue Alerts", "See in chat when someone queues", s.queueAlerts), c -> set.accept(() -> s.queueAlerts = !s.queueAlerts));
         m.put(33, choice(Material.WRITABLE_BOOK, "Direct Messages", "Who can /msg you", WHO[Math.clamp(s.messages, 0, 2)], WHO_COLOR[Math.clamp(s.messages, 0, 2)]), c -> set.accept(() -> s.messages = (s.messages + 1) % 3));
         p.openInventory(m.inv);
     }
@@ -183,7 +204,9 @@ final class Ui {
         int[] step = {-10, -5, -1}; for (int i = 0; i < 3; i++) { int s = step[i]; m.put(19 + i, icon(Material.RED_DYE, Component.text(s, NamedTextColor.RED)), c -> go.accept(map, rounds + s)); m.put(25 - i, icon(Material.LIME_DYE, Component.text("+" + -s, NamedTextColor.GREEN)), c -> go.accept(map, rounds - s)); }
         ItemStack count = icon(Material.PAPER, Component.text("First to " + rounds, NamedTextColor.AQUA), "Rounds needed to win, 1 to 100"); count.setAmount(Math.min(64, rounds)); m.put(22, count, null);
         int[] quick = {1, 3, 5, 10, 25, 50, 100}; for (int i = 0; i < quick.length; i++) { int q = quick[i]; m.put(28 + i, icon(Material.CLOCK, Component.text("First to " + q, q == rounds ? NamedTextColor.GREEN : NamedTextColor.GOLD)), c -> go.accept(map, q)); }
-        m.put(40, icon(Material.LIME_CONCRETE, Component.text("Send duel", NamedTextColor.GREEN), kit, map == null ? "Random map" : map.title, "First to " + rounds), c -> { p.closeInventory(); plugin.sendDuel(p, t, kit, map, rounds); });
+        boolean resets = duelResets(p);
+        m.put(44, icon(Material.WIND_CHARGE, Component.text("Wind Charge Resets: ", NamedTextColor.GOLD).append(Component.text(resets ? "ON" : "OFF", resets ? NamedTextColor.GREEN : NamedTextColor.RED)), "Your own wind charge under your feet", "stops your fall (minemen tech)", "", "Click to change"), c -> { DUEL_RESETS.put(p.getUniqueId(), !resets); go.accept(map, rounds); });
+        m.put(40, icon(Material.LIME_CONCRETE, Component.text("Send duel", NamedTextColor.GREEN), kit, map == null ? "Random map" : map.title, "First to " + rounds, "Wind charge resets " + (resets ? "on" : "off")), c -> { p.closeInventory(); plugin.sendDuel(p, t, kit, map, rounds); });
         m.put(36, icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> duelKit(plugin, p, t));
         p.openInventory(m.inv);
     }

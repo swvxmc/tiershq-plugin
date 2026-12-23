@@ -14,7 +14,7 @@ import org.bukkit.inventory.meta.SkullMeta;
 /** Friends, private messages and parties, like PvPClub. */
 final class Social {
     static final int MAX_PARTY = 16;
-    static final class Party { UUID leader; final LinkedHashSet<UUID> members = new LinkedHashSet<>(); final Set<UUID> invited = new HashSet<>(); boolean open; long announced; }
+    static final class Party { UUID leader; final LinkedHashSet<UUID> members = new LinkedHashSet<>(); final Set<UUID> invited = new HashSet<>(); final Map<UUID, Integer> sides = new HashMap<>(); boolean open; long announced; }
     private record PartyDuel(UUID from, String kit, long until) {}
     private final TierNationPvP plugin;
     private final Map<UUID, Party> parties = new HashMap<>();
@@ -223,7 +223,12 @@ final class Social {
         Party party = partyOf(p); if (!leader(p, party)) return; List<Player> ps = ready(p, party); if (ps == null) return;
         if (ps.size() < 2) { p.sendMessage(Ui.bad("You need at least 2 people in the party.")); return; }
         List<Player> shuffled = new ArrayList<>(ps); Collections.shuffle(shuffled); List<List<Player>> teams = new ArrayList<>();
-        if (split) { teams.add(new ArrayList<>()); teams.add(new ArrayList<>()); for (int i = 0; i < shuffled.size(); i++) teams.get(i % 2).add(shuffled.get(i)); }
+        if (split) {
+            teams.add(new ArrayList<>()); teams.add(new ArrayList<>());
+            for (Player m : shuffled) { Integer side = party.sides.get(m.getUniqueId()); if (side != null) teams.get(side).add(m); } // the teams the leader picked
+            for (Player m : shuffled) if (!party.sides.containsKey(m.getUniqueId())) teams.get(teams.get(0).size() <= teams.get(1).size() ? 0 : 1).add(m); // anyone not picked fills the smaller team
+            if (teams.get(0).isEmpty() || teams.get(1).isEmpty()) { p.sendMessage(Ui.bad("Both teams need at least one player. Change the teams in the party menu.")); return; }
+        }
         else for (Player m : shuffled) teams.add(new ArrayList<>(List.of(m)));
         if (!plugin.teamFight(kit, split ? "Party Split" : "Party FFA", teams)) p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment."));
     }
@@ -256,7 +261,7 @@ final class Social {
         Ui.Menu m = new Ui.Menu("Party (" + party.members.size() + "/" + MAX_PARTY + ")", 6); int slot = 0;
         for (UUID id : party.members) { String n = name(id); boolean l = id.equals(party.leader); m.put(slot++, head(n, Component.text((l ? "★ " : "") + n, l ? NamedTextColor.GOLD : NamedTextColor.WHITE), lead && !l ? List.of(Ui.plain("Left click: make leader", NamedTextColor.YELLOW), Ui.plain("Shift click: kick", NamedTextColor.RED)) : List.of(Ui.plain(l ? "Party leader" : "Member", NamedTextColor.GRAY)), Bukkit.getPlayer(id) != null), lead && !l ? c -> { if (c.isShiftClick()) kick(p, n); else transfer(p, n); partyMenu(p); } : null); }
         if (lead) {
-            m.put(29, Ui.icon(Material.IRON_SWORD, Component.text("Party Split", NamedTextColor.RED, TextDecoration.BOLD), "Split the party into two teams", "", "Click to pick a kit"), c -> kitMenu(p, "Party Split", k -> fight(p, k, true)));
+            m.put(29, Ui.icon(Material.IRON_SWORD, Component.text("Party Split", NamedTextColor.RED, TextDecoration.BOLD), "Two teams: you choose who's on which", "", "Click to pick the teams"), c -> teamMenu(p));
             m.put(31, Ui.icon(Material.NETHER_STAR, Component.text("Party FFA", NamedTextColor.GOLD, TextDecoration.BOLD), "Everyone for themselves", "", "Click to pick a kit"), c -> kitMenu(p, "Party FFA", k -> fight(p, k, false)));
             m.put(33, Ui.icon(Material.SHIELD, Component.text("Party Duel", NamedTextColor.AQUA, TextDecoration.BOLD), "Fight another party", "", "/party duel <their leader>"), c -> { p.closeInventory(); p.sendMessage(party("Type ", NamedTextColor.GRAY).append(Component.text("/party duel <leader>", NamedTextColor.WHITE).clickEvent(ClickEvent.suggestCommand("/party duel ")))); });
             m.put(45, Ui.icon(party.open ? Material.LIME_DYE : Material.GRAY_DYE, Component.text("Public: " + (party.open ? "ON" : "OFF"), party.open ? NamedTextColor.GREEN : NamedTextColor.GRAY, TextDecoration.BOLD), "Anyone can join a public party", "", "Click to change"), c -> { open(p, !party.open); partyMenu(p); });
@@ -264,6 +269,25 @@ final class Social {
             m.put(53, Ui.icon(Material.BARRIER, Component.text("Disband", NamedTextColor.RED, TextDecoration.BOLD)), c -> { disband(p); p.closeInventory(); });
         } else m.put(53, Ui.icon(Material.BARRIER, Component.text("Leave Party", NamedTextColor.RED, TextDecoration.BOLD)), c -> { leaveParty(p, false); p.closeInventory(); });
         m.put(49, Ui.icon(Material.PAPER, Component.text("Party chat", NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD), "/pc <message>"), null);
+        p.openInventory(m.inv);
+    }
+    /** Party Split: click members to move them between red and blue, or shuffle, then pick a kit. */
+    void teamMenu(Player p) {
+        Party party = partyOf(p); if (!leader(p, party)) return;
+        party.sides.keySet().retainAll(party.members);
+        Ui.Menu m = new Ui.Menu("Party Split Teams", 6); int red = 0, blue = 0, none = 0;
+        for (int c = 0; c < 9; c++) { m.put(c, Ui.icon(c < 4 ? Material.RED_STAINED_GLASS_PANE : c > 4 ? Material.BLUE_STAINED_GLASS_PANE : Material.GRAY_STAINED_GLASS_PANE, Component.text(c < 4 ? "Red team" : c > 4 ? "Blue team" : "Not picked (fills the smaller team)", c < 4 ? NamedTextColor.RED : c > 4 ? NamedTextColor.BLUE : NamedTextColor.GRAY)), null); }
+        for (UUID id : party.members) {
+            Integer side = party.sides.get(id); String n = name(id);
+            int slot = side == null ? 13 + 9 * none++ : side == 0 ? 9 + (red % 4) + 9 * (red++ / 4) : 14 + (blue % 4) + 9 * (blue++ / 4);
+            if (slot >= 45) continue;
+            m.put(slot, head(n, Component.text(n, side == null ? NamedTextColor.WHITE : side == 0 ? NamedTextColor.RED : NamedTextColor.BLUE), List.of(Ui.plain(side == null ? "Not picked" : side == 0 ? "Red team" : "Blue team", NamedTextColor.GRAY), Component.empty(), Ui.plain("Left click: red team", NamedTextColor.RED), Ui.plain("Right click: blue team", NamedTextColor.BLUE), Ui.plain("Shift click: not picked", NamedTextColor.GRAY)), Bukkit.getPlayer(id) != null),
+                c -> { if (c.isShiftClick()) party.sides.remove(id); else party.sides.put(id, c.isRightClick() ? 1 : 0); p.playSound(p, Sound.UI_BUTTON_CLICK, 0.5f, 1.3f); teamMenu(p); });
+        }
+        m.put(46, Ui.icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> partyMenu(p));
+        m.put(48, Ui.icon(Material.HOPPER, Component.text("Random teams", NamedTextColor.YELLOW, TextDecoration.BOLD), "Shuffle everyone into two even teams"), c -> { List<UUID> ids = new ArrayList<>(party.members); Collections.shuffle(ids); for (int i = 0; i < ids.size(); i++) party.sides.put(ids.get(i), i % 2); teamMenu(p); });
+        m.put(49, Ui.icon(Material.BARRIER, Component.text("Clear", NamedTextColor.GRAY, TextDecoration.BOLD), "Nobody picked"), c -> { party.sides.clear(); teamMenu(p); });
+        m.put(50, Ui.icon(Material.LIME_CONCRETE, Component.text("Start", NamedTextColor.GREEN, TextDecoration.BOLD), "Pick a kit and fight"), c -> kitMenu(p, "Party Split", k -> fight(p, k, true)));
         p.openInventory(m.inv);
     }
     private void inviteMenu(Player p) {

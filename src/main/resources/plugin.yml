@@ -1,5 +1,5 @@
 name: TierNationPvP
-version: 2.7.1
+version: 2.8.0
 main: za.tiernation.pvp.TierNationPvP
 api-version: '1.21.11'
 description: Website tiers in game, ranked 1v1s with a drop start, bots and drills.
@@ -17,6 +17,7 @@ commands:
   pc: { description: "Party chat", aliases: [partychat] }
   msg: { description: "Private message", aliases: [tell, w, whisper, m, dm] }
   r: { description: "Reply to your last message", aliases: [reply] }
+  qq: { description: "Quick Queue: your last queue again", aliases: [quickqueue] }
   spawn: { description: "Go back to spawn", aliases: [hub, lobby] }
   register: { description: "Pick a password for your name (cracked server)", usage: "/register <password> <password>", aliases: [reg] }
   login: { description: "Log in (cracked server)", usage: "/login <password>", aliases: [l] }

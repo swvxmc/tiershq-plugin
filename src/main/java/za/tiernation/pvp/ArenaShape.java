@@ -549,6 +549,7 @@ public final class ArenaShape {
         "Y", new String[]{"#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."});
     private static final java.util.Map<String, String[]> FONT2 = java.util.Map.of(
         "H", new String[]{"#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"},
+        "S", new String[]{".####", "#....", "#....", ".###.", "....#", "....#", "####."},
         "Q", new String[]{".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"});
     static final java.util.Map<Long, String> LETTERS = new java.util.HashMap<>();
     static long key(int x, int y, int z) { return ((long) (x + 512) << 40) | ((long) (y + 512) << 20) | (z + 512); }
@@ -565,7 +566,7 @@ public final class ArenaShape {
     static {
         word("PLAY", -PORTAL_X - 4, 11, PORTAL_Z, "RED_CONCRETE", "RED_NETHER_BRICKS");
         word("TRAIN", PORTAL_X + 4, 11, PORTAL_Z, "LIME_CONCRETE", "GREEN_CONCRETE");
-        word("TIER", 6, 30, 46, "WHITE_CONCRETE", "LIGHT_GRAY_CONCRETE"); word("HQ", -12, 30, 46, "RED_CONCRETE", "RED_NETHER_BRICKS");
+        word("TIERS", 6, 30, 46, "WHITE_CONCRETE", "LIGHT_GRAY_CONCRETE"); word("HQ", -15, 30, 46, "RED_CONCRETE", "RED_NETHER_BRICKS");
     }
 
     private static String lobby(int x, int y, int z, double d) {

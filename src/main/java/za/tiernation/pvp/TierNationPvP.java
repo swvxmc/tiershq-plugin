@@ -15,8 +15,14 @@ import org.bukkit.scoreboard.Team;
 
 /** TierNation PvP: website tiers in game, ranked 1v1s with a drop start, and training. */
 public final class TierNationPvP extends JavaPlugin {
-    record Request(UUID from, String kit, long until, ArenaShape.Theme map, int rounds) {}
-    private final Map<UUID, String> requeue = new HashMap<>();
+    record Request(UUID from, String kit, long until, ArenaShape.Theme map, int rounds, boolean resets) {}
+    private final Map<UUID, String> requeue = new HashMap<>(), lastQueue = new HashMap<>(); private final Map<UUID, Long> queueShout = new HashMap<>();
+    /** Quick Queue: your last queue, or else the one with the most people waiting. */
+    void quickQueue(Player p) {
+        String last = lastQueue.get(p.getUniqueId());
+        if (last == null) { int best = -1; for (Kits.Mode m : Kits.MODES.values()) for (boolean rk : new boolean[]{false, true}) { int n = queue.size(Matchmaker.key(m.name(), rk)); if (n > best && (!rk || rankedOpen())) { best = n; last = Matchmaker.key(m.name(), rk); } } if (best <= 0) last = Matchmaker.key("Sword", false); }
+        p.closeInventory(); join(p, last.substring(2), last.startsWith("R:"));
+    }
     final Matchmaker queue = new Matchmaker();
     Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby; Boards boards; KitEditor editor; PearlCatch catcher; Auth auth; Nicks nicks; Skins skins; AntiCheat ac; Social social; private final Map<String, Ffa> ffas = new HashMap<>();
     private final Map<UUID, Session> sessions = new HashMap<>(); private final Set<Session> running = new LinkedHashSet<>();
@@ -31,7 +37,7 @@ public final class TierNationPvP extends JavaPlugin {
         feed = new TierFeed(getConfig().getString("website", "https://mctiernation.duckdns.org"), getDataFolder().toPath().resolve("tiers-cache.json")); feed.loadCache();
         arenas = new ArenaWorld(getConfig().getString("world", "tiernation_pvp"));
         kits.instantLunge = getConfig().getBoolean("combat.no-spear-cooldown", false); if (getConfig().getBoolean("combat.attribute-swapping", true)) allowSwapping();
-        lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this); ac = new AntiCheat(this); social = new Social(this);
+        lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this); ac = new AntiCheat(this); social = new Social(this); getServer().getScheduler().runTaskTimer(this, ac::track, 1, 1); getServer().getScheduler().runTaskTimer(this, ac::decay, 400, 400);
 
         getServer().getPluginManager().registerEvents(new Events(this), this); getServer().getPluginManager().registerEvents(auth, this); getServer().getPluginManager().registerEvents(ac, this);
         var timer = getServer().getScheduler();
@@ -87,10 +93,9 @@ public final class TierNationPvP extends JavaPlugin {
     void lobbyItems(Player p) {
         var i = p.getInventory(); i.clear();
         // PvPHQ-style hotbar
-        i.setItem(0, Ui.hotbar(Material.IRON_SWORD, "Unranked Queue", "Casual 1v1s in every gamemode"));
-        i.setItem(1, Ui.hotbar(Material.GOLDEN_SWORD, "Ranked Queue", "Climb from LT5 to HT1"));
+        i.setItem(0, Ui.hotbar(Material.IRON_SWORD, "Queue Duels", "Ranked and unranked 1v1s"));
         boolean party = social != null && social.partyOf(p) != null;
-        i.setItem(2, Ui.hotbar(Material.GOAT_HORN, party ? "Party" : "Create Party", party ? "Fights, invites and members" : "Play with your friends"));
+        i.setItem(1, Ui.hotbar(Material.GOAT_HORN, party ? "Party" : "Create Party", party ? "Fights, invites and members" : "Play with your friends"));
         i.setItem(7, Ui.hotbar(Material.PLAYER_HEAD, "Friends", "Requests, duels and invites"));
         i.setItem(6, Ui.hotbar(Material.BOOK, "Kit Editor", "Your own layouts and armor trims"));
         i.setItem(8, Ui.hotbar(Material.COMPASS, "Settings", "Duels, tags, sky, speed and more"));
@@ -171,8 +176,13 @@ public final class TierNationPvP extends JavaPlugin {
         if (session(p) != null) { p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); return; }
         if (ranked && !rankedOpen()) { p.sendMessage(Ui.bad("Ranked is off because this server allows cracked accounts. Casual still works.")); return; }
         if (p.getGameMode() == GameMode.SPECTATOR) toLobby(p);
+        lastQueue.put(p.getUniqueId(), Matchmaker.key(kit, ranked));
         queue.join(Matchmaker.key(kit, ranked), p.getUniqueId(), rating(p, kit).elo, System.currentTimeMillis()); matchmake(); // instant if someone is already waiting
         p.sendMessage(Ui.line("Queued for " + (ranked ? "ranked " : "casual ") + kit + ". /leave to stop.", NamedTextColor.GREEN));
+        // Let spawn know, with a button to join the same queue.
+        long now = System.currentTimeMillis(); if (queue.entry(p.getUniqueId()) != null && now - queueShout.getOrDefault(p.getUniqueId(), 0L) > 15_000) { queueShout.put(p.getUniqueId(), now);
+            Component c = Component.text("⚔ ", NamedTextColor.GOLD).append(Component.text(p.getName(), NamedTextColor.WHITE)).append(Component.text(" joined the " + (ranked ? "Ranked " : "Unranked ") + kit + " queue ", NamedTextColor.GRAY)).append(Component.text("[Queue]", NamedTextColor.GREEN, net.kyori.adventure.text.format.TextDecoration.BOLD).clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/play " + kit.replace(" ", "") + (ranked ? "" : " casual"))).hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(Component.text("Join the same queue", NamedTextColor.GRAY))));
+            for (Player o : Bukkit.getOnlinePlayers()) if (!o.equals(p) && session(o) == null && settings(o).queueAlerts) o.sendMessage(c); }
     }
     private void matchmake() {
         long now = System.currentTimeMillis();
@@ -181,15 +191,16 @@ public final class TierNationPvP extends JavaPlugin {
         for (var pair : queue.pairUp(now)) {
             Player a = Bukkit.getPlayer(pair.a()), b = Bukkit.getPlayer(pair.b()); String kit = pair.queue().substring(2); boolean ranked = pair.queue().startsWith("R:");
             if (a == null || b == null) { for (Player p : new Player[]{a, b}) if (p != null) queue.join(pair.queue(), p.getUniqueId(), rating(p, kit).elo, now); continue; }
-            if (!start(a, b, kit, ranked, null, Math.max(1, getConfig().getInt("match.rounds-to-win", 2)))) { waitingForArena = true; for (Player p : List.of(a, b)) queue.join(pair.queue(), p.getUniqueId(), rating(p, kit).elo, now); }
+            if (!start(a, b, kit, ranked, null, Math.max(1, getConfig().getInt("match.rounds-to-win", 2)), null)) { waitingForArena = true; for (Player p : List.of(a, b)) queue.join(pair.queue(), p.getUniqueId(), rating(p, kit).elo, now); }
         }
     }
-    private boolean start(Player a, Player b, String kit, boolean ranked, ArenaShape.Theme map, int rounds) {
+    /** resets: wind charge resets in a duel (null for a queue: on in ranked Spear Mace, off in unranked Spear Mace). */
+    private boolean start(Player a, Player b, String kit, boolean ranked, ArenaShape.Theme map, int rounds, Boolean resets) {
         // Mace gamemodes are played on open, bumpy grass unless a duel picks another map.
         var arena = arenas.take(false, map, kit.endsWith("Mace"), Kits.sword(kit)); if (arena == null) return false;
         queue.leave(a.getUniqueId()); queue.leave(b.getUniqueId());
         if (new Random().nextBoolean()) { Player t = a; a = b; b = t; }
-        Match m = new Match(this, arena, a, b, kit, ranked, rounds); running.add(m);
+        Match m = new Match(this, arena, a, b, kit, ranked, rounds, resets != null ? resets : kit.equals("Spear Mace") ? Boolean.valueOf(ranked) : null); running.add(m);
         for (Player p : List.of(a, b)) { sessions.put(p.getUniqueId(), m); p.closeInventory(); applySettings(p); }
         return true;
     }
@@ -231,6 +242,7 @@ public final class TierNationPvP extends JavaPlugin {
         w.elo = Elo.after(we, le, true, w.counted()); l.elo = Elo.after(le, we, false, l.counted());
         w.wins++; w.streak = Math.max(1, w.streak + 1); l.losses++; l.streak = 0; profiles.touch(); save(false);
         show(winner, RankShow.of(we, w.elo, w.counted())); show(loser, RankShow.of(le, l.elo, l.counted())); tag(winner); tag(loser); // a new rank shows on the name tag straight away
+        Ui.eloCount(this, winner, kit, we, w.elo); Ui.eloCount(this, loser, kit, le, l.elo);
         winner.sendMessage(Ui.line(kit + " " + we + " -> " + w.elo + "  (+" + (w.elo - we) + ")  " + standing(w), NamedTextColor.GREEN));
         loser.sendMessage(Ui.line(kit + " " + le + " -> " + l.elo + "  (" + (l.elo - le) + ")  " + standing(l), NamedTextColor.RED));
         for (var x : List.of(Map.entry(winner, w), Map.entry(loser, l))) getServer().getScheduler().runTaskLater(this, () -> { if (x.getKey().isOnline()) { tag(x.getKey()); Guide.progress(this, x.getKey(), kit, x.getValue()); Guide.tierTest(this, x.getKey(), kit, x.getValue()); } }, 160);
@@ -326,6 +338,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "pc" -> social.chat(p, String.join(" ", a));
             case "msg" -> { if (a.length < 2) p.sendMessage(Ui.bad("/msg <player> <message>")); else social.message(p, a[0], String.join(" ", Arrays.copyOfRange(a, 1, a.length))); }
             case "r" -> social.reply(p, String.join(" ", a));
+            case "qq", "quickqueue" -> quickQueue(p);
             case "spawn" -> { noRequeue(p); if (session(p) != null) { leave(p); if (session(p) != null) toLobby(p); } else if (queue.entry(p.getUniqueId()) != null) p.teleport(arenas.lobby()); else toLobby(p); p.sendMessage(Ui.line("Sent to spawn.", NamedTextColor.GREEN)); }
             case "settings" -> { if (session(p) == null) Ui.settings(this, p); else p.sendMessage(Ui.bad("Change settings in spawn.")); }
             case "animation" -> {
@@ -358,7 +371,7 @@ public final class TierNationPvP extends JavaPlugin {
     void sendDuel(Player p, Player t, String kit, ArenaShape.Theme map, int rounds) {
         if (!t.isOnline()) { p.sendMessage(Ui.bad("That player left.")); return; } if (session(p) != null || session(t) != null) { p.sendMessage(Ui.bad("One of you is already busy.")); return; }
         if (!settings(t).duels) { p.sendMessage(Ui.bad(t.getName() + " has duel requests turned off.")); return; }
-        requests.put(t.getUniqueId(), new Request(p.getUniqueId(), kit, System.currentTimeMillis() + 60_000, map, rounds)); String what = kit + ", " + (map == null ? "random map" : map.title) + ", first to " + rounds;
+        requests.put(t.getUniqueId(), new Request(p.getUniqueId(), kit, System.currentTimeMillis() + 60_000, map, rounds, Ui.duelResets(p))); String what = kit + ", " + (map == null ? "random map" : map.title) + ", first to " + rounds + (Ui.duelResets(p) ? "" : ", no wind charge resets");
         p.sendMessage(Ui.line("Duel sent to " + t.getName() + ": " + what, NamedTextColor.GREEN)); t.playSound(t, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1, 1);
         t.sendMessage(Ui.line(p.getName() + " wants to duel: " + what + ". ", NamedTextColor.GOLD).append(Component.text("[Accept]", NamedTextColor.GREEN).clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/accept"))));
     }
@@ -366,7 +379,7 @@ public final class TierNationPvP extends JavaPlugin {
         Request r = requests.remove(p.getUniqueId()); Player from = r == null || r.until < System.currentTimeMillis() ? null : Bukkit.getPlayer(r.from);
         if (from == null) { p.sendMessage(Ui.bad("No open duel request.")); return; }
         if (session(p) != null || session(from) != null) { p.sendMessage(Ui.bad("One of you is already busy.")); return; }
-        if (!start(from, p, r.kit, false, r.map, r.rounds)) p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment."));
+        if (!start(from, p, r.kit, false, r.map, r.rounds, r.resets)) p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment."));
     }
     private void kitCommand(Player p, String[] a) {
         String kit = a.length < 2 ? null : Kits.find(String.join("", Arrays.copyOfRange(a, 1, a.length)));

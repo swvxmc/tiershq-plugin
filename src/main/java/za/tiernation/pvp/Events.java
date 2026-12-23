@@ -24,7 +24,7 @@ final class Events implements Listener {
     @EventHandler public void join(PlayerJoinEvent e) {
         Player p = e.getPlayer(); plugin.profiles.of(p.getUniqueId(), p.getName()); plugin.boards.join(p); plugin.showTopBar(p); plugin.social.joined(p); plugin.toLobby(p); if (!plugin.auth.enabled()) Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) plugin.nicks.apply(p); }); Component name = plugin.roleBadge(p).append(Component.text(p.getName(), NamedTextColor.WHITE));
         e.joinMessage(Component.text("[+] ", NamedTextColor.GREEN).append(name)); p.sendMessage(Ui.line("Tip: right-click a player in spawn to duel them.", NamedTextColor.GRAY));
-        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline() && plugin.session(p) == null) Ui.title(p, Component.text("TIERHQ", net.kyori.adventure.text.format.TextColor.color(0xFF3B3B), net.kyori.adventure.text.format.TextDecoration.BOLD), name, 6, 40, 12); }, 30);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline() && plugin.session(p) == null) Ui.title(p, Component.text("TIERSHQ", net.kyori.adventure.text.format.TextColor.color(0xFF3B3B), net.kyori.adventure.text.format.TextDecoration.BOLD), name, 6, 40, 12); }, 30);
     }
     @EventHandler public void quit(PlayerQuitEvent e) { plugin.leave(e.getPlayer()); plugin.social.quit(e.getPlayer()); plugin.boards.quit(e.getPlayer()); e.quitMessage(Component.text("[-] ", NamedTextColor.RED).append(Component.text(e.getPlayer().getName(), NamedTextColor.GRAY))); }
     @EventHandler public void respawn(PlayerRespawnEvent e) { e.setRespawnLocation(plugin.arenas.lobby()); Bukkit.getScheduler().runTask(plugin, () -> { if (plugin.session(e.getPlayer()) == null) plugin.toLobby(e.getPlayer()); }); }
@@ -53,9 +53,23 @@ final class Events implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void crystal(PrePlayerAttackEntityEvent e) {
         if (e.getAttacked() instanceof org.bukkit.entity.EnderCrystal c && plugin.settings(e.getPlayer()).crystalFast && plugin.session(e.getPlayer()) != null) e.getPlayer().hideEntity(plugin, c);
     }
+    /**
+     * Wind charge resets (minemen tech): your own wind charge bursting under your feet while you fall.
+     * On: it stops the fall and clears fall damage. Off: it does nothing to your fall.
+     */
+    static boolean underFeet(Player p, Location hit) { Location l = p.getLocation(); return Math.hypot(hit.getX() - l.getX(), hit.getZ() - l.getZ()) < 1.6 && hit.getY() <= l.getY() + 0.4 && hit.getY() > l.getY() - 2.6; }
+    @EventHandler(ignoreCancelled = true) public void windReset(org.bukkit.event.entity.ProjectileHitEvent e) {
+        if (!(e.getEntity() instanceof org.bukkit.entity.WindCharge w) || !(w.getShooter() instanceof Player p)) return;
+        Session s = plugin.session(p); Boolean on = s == null ? null : s.windResets(); if (on == null || p.isOnGround() || !underFeet(p, w.getLocation())) return;
+        org.bukkit.util.Vector before = p.getVelocity(); float fall = p.getFallDistance();
+        Bukkit.getScheduler().runTask(plugin, () -> { if (!p.isOnline()) return;
+            if (on) { org.bukkit.util.Vector v = p.getVelocity(); p.setFallDistance(0); p.setVelocity(v.setY(Math.max(v.getY(), 0.05))); }
+            else { p.setVelocity(before); p.setFallDistance(fall + 0.5f); } });
+    }
     /** Wind charge optimiser: when your own wind charge bursts next to you, you get the full boost however far off-centre it was or how laggy it is. */
     @EventHandler(ignoreCancelled = true) public void windBoost(org.bukkit.event.entity.ProjectileHitEvent e) {
         if (!(e.getEntity() instanceof org.bukkit.entity.WindCharge w) || !(w.getShooter() instanceof Player p) || !plugin.settings(p).windBoost || plugin.session(p) == null) return;
+        if (Boolean.FALSE.equals(plugin.session(p).windResets()) && !p.isOnGround() && underFeet(p, w.getLocation())) return; // resets are off here
         Location hit = w.getLocation(); org.bukkit.util.Vector dir = p.getLocation().add(0, 0.9, 0).toVector().subtract(hit.toVector()); double d = dir.length();
         if (d > 2.6 || d < 1e-3) return;
         org.bukkit.util.Vector push = dir.normalize().multiply(1.15);
@@ -127,7 +141,7 @@ final class Events implements Listener {
         if (s != null && s.over() && e.getAction().isRightClick() && e.getItem() != null && (e.getItem().getType() == Material.LIME_DYE || e.getItem().getType() == Material.RED_DYE)) { e.setCancelled(true); Material type = e.getItem().getType(); Bukkit.getScheduler().runTask(plugin, () -> s.button(p, type)); return; }
         if (s != null) { if (!s.active(p)) { e.setUseItemInHand(Event.Result.DENY); e.setUseInteractedBlock(Event.Result.DENY); } return; }
         e.setCancelled(true);
-        if (e.getAction().isRightClick() && e.getItem() != null) { switch (e.getItem().getType()) { case IRON_SWORD -> Ui.queue(plugin, p, false); case GOLDEN_SWORD -> Ui.queue(plugin, p, true); case COMPASS -> Ui.settings(plugin, p); case DIAMOND_SWORD -> Ui.play(plugin, p); case NETHERITE_AXE -> Ui.duelPlayers(plugin, p); case NETHER_STAR -> Ui.ffa(plugin, p); case GOAT_HORN -> plugin.social.partyMenu(p); case PLAYER_HEAD -> plugin.social.friendsMenu(p); case ZOMBIE_HEAD -> Ui.bot(plugin, p, 3); case BOOK -> plugin.editor.list(p); case TARGET -> Ui.train(plugin, p); case GOLD_INGOT -> Ui.top(plugin, p); case COMPARATOR -> Ui.settings(plugin, p); default -> {} } }
+        if (e.getAction().isRightClick() && e.getItem() != null) { switch (e.getItem().getType()) { case IRON_SWORD -> Ui.queue(plugin, p, Ui.lastRanked(p)); case GOLDEN_SWORD -> Ui.queue(plugin, p, true); case COMPASS -> Ui.settings(plugin, p); case DIAMOND_SWORD -> Ui.play(plugin, p); case NETHERITE_AXE -> Ui.duelPlayers(plugin, p); case NETHER_STAR -> Ui.ffa(plugin, p); case GOAT_HORN -> plugin.social.partyMenu(p); case PLAYER_HEAD -> plugin.social.friendsMenu(p); case ZOMBIE_HEAD -> Ui.bot(plugin, p, 3); case BOOK -> plugin.editor.list(p); case TARGET -> Ui.train(plugin, p); case GOLD_INGOT -> Ui.top(plugin, p); case COMPARATOR -> Ui.settings(plugin, p); default -> {} } }
     }
     @EventHandler(ignoreCancelled = true) public void npc(PlayerInteractEntityEvent e) { if (e.getHand() == org.bukkit.inventory.EquipmentSlot.HAND && ours(e.getPlayer().getWorld()) && plugin.session(e.getPlayer()) == null && plugin.lobby.use(e.getPlayer(), e.getRightClicked())) e.setCancelled(true); else if (e.getHand() == org.bukkit.inventory.EquipmentSlot.HAND && ours(e.getPlayer().getWorld()) && e.getRightClicked() instanceof Player t && plugin.session(e.getPlayer()) == null && plugin.session(t) == null && !t.hasMetadata("NPC")) { e.setCancelled(true); Ui.duelKit(plugin, e.getPlayer(), t); } } // right-click a player in spawn to duel them
     @EventHandler public void click(InventoryClickEvent e) {

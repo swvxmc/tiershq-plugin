@@ -19,7 +19,7 @@ import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
 /**
- * TierNation anticheat and staff tools.
+ * TiersHQ anticheat and staff tools.
  * - Cheat clients: the brand and mod channels a client reports are checked against a list; a match is banned (or kicked or
  *   just reported, see config). A client can hide these, so this catches the ones that don't.
  * - Combat: reach, hitting things you aren't looking at (killaura) and clicking faster than a person can (autoclicker).
@@ -28,7 +28,7 @@ import org.bukkit.util.Vector;
  *   /jail locks them in a cell for a time or for good.
  */
 final class AntiCheat implements Listener {
-    private static final class Data { double vl; final Deque<Long> clicks = new ArrayDeque<>(); final Deque<String> flags = new ArrayDeque<>(); double maxReach; long lastCpsFlag, lastAlert; int maxCps; }
+    private static final class Data { double vl, reachBuffer, auraBuffer; final Deque<Long> clicks = new ArrayDeque<>(), gaps = new ArrayDeque<>(); final Deque<String> flags = new ArrayDeque<>(); double maxReach; long lastAlert, lastSecond; int maxCps, fastSeconds, evenSeconds; }
     private final TierNationPvP plugin; private final Map<UUID, Data> data = new HashMap<>(); private final Set<UUID> frozen = new HashSet<>(), alertsOff = new HashSet<>();
     private Location jail;
 
@@ -49,46 +49,85 @@ final class AntiCheat implements Listener {
         Set<String> channels = new TreeSet<>(); for (String c : p.getListeningPluginChannels()) channels.add(c.toLowerCase(Locale.ROOT));
         for (String bad : plugin.getConfig().getStringList("anticheat.blocked-clients")) {
             String b = bad.toLowerCase(Locale.ROOT).trim(); if (b.isEmpty()) continue;
-            boolean hit = brand.contains(b) || channels.stream().anyMatch(c -> c.contains(b));
+            // Whole words only, so a normal mod whose name merely contains one of these is never banned.
+            boolean hit = Arrays.asList(brand.split("[^a-z0-9]+")).contains(b) || channels.stream().anyMatch(c -> c.split(":")[0].equals(b) || Arrays.asList(c.split("[^a-z0-9]+")).contains(b) && !c.startsWith("minecraft:") && !c.startsWith("fabric") && !c.startsWith("c:"));
             if (hit) { punish(p, "Cheat client (" + bad + ")", plugin.getConfig().getString("anticheat.client-action", "ban")); return; }
         }
     }
 
     /* ---------- combat checks ---------- */
+    /*
+     * Built not to flag people who aren't cheating:
+     * - Reach is measured against where the target was over the attacker's ping (lag compensation) and from where the attacker
+     *   stood this tick or the last, with the attacker's own reach attribute. Spears, tridents and fast movement (mace falls,
+     *   wind charges, lunges, knockback) are left out. One long hit is never enough: a buffer has to fill over several hits.
+     * - KillAura only counts clear misses of more than 100 degrees at proper range, again over several hits.
+     * - AutoClicker needs both a very high rate for 3 seconds in a row and robot-even timing between clicks.
+     */
+    private static final int HISTORY = 30;
+    private final Map<UUID, Deque<Vector>> past = new HashMap<>(); private final Map<UUID, Vector> lastEye = new HashMap<>(); private final Map<UUID, Long> moved = new HashMap<>();
+    /** Every tick: remember where everyone was. */
+    void track() {
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            Deque<Vector> q = past.computeIfAbsent(p.getUniqueId(), k -> new ArrayDeque<>()); q.addFirst(p.getLocation().toVector()); while (q.size() > HISTORY) q.removeLast();
+            lastEye.put(p.getUniqueId(), p.getEyeLocation().toVector());
+        }
+    }
+    @EventHandler(priority = EventPriority.MONITOR) public void teleported(PlayerTeleportEvent e) { moved.put(e.getPlayer().getUniqueId(), System.currentTimeMillis()); past.remove(e.getPlayer().getUniqueId()); }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void hit(EntityDamageByEntityEvent e) {
         if (!enabled() || !(e.getDamager() instanceof Player p) || !(e.getEntity() instanceof LivingEntity target)) return;
-        if (e.getCause() != EntityDamageEvent.DamageCause.ENTITY_ATTACK || p.getGameMode() == GameMode.CREATIVE) return;
+        if (e.getCause() != EntityDamageEvent.DamageCause.ENTITY_ATTACK || p.getGameMode() == GameMode.CREATIVE || p.isInsideVehicle()) return;
+        long now = System.currentTimeMillis(); Data d = data(p);
+        if (now - moved.getOrDefault(p.getUniqueId(), 0L) < 3000 || now - moved.getOrDefault(target.getUniqueId(), 0L) < 3000) return;
         String held = p.getInventory().getItemInMainHand().getType().name();
-        if (held.contains("SPEAR") || held.equals("TRIDENT")) return; // spears reach further on purpose
-        Location eye = p.getEyeLocation(); BoundingBox box = target.getBoundingBox().expand(0.1);
-        Vector v = eye.toVector(), near = new Vector(Math.clamp(v.getX(), box.getMinX(), box.getMaxX()), Math.clamp(v.getY(), box.getMinY(), box.getMaxY()), Math.clamp(v.getZ(), box.getMinZ(), box.getMaxZ()));
-        double reach = v.distance(near), allowed = plugin.getConfig().getDouble("anticheat.max-reach", 3.6) + Math.min(0.6, p.getPing() / 400.0) + target.getVelocity().length() * 2;
-        Data d = data(p); d.maxReach = Math.max(d.maxReach, reach);
-        if (reach > allowed) flag(p, "Reach", String.format("%.2f blocks", reach), 1 + (reach - allowed) * 2);
-        Vector to = box.getCenter().subtract(v); double angle = Math.toDegrees(eye.getDirection().angle(to));
-        if (reach > 1.4 && angle > 75) flag(p, "KillAura", String.format("hit something %.0f° off where they look", angle), 1);
+        if (held.contains("SPEAR") || held.equals("TRIDENT") || held.equals("MACE")) return; // these reach or move in ways the check can't judge fairly
+        if (p.getVelocity().lengthSquared() > 0.6 || p.isGliding() || p.isRiptiding()) return; // flying from a wind charge, a lunge or knockback
+        int ping = Math.max(0, p.getPing()); if (ping > 350) return; // too laggy to judge
+        // Where could the target have been, as the attacker saw it?
+        int back = Math.min(HISTORY - 1, ping / 50 + 3); List<BoundingBox> boxes = new ArrayList<>(); BoundingBox now0 = target.getBoundingBox();
+        boxes.add(now0); Deque<Vector> q = past.get(target.getUniqueId());
+        if (q != null) { int k = 0; Vector cur = target.getLocation().toVector(); for (Vector at : q) { if (k++ > back) break; boxes.add(now0.clone().shift(at.clone().subtract(cur))); } }
+        List<Vector> eyes = new ArrayList<>(List.of(p.getEyeLocation().toVector())); Vector before = lastEye.get(p.getUniqueId()); if (before != null) eyes.add(before);
+        double reach = Double.MAX_VALUE; Vector bestEye = eyes.get(0); BoundingBox bestBox = now0;
+        for (Vector eye : eyes) for (BoundingBox b0 : boxes) { BoundingBox b = b0.clone().expand(0.1); Vector near = new Vector(Math.clamp(eye.getX(), b.getMinX(), b.getMaxX()), Math.clamp(eye.getY(), b.getMinY(), b.getMaxY()), Math.clamp(eye.getZ(), b.getMinZ(), b.getMaxZ())); double r = eye.distance(near); if (r < reach) { reach = r; bestEye = eye; bestBox = b; } }
+        var range = p.getAttribute(org.bukkit.attribute.Attribute.ENTITY_INTERACTION_RANGE); double base = range != null ? range.getValue() : 3.0;
+        double allowed = Math.max(base, plugin.getConfig().getDouble("anticheat.max-reach", 3.0)) + 0.4;
+        d.maxReach = Math.max(d.maxReach, reach);
+        if (reach > allowed) { d.reachBuffer += 1 + (reach - allowed); if (d.reachBuffer >= 4) { flag(p, "Reach", String.format("%.2f blocks (lag allowed for)", reach), 1 + (reach - allowed)); d.reachBuffer = 2; } }
+        else d.reachBuffer = Math.max(0, d.reachBuffer - 0.35);
+        Vector to = bestBox.getCenter().subtract(bestEye); double angle = Math.toDegrees(p.getEyeLocation().getDirection().angle(to));
+        if (reach > 2 && angle > 100) { if (++d.auraBuffer >= 4) { flag(p, "KillAura", String.format("hit something %.0f° behind where they look", angle), 1); d.auraBuffer = 1; } }
+        else d.auraBuffer = Math.max(0, d.auraBuffer - 0.5);
     }
     @EventHandler public void swing(PlayerAnimationEvent e) {
         if (!enabled() || e.getAnimationType() != PlayerAnimationType.ARM_SWING) return;
-        Player p = e.getPlayer(); Data d = data(p); long now = System.currentTimeMillis(); d.clicks.addLast(now);
-        while (!d.clicks.isEmpty() && now - d.clicks.peekFirst() > 1000) d.clicks.removeFirst();
+        Player p = e.getPlayer(); Data d = data(p); long now = System.currentTimeMillis();
+        if (!d.clicks.isEmpty()) { d.gaps.addLast(now - d.clicks.peekLast()); while (d.gaps.size() > 30) d.gaps.removeFirst(); }
+        d.clicks.addLast(now); while (!d.clicks.isEmpty() && now - d.clicks.peekFirst() > 1000) d.clicks.removeFirst();
         int cps = d.clicks.size(); d.maxCps = Math.max(d.maxCps, cps);
-        if (cps > plugin.getConfig().getInt("anticheat.max-cps", 20) && now - d.lastCpsFlag > 1000) { d.lastCpsFlag = now; flag(p, "AutoClicker", cps + " clicks a second", 1); }
+        if (now - d.lastSecond < 1000) return; d.lastSecond = now; // judge once a second
+        int limit = plugin.getConfig().getInt("anticheat.max-cps", 26);
+        d.fastSeconds = cps > limit ? d.fastSeconds + 1 : 0;
+        if (d.fastSeconds >= 3) { flag(p, "AutoClicker", cps + " clicks a second for 3 seconds", 1); d.fastSeconds = 0; }
+        if (cps >= 12 && d.gaps.size() >= 30) { // a machine clicks with almost no variation
+            double mean = d.gaps.stream().mapToLong(x -> x).average().orElse(0), var = d.gaps.stream().mapToDouble(x -> (x - mean) * (x - mean)).average().orElse(0);
+            if (Math.sqrt(var) < 4 && mean < 90) { if (++d.evenSeconds >= 3) { flag(p, "AutoClicker", String.format("%d cps with robot-even timing (±%.1f ms)", cps, Math.sqrt(var)), 1); d.evenSeconds = 0; } } else d.evenSeconds = 0;
+        }
     }
     private void flag(Player p, String check, String detail, double weight) {
         Data d = data(p); d.vl += weight; String line = check + ": " + detail; d.flags.addFirst(line); while (d.flags.size() > 8) d.flags.removeLast();
         plugin.getLogger().info("[AC] " + plugin.auth.realName(p) + " " + line + " (VL " + String.format("%.1f", d.vl) + ")");
         long now = System.currentTimeMillis();
-        if (now - d.lastAlert > 1500) { d.lastAlert = now;
-            Component alert = Component.text("[AC] ", NamedTextColor.RED, TextDecoration.BOLD).append(Component.text(plugin.auth.realName(p) + " ", NamedTextColor.WHITE)).append(Component.text(line, NamedTextColor.GRAY)).append(Component.text(String.format("  VL %.1f", d.vl), NamedTextColor.YELLOW))
+        if (d.vl >= plugin.getConfig().getDouble("anticheat.alert-vl", 2) && now - d.lastAlert > 3000) { d.lastAlert = now;
+            Component alert = Component.text("[AC] ", NamedTextColor.RED, TextDecoration.BOLD).append(Component.text(plugin.auth.realName(p) + " ", NamedTextColor.WHITE)).append(Component.text(line, NamedTextColor.GRAY)).append(Component.text(String.format(" VL %.1f", d.vl), NamedTextColor.DARK_GRAY))
                 .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/scan " + plugin.auth.realName(p))).hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(Component.text("Click to scan")));
             for (Player o : Bukkit.getOnlinePlayers()) if (plugin.staffUp(o) && !alertsOff.contains(o.getUniqueId())) o.sendMessage(alert);
         }
         int banAt = plugin.getConfig().getInt("anticheat.combat-ban-vl", 0);
         if (banAt > 0 && d.vl >= banAt) punish(p, "Unfair advantage (" + check + ")", "ban");
     }
-    /** Every 20 seconds violation points fade a little. */
-    void decay() { for (Data d : data.values()) d.vl *= 0.85; }
+    /** Every 20 seconds violation points fade. */
+    void decay() { for (Data d : data.values()) d.vl *= 0.7; }
 
     private void punish(Player p, String reason, String action) {
         String name = plugin.auth.realName(p);
@@ -96,7 +135,7 @@ final class AntiCheat implements Listener {
         for (Player o : Bukkit.getOnlinePlayers()) if (plugin.staffUp(o)) o.sendMessage(note);
         plugin.getLogger().warning("[AC] " + name + " " + action + ": " + reason + " (brand " + p.getClientBrandName() + ", channels " + p.getListeningPluginChannels() + ")");
         switch (action.toLowerCase(Locale.ROOT)) {
-            case "ban" -> p.ban(reason, (Duration) null, "TierNation Anticheat", true);
+            case "ban" -> p.ban(reason, (Duration) null, "TiersHQ Anticheat", true);
             case "kick" -> p.kick(Component.text(reason, NamedTextColor.RED));
             default -> {}
         }
@@ -199,7 +238,7 @@ final class AntiCheat implements Listener {
         Player p = e.getPlayer();
         if (frozen.remove(p.getUniqueId()) && plugin.getConfig().getBoolean("anticheat.freeze-logout-ban", true)) {
             String reason = "Logged out while frozen"; plugin.getLogger().warning("[AC] " + plugin.auth.realName(p) + " " + reason + " - banned");
-            Bukkit.getScheduler().runTask(plugin, () -> Bukkit.getBanList(io.papermc.paper.ban.BanListType.PROFILE).addBan(p.getPlayerProfile(), reason, (java.util.Date) null, "TierNation Anticheat"));
+            Bukkit.getScheduler().runTask(plugin, () -> Bukkit.getBanList(io.papermc.paper.ban.BanListType.PROFILE).addBan(p.getPlayerProfile(), reason, (java.util.Date) null, "TiersHQ Anticheat"));
             for (Player o : Bukkit.getOnlinePlayers()) if (plugin.staffUp(o)) o.sendMessage(Component.text("[AC] ", NamedTextColor.RED, TextDecoration.BOLD).append(Component.text(plugin.auth.realName(p) + " logged out while frozen and was banned.", NamedTextColor.WHITE)));
         }
         data.remove(p.getUniqueId());

@@ -31,6 +31,8 @@ public interface Session {
     default void launched(Projectile p) {}
     /** Finished, with the players still standing where they ended. */
     default boolean over() { return false; }
+    /** Wind charge resets: true always, false never, null as in the normal game. */
+    default Boolean windResets() { return null; }
     /** The Requeue (lime dye) or Back to Lobby (red dye) button after it ended. */
     default void button(Player p, org.bukkit.Material m) {}
 }

@@ -32,10 +32,13 @@ anticheat:
   client-action: ban
   # Brand or channel names that mean a cheat client (any part of the name matches, any case).
   blocked-clients: [wurst, meteor, aristois, liquidbounce, impact, rusherhack, futureclient, inertia, boze, thunderhack, prestige, bleachhack, kamiblue, coffeeclient, aoba, nursultan, argon, doomsday, vape, novoline, sigma, salhack, phobos, konas, 3arthh4ck]
-  # Combat checks. Points fade by 15% every 20 seconds. 0 = never ban automatically, just alert staff.
+  # Combat checks. Points fade by 30% every 20 seconds. 0 = never ban automatically, just alert staff.
   combat-ban-vl: 0
-  max-reach: 3.6
-  max-cps: 20
+  # Staff only hear about a player once their points reach this.
+  alert-vl: 2
+  # Reach on top of the 0.4 blocks and the lag that are always allowed.
+  max-reach: 3.0
+  max-cps: 26
   # Logging out while frozen bans you.
   freeze-logout-ban: true
 # Cracked server: give players the skin of the premium account with their name, and allow /skin.
@@ -55,7 +58,7 @@ ranked:
   behind-online-mode-proxy: false
 
 # The bar across the top of the screen, like PvPHQ's sale bar. & colour codes. Empty for none. Staff can change it with /topbar.
-topbar: "&c❄ &f&lTIER&c&lHQ &c❄ &7| &fRanked, parties, FFA & drills &7| &ctiernationpvp.duckdns.org"
+topbar: "&c❄ &f&lTIERS&c&lHQ &c❄ &7| &fRanked, parties, FFA & drills &7| &ctiernationpvp.duckdns.org"
 # Shown at the bottom of the side panel.
 address: tiernationpvp.duckdns.org
 

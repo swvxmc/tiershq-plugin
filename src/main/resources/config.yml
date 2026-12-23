@@ -55,7 +55,7 @@ ranked:
   behind-online-mode-proxy: false
 
 # The bar across the top of the screen, like PvPHQ's sale bar. & colour codes. Empty for none. Staff can change it with /topbar.
-topbar: "&b❄ &f&lTIERNATION PVP &b❄ &7| &fRanked, FFA, bots & drills &7| &btiernationpvp.duckdns.org"
+topbar: "&c❄ &f&lTIER&c&lHQ &c❄ &7| &fRanked, parties, FFA & drills &7| &ctiernationpvp.duckdns.org"
 # Shown at the bottom of the side panel.
 address: tiernationpvp.duckdns.org
 

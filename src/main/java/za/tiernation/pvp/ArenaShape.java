@@ -547,13 +547,16 @@ public final class ArenaShape {
         "P", new String[]{"####.", "#...#", "#...#", "####.", "#....", "#....", "#...."},
         "L", new String[]{"#....", "#....", "#....", "#....", "#....", "#....", "#####"},
         "Y", new String[]{"#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."});
+    private static final java.util.Map<String, String[]> FONT2 = java.util.Map.of(
+        "H", new String[]{"#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"},
+        "Q", new String[]{".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"});
     static final java.util.Map<Long, String> LETTERS = new java.util.HashMap<>();
     static long key(int x, int y, int z) { return ((long) (x + 512) << 40) | ((long) (y + 512) << 20) | (z + 512); }
     /** A word in 5x7 letters, two blocks deep, read from spawn (looking +z): it runs from +x to -x. */
     private static void word(String text, int centreX, int baseY, int z, String front, String back) {
         int width = text.length() * 6 - 1, x0 = centreX + width / 2;
         for (int i = 0; i < text.length(); i++) {
-            String[] g = FONT.get(String.valueOf(text.charAt(i)));
+            String[] g = FONT.getOrDefault(String.valueOf(text.charAt(i)), FONT2.get(String.valueOf(text.charAt(i))));
             for (int row = 0; row < 7; row++) for (int col = 0; col < 5; col++) if (g[row].charAt(col) == '#') {
                 int x = x0 - i * 6 - col, y = baseY + 6 - row; LETTERS.put(key(x, y, z), front); LETTERS.put(key(x, y, z + 1), back);
             }
@@ -562,7 +565,7 @@ public final class ArenaShape {
     static {
         word("PLAY", -PORTAL_X - 4, 11, PORTAL_Z, "RED_CONCRETE", "RED_NETHER_BRICKS");
         word("TRAIN", PORTAL_X + 4, 11, PORTAL_Z, "LIME_CONCRETE", "GREEN_CONCRETE");
-        word("TIERNATION", 0, 30, 46, "SMOOTH_QUARTZ", "LIGHT_BLUE_CONCRETE");
+        word("TIER", 6, 30, 46, "WHITE_CONCRETE", "LIGHT_GRAY_CONCRETE"); word("HQ", -12, 30, 46, "RED_CONCRETE", "RED_NETHER_BRICKS");
     }
 
     private static String lobby(int x, int y, int z, double d) {

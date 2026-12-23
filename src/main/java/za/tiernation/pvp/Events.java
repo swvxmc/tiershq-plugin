@@ -24,7 +24,7 @@ final class Events implements Listener {
     @EventHandler public void join(PlayerJoinEvent e) {
         Player p = e.getPlayer(); plugin.profiles.of(p.getUniqueId(), p.getName()); plugin.boards.join(p); plugin.showTopBar(p); plugin.social.joined(p); plugin.toLobby(p); if (!plugin.auth.enabled()) Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) plugin.nicks.apply(p); }); Component name = plugin.roleBadge(p).append(Component.text(p.getName(), NamedTextColor.WHITE));
         e.joinMessage(Component.text("[+] ", NamedTextColor.GREEN).append(name)); p.sendMessage(Ui.line("Tip: right-click a player in spawn to duel them.", NamedTextColor.GRAY));
-        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline() && plugin.session(p) == null) Ui.title(p, Component.text("WELCOME", net.kyori.adventure.text.format.TextColor.color(0x3FA7FF), net.kyori.adventure.text.format.TextDecoration.BOLD), name, 6, 40, 12); }, 30);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline() && plugin.session(p) == null) Ui.title(p, Component.text("TIERHQ", net.kyori.adventure.text.format.TextColor.color(0xFF3B3B), net.kyori.adventure.text.format.TextDecoration.BOLD), name, 6, 40, 12); }, 30);
     }
     @EventHandler public void quit(PlayerQuitEvent e) { plugin.leave(e.getPlayer()); plugin.social.quit(e.getPlayer()); plugin.boards.quit(e.getPlayer()); e.quitMessage(Component.text("[-] ", NamedTextColor.RED).append(Component.text(e.getPlayer().getName(), NamedTextColor.GRAY))); }
     @EventHandler public void respawn(PlayerRespawnEvent e) { e.setRespawnLocation(plugin.arenas.lobby()); Bukkit.getScheduler().runTask(plugin, () -> { if (plugin.session(e.getPlayer()) == null) plugin.toLobby(e.getPlayer()); }); }

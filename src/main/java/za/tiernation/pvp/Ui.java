@@ -14,7 +14,7 @@ import org.bukkit.inventory.*;
 /** Messages, tier colours and the chest menus. */
 final class Ui {
     private Ui() {}
-    static Component line(String text, TextColor color) { return Component.text("TN ", TextColor.color(0x3FA7FF), TextDecoration.BOLD).append(Component.text(text, color).decoration(TextDecoration.BOLD, false)); }
+    static Component line(String text, TextColor color) { return Component.text("HQ ", TextColor.color(0xFF3B3B), TextDecoration.BOLD).append(Component.text(text, color).decoration(TextDecoration.BOLD, false)); }
     static Component bad(String text) { return line(text, NamedTextColor.RED); }
     static void title(Player p, Component big, Component small, int in, int stay, int out) { p.showTitle(Title.title(big, small, Title.Times.times(Duration.ofMillis(in * 50L), Duration.ofMillis(stay * 50L), Duration.ofMillis(out * 50L)))); }
     /** The same colours as the TierNation Tagger mod. */

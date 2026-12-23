@@ -19,7 +19,7 @@ final class Boards {
     void join(Player p) {
         Scoreboard b = Bukkit.getScoreboardManager().getNewScoreboard(); boards.put(p.getUniqueId(), b); shown.remove(p.getUniqueId()); health.remove(p.getUniqueId());
         Objective hp = b.registerNewObjective("tn_health", Criteria.DUMMY, Component.text("❤", NamedTextColor.RED)); hp.setDisplaySlot(DisplaySlot.BELOW_NAME);
-        Objective side = b.registerNewObjective("tn_side", Criteria.DUMMY, Component.text("TIERNATION", BLUE, TextDecoration.BOLD).append(Component.text(" PVP", NamedTextColor.WHITE, TextDecoration.BOLD))); side.numberFormat(NumberFormat.blank());
+        Objective side = b.registerNewObjective("tn_side", Criteria.DUMMY, Component.text("TIER", NamedTextColor.WHITE, TextDecoration.BOLD).append(Component.text("HQ", TextColor.color(0xFF3B3B), TextDecoration.BOLD))); side.numberFormat(NumberFormat.blank());
         for (Player o : Bukkit.getOnlinePlayers()) { team(b, o, plugin.badge(o)); hp.getScore(o.getName()).setScore(points(o)); }
         p.setScoreboard(b);
     }

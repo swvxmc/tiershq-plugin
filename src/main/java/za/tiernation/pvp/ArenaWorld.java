@@ -16,7 +16,7 @@ public final class ArenaWorld {
     private final BitSet used = new BitSet(); private final Random random = new Random();
 
     /** Raise this whenever the shapes change, so old saved chunks are never mixed with new maps. */
-    private static final int MAPS = 9;
+    private static final int MAPS = 10;
 
     public ArenaWorld(String name) {
         world = new WorldCreator(name + "_v" + MAPS).generator(new Generator()).generateStructures(false).createWorld();
@@ -42,6 +42,8 @@ public final class ArenaWorld {
         List<Integer> free = new ArrayList<>();
         for (int s = dojo ? RANKED_SLOTS + 1 : 1, end = dojo ? RANKED_SLOTS + DOJO_SLOTS : RANKED_SLOTS; s <= end; s++) if (!used.get(s) && (dojo || (want != null ? theme(s) == want : theme(s).grass() == grass))) free.add(s);
         if (free.isEmpty()) return null;
+        // The mace gamemodes play on Contour Stadium whenever one is free.
+        if (!dojo && grass && want == null) { List<Integer> stadium = free.stream().filter(s -> theme(s) == Theme.STADIUM).toList(); if (!stadium.isEmpty()) free = new ArrayList<>(stadium); }
         int slot = dojo ? free.get(0) : free.get(random.nextInt(free.size()));
         used.set(slot); return new Arena(slot);
     }
@@ -124,7 +126,7 @@ public final class ArenaWorld {
         @Override public void generateNoise(WorldInfo info, Random random, int chunkX, int chunkZ, ChunkData data) {
             int slot = slotAt(chunkX * 16 + 8, chunkZ * 16 + 8);
             if (slot < 0) return;
-            Theme theme = theme(slot); int ox = chunkX * 16 - centreX(slot), oz = chunkZ * 16 - centreZ(slot), r = ArenaShape.radius(theme) + 4;
+            Theme theme = theme(slot); int ox = chunkX * 16 - centreX(slot), oz = chunkZ * 16 - centreZ(slot), r = theme == Theme.STADIUM ? ArenaShape.STADIUM_OUTER : ArenaShape.radius(theme) + 4;
             if (Math.abs(ox + 8) > r + 8 || Math.abs(oz + 8) > r + 8) return;
             for (int bx = 0; bx < 16; bx++) for (int bz = 0; bz < 16; bz++) for (int y = ArenaShape.MIN_Y; y <= ArenaShape.MAX_Y; y++) {
                 String name = ArenaShape.block(theme, ox + bx, y, oz + bz);

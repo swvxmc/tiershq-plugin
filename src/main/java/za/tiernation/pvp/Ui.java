@@ -156,7 +156,7 @@ final class Ui {
         p.openInventory(m.inv);
     }
     static final Map<ArenaShape.Theme, Material> MAPS = new LinkedHashMap<>();
-    static { MAPS.put(ArenaShape.Theme.COLOSSEUM, Material.CHISELED_SANDSTONE); MAPS.put(ArenaShape.Theme.FROST, Material.BLUE_ICE); MAPS.put(ArenaShape.Theme.FORGE, Material.GILDED_BLACKSTONE); MAPS.put(ArenaShape.Theme.GROVE, Material.MOSSY_STONE_BRICKS); MAPS.put(ArenaShape.Theme.SKY, Material.QUARTZ_BRICKS); MAPS.put(ArenaShape.Theme.MEADOW, Material.GRASS_BLOCK); MAPS.put(ArenaShape.Theme.DOWNS, Material.MOSS_BLOCK); }
+    static { MAPS.put(ArenaShape.Theme.STADIUM, Material.GRASS_BLOCK); MAPS.put(ArenaShape.Theme.COLOSSEUM, Material.CHISELED_SANDSTONE); MAPS.put(ArenaShape.Theme.FROST, Material.BLUE_ICE); MAPS.put(ArenaShape.Theme.FORGE, Material.GILDED_BLACKSTONE); MAPS.put(ArenaShape.Theme.GROVE, Material.MOSSY_STONE_BRICKS); MAPS.put(ArenaShape.Theme.SKY, Material.QUARTZ_BRICKS); MAPS.put(ArenaShape.Theme.MEADOW, Material.GRASS_BLOCK); MAPS.put(ArenaShape.Theme.DOWNS, Material.MOSS_BLOCK); }
     static void duelSetup(TierNationPvP plugin, Player p, Player t, String kit, ArenaShape.Theme map, int rounds) {
         Menu m = new Menu(kit + " vs " + t.getName(), 5); int slot = 0;
         java.util.function.BiConsumer<ArenaShape.Theme, Integer> go = (x, r) -> { p.playSound(p, Sound.UI_BUTTON_CLICK, 0.5f, 1.3f); duelSetup(plugin, p, t, kit, x, Math.clamp(r, 1, 100)); };

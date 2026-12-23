@@ -7,13 +7,13 @@ package za.tiernation.pvp;
  */
 public final class ArenaShape {
     public enum Theme {
-        COLOSSEUM("Sunfall Colosseum"), FROST("Frosthold"), FORGE("Ember Forge"), GROVE("Verdant Ruins"), SKY("Skybreak Citadel"), MEADOW("Rolling Meadow"), DOWNS("Windy Downs"),
+        COLOSSEUM("Sunfall Colosseum"), FROST("Frosthold"), FORGE("Ember Forge"), GROVE("Verdant Ruins"), SKY("Skybreak Citadel"), MEADOW("Rolling Meadow"), DOWNS("Windy Downs"), STADIUM("Contour Stadium"),
         DOJO("Training Dojo"), LOBBY("Lobby");
         public final String title;
         Theme(String title) { this.title = title; }
-        public static final int RANKED_COUNT = 7;
+        public static final int RANKED_COUNT = 8;
         /** Open, slightly bumpy grass: where the mace gamemodes are played. */
-        public boolean grass() { return this == MEADOW || this == DOWNS; }
+        public boolean grass() { return this == MEADOW || this == DOWNS || this == STADIUM; }
     }
 
     /** Playable radius of the grass maps for the mace gamemodes (about 200 blocks across). */
@@ -42,7 +42,7 @@ public final class ArenaShape {
         if (y < MIN_Y || y > MAX_Y) return null;
         int r = radius(t);
         double d = Math.sqrt((double) x * x + (double) z * z);
-        if (d > r + 3) return null;
+        if (d > (t == Theme.STADIUM ? STADIUM_OUTER : r + 3)) return null;
         if (t.ordinal() < Theme.RANKED_COUNT) {
             String pod = pod(t, x, y, z);
             if (pod != null) return pod;
@@ -55,11 +55,12 @@ public final class ArenaShape {
             case SKY -> sky(x, y, z, d);
             case MEADOW -> meadow(x, y, z, d, 81);
             case DOWNS -> meadow(x, y, z, d, 181);
+            case STADIUM -> stadium(x, y, z, d);
             case DOJO -> dojo(x, y, z, d);
             case LOBBY -> lobby(x, y, z, d);
         };
         // An invisible wall keeps pearls, wind charges and elytra inside.
-        if (s == null && y > 0 && d > (t == Theme.LOBBY ? r : r + 1)) return "BARRIER";
+        if (s == null && y > 0 && d > (t == Theme.LOBBY ? r : r + 1) && d <= r + 3) return "BARRIER";
         return s;
     }
 
@@ -240,6 +241,77 @@ public final class ArenaShape {
     }
 
     /** Small bumps everywhere, one block at a time, with hills only at the very edge. */
+    /* ---------- Contour Stadium: after PvPHQ's mace map ---------- */
+    /** How far the stands and the trees behind them reach. */
+    public static final int STADIUM_OUTER = 142;
+    static final int WALL_TOP = 10, STANDS_FROM = 101, STANDS_TO = 126, CROWN = 129;
+    static final double[] SUMMIT = {-20, 50};
+    private static final double[][] STADIUM_TREES = scatter(46, 132, 140, 9, 505);
+    /**
+     * Rolling hills in one-block steps (the step sides show dirt, which draws the brown contour lines), one big hill to the
+     * north with three huts on top, and a bowl rising to the wall. Low under the drop rooms.
+     */
+    static int stadiumHeight(int x, int z) {
+        double d = Math.hypot(x, z);
+        double h = 26 * Math.exp(-(sq(x - SUMMIT[0]) + sq(z - SUMMIT[1])) / (2 * 21 * 21))
+            + 11 * Math.exp(-(sq(x - 46) + sq(z + 44)) / (2 * 15 * 15))
+            + 8 * Math.exp(-(sq(x + 54) + sq(z + 28)) / (2 * 13 * 13))
+            + 5 * Math.exp(-(sq(x - 62) + sq(z - 30)) / (2 * 10 * 10))
+            + noise(x, z, 13, 611) * 2.2 + noise(x, z, 7, 612) * 0.8;
+        double k = Math.max(0, (d - 78) / 21.0); h += k * k * 6;
+        int out = (int) Math.floor(h);
+        if (Math.abs(Math.abs(x) - POD_X) < 8 && Math.abs(z) < 8) out = Math.min(out, 4); // open air under the drop rooms
+        return Math.max(0, out);
+    }
+    private static String stadium(int x, int y, int z, double d) {
+        if (y < -5) return null;
+        double a = angle(x, z);
+        if (d <= 99.5) {
+            int h = stadiumHeight(x, z);
+            if (y < h - 3) return "STONE"; if (y < h) return "DIRT"; if (y == h) return "GRASS_BLOCK";
+            // three little huts on the summit
+            for (int i = 0; i < 3; i++) {
+                int hx = (int) SUMMIT[0] + new int[]{-5, 1, 6}[i], hz = (int) SUMMIT[1] + new int[]{1, -4, 2}[i], base = stadiumHeight(hx, hz);
+                int ax = Math.abs(x - hx), az = Math.abs(z - hz), dy = y - base;
+                if (ax <= 1 && az <= 1 && dy >= 1 && dy <= 2) return ax == 1 || az == 1 ? (dy == 1 && x == hx && z - hz == -1 ? null : "SPRUCE_PLANKS") : null;
+                if (ax <= 2 && az <= 2 && dy == 3) return ax == 2 || az == 2 ? "SPRUCE_SLAB" : "SPRUCE_PLANKS";
+                if (ax <= 1 && az <= 1 && dy == 4) return "SPRUCE_SLAB";
+            }
+            return null;
+        }
+        // the field wall: dark with a yellow rim
+        if (d <= STANDS_FROM) return y <= WALL_TOP ? (y == WALL_TOP ? "YELLOW_CONCRETE" : y == WALL_TOP - 1 ? "BLACK_CONCRETE" : "POLISHED_BLACKSTONE_BRICKS") : null;
+        String facing = Math.abs(x) > Math.abs(z) ? (x > 0 ? "east" : "west") : (z > 0 ? "south" : "north");
+        if (d <= STANDS_TO) {
+            int row = (int) (d - STANDS_FROM), top = WALL_TOP + 1 + row;
+            if (y > top) return null; if (y < -5) return null;
+            boolean aisle = frac(a * 28 / (2 * Math.PI)) < 0.045;
+            if (y == top) return aisle ? "QUARTZ_STAIRS[facing=" + facing + ",half=bottom]" : "SPRUCE_STAIRS[facing=" + facing + ",half=bottom]";
+            if (y >= top - 1) return aisle ? "QUARTZ_BLOCK" : "SPRUCE_PLANKS";
+            return y > WALL_TOP ? "STRIPPED_SPRUCE_WOOD" : "POLISHED_BLACKSTONE_BRICKS";
+        }
+        // the crown: a dark wall with arches along the top of the stands, battlements on top
+        int standsTop = WALL_TOP + 1 + (STANDS_TO - STANDS_FROM);
+        if (d <= CROWN) {
+            int over = y - standsTop;
+            if (y < -5 || over > 11) return null;
+            if (over <= 0) return "POLISHED_BLACKSTONE_BRICKS";
+            double seg = frac(a * 64 / (2 * Math.PI)); boolean arch = over >= 1 && over <= 6 && Math.abs(seg - 0.5) < 0.28 - Math.max(0, over - 4) * 0.09;
+            if (over == 11) return seg < 0.5 ? "POLISHED_DEEPSLATE" : null;
+            if (arch && d > CROWN - 1.6) return null;
+            if (arch) return d < STANDS_TO + 1.2 && over == 1 ? "LANTERN" : null;
+            return over == 7 || over == 10 ? "DEEPSLATE_TILES" : "DEEPSLATE_BRICKS";
+        }
+        // spruce trees outside
+        for (double[] p : STADIUM_TREES) {
+            double q = Math.hypot(x - p[0], z - p[1]); if (q > 5) continue;
+            int base = 0, top = base + 22 + (int) (p[2] * 12);
+            if (q < 0.8 && y <= top - 2 && y >= base) return "SPRUCE_LOG";
+            double rad = (top - y) * 0.28; if (y > base + 6 && y <= top && q < Math.max(0.6, Math.min(4.5, rad)) && ((y + (int) (p[3] * 3)) % 3 != 0 || q < 1.5)) return "SPRUCE_LEAVES[persistent=true]";
+        }
+        return d < CROWN + 3 && y <= 0 && y >= -5 ? "GRASS_BLOCK" : null;
+    }
+
     private static int bumps(int x, int z, double d, int seed) {
         double k = Math.max(0, (d - 82) / (GRASS_RADIUS - 82));
         return (int) (noise(x, z, 11, seed) * 2.6 + noise(x, z, 5, seed + 1) * 1.5) + (int) (k * k * 12 + k * noise(x, z, 6, seed + 2) * 4);
@@ -261,7 +333,7 @@ public final class ArenaShape {
         return null;
     }
     /** Height of the ground at a spot, so nobody is ever put inside a bump. */
-    public static int ground(Theme t, int x, int z) { for (int y = 25; y > 0; y--) { String b = block(t, x, y, z); if (b != null && !b.endsWith("LEAVES") && !SOFT.contains(b)) return y; } return 0; }
+    public static int ground(Theme t, int x, int z) { for (int y = 45; y > 0; y--) { String b = block(t, x, y, z); if (b != null && !b.endsWith("LEAVES") && !SOFT.contains(b)) return y; } return 0; }
     static final java.util.Set<String> SOFT = java.util.Set.of("SHORT_GRASS", "POPPY", "DANDELION", "OXEYE_DAISY");
 
     private static String sky(int x, int y, int z, double d) {
@@ -488,8 +560,8 @@ public final class ArenaShape {
     /** The same dunes, plus slopes that climb towards the edge. */
     static int hill(int x, int z, double d, int height, int seed) { double k = Math.max(0, (d - 50) / (RADIUS - 50)); return roll(x, z, d, seed) + (int) (k * k * height + k * noise(x, z, 6, seed + 50) * 4); }
     private static boolean band(double d, double at) { return Math.abs(d - at) < 0.8; }
-    private static double sq(double v) { return v * v; }
     private static double angle(int x, int z) { double a = Math.atan2(z, x); return a < 0 ? a + Math.PI * 2 : a; }
+    private static double sq(double v) { return v * v; }
     private static double frac(double v) { return v - Math.floor(v); }
     private static boolean star(double a, int points, double d, double inner) {
         double t = Math.abs(frac(a * points / (2 * Math.PI)) - 0.5) * 2; // 0 at the tip line, 1 between tips

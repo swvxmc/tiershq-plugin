@@ -121,7 +121,7 @@ public final class Match implements Session {
         Ui.title(a, Ui.banner("VICTORY", NamedTextColor.GOLD, "\u2605"), forfeit ? Component.text("They left · Teleporting to lobby...", NamedTextColor.GRAY) : away, 2, 50, 8);
         if (b.isOnline()) Ui.title(b, Ui.banner("DEFEAT", NamedTextColor.RED, "\u2620"), forfeit ? Component.text("You left", NamedTextColor.GRAY) : away, 2, 50, 8);
         if (!forfeit) for (Player p : players) if (p.isOnline()) p.sendMessage(Ui.score("Final Score: ", score[index(p)], score[1 - index(p)], null));
-        a.playSound(a, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1, 1);
+        a.playSound(a, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1, 1); a.playSound(a, Sound.ITEM_GOAT_HORN_SOUND_0, 1, 1); if (b.isOnline()) b.playSound(b, Sound.ITEM_GOAT_HORN_SOUND_3, 1, 1); // winner: ponder, loser: feel
         for (Player p : players) if (p.isOnline() && plugin.session(p) == this) { ghost(p); var i = p.getInventory(); i.setItem(0, Ui.hotbar(Material.LIME_DYE, "Requeue", (ranked ? "Ranked " : "") + kit + " again")); i.setItem(8, Ui.hotbar(Material.RED_DYE, "Back to Lobby", "Go to spawn now")); i.setHeldItemSlot(0); }
         if (ranked) { plugin.rate(a, b, kit); for (Player p : players) if (!(forfeit && p.equals(b))) plugin.requeue(p, kit); }
     }

@@ -74,6 +74,7 @@ public final class TeamFight implements Session {
         for (Player p : here()) {
             boolean w = won != null && won.equals(team.get(p));
             Ui.title(p, Ui.banner(w ? "VICTORY" : "DEFEAT", w ? NamedTextColor.GOLD : NamedTextColor.RED, w ? "★" : "☠"), Component.text(who + " won", NamedTextColor.WHITE), 2, 60, 8);
+            p.playSound(p, w ? Sound.ITEM_GOAT_HORN_SOUND_0 : Sound.ITEM_GOAT_HORN_SOUND_3, 1, 1);
             Match.ghost(p); p.getInventory().setItem(8, Ui.hotbar(Material.RED_DYE, "Back to Lobby", "Go to spawn now"));
         }
         tell(Ui.line(who + " won the " + name + ".", NamedTextColor.GOLD));

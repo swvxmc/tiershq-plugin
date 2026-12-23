@@ -138,7 +138,8 @@ final class Events implements Listener {
     }
 
     /** Punching in the drop cage: both players ready skips the countdown. */
-    @EventHandler public void punch(PlayerAnimationEvent e) { if (e.getAnimationType() == PlayerAnimationType.ARM_SWING && plugin.session(e.getPlayer()) instanceof Match m) m.punch(e.getPlayer()); }
+    @EventHandler public void punch(PlayerAnimationEvent e) { if (e.getAnimationType() != PlayerAnimationType.ARM_SWING) return; Session s = plugin.session(e.getPlayer()); if (s instanceof Match m) m.punch(e.getPlayer()); else if (s instanceof Training t) t.swing(); }
+    @EventHandler public void slotChange(PlayerItemHeldEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t) t.slot(); }
 
     /* ---------- hands and menus ---------- */
     @EventHandler public void interact(PlayerInteractEvent e) {

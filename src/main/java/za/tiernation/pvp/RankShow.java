@@ -44,7 +44,7 @@ record RankShow(Kind kind, String from, String to, int oldElo, int elo) {
         TextComponent.Builder out = Component.text();
         if (kind != Kind.PLACED) out.append(Component.text(from, TextColor.lerp(fade, DARK, colour(from)))).append(Component.text(kind == Kind.RANK_UP ? " \u25B2 " : " \u25BC ", TextColor.lerp(fade, DARK, kind == Kind.RANK_UP ? NamedTextColor.GREEN : NamedTextColor.RED)));
         if (kind == Kind.PLACED || t >= start + 10) out.append(Component.text(to.toUpperCase(Locale.ROOT), Style.style(TextColor.lerp(fade, DARK, colour(to)), TextDecoration.BOLD)));
-        return out.append(Component.text("  " + points + " Elo", TextColor.lerp(fade, DARK, NamedTextColor.GRAY))).build();
+        return out.append(Component.text("  " + points + " Elo", TextColor.lerp(fade, DARK, WHITE))).build();
     }
 
     void play(TierNationPvP plugin, Player p) {

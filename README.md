@@ -3,7 +3,7 @@
 Paper plugin for Minecraft 1.21.11 (Java 21). Website tiers in game, ranked 1v1s with a drop start, bots and drills.
 
 ## Install
-1. Put `TierNationPvP-1.4.0.jar` in the server's `plugins` folder and restart (don't use /reload).
+1. Put `TierNationPvP-1.5.0.jar` in the server's `plugins` folder and restart (don't use /reload).
 2. Keep `online-mode=true` in `server.properties`. Ranked stays off on cracked servers.
 3. Use a server of its own: everyone who joins is sent to the PvP lobby with a cleared inventory.
 4. In game, as an operator: `/tier allow <player>` for each member who should show their website tier.

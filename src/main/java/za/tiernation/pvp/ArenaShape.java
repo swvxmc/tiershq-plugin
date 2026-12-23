@@ -16,12 +16,14 @@ public final class ArenaShape {
         public boolean grass() { return this == MEADOW || this == DOWNS; }
     }
 
-    /** Playable radius of the big arenas (about 200 blocks across). */
-    public static final int RADIUS = 99;
+    /** Playable radius of the grass maps for the mace gamemodes (about 200 blocks across). */
+    public static final int GRASS_RADIUS = 99;
+    /** Playable radius of every other arena (about 130 blocks across). */
+    public static final int RADIUS = 66;
     public static final int LOBBY_RADIUS = 44;
     public static final int SMALL_RADIUS = 24;
     /** The fighting floor inside this radius is completely flat. */
-    public static final int FLAT = 48;
+    public static final int FLAT = 42;
     /** Drop rooms hang here: x = +/- POD_X, floor at y = POD_Y. */
     public static final int POD_X = 32, POD_Y = 36, POD_HALF = 3;
     public static final int MIN_Y = -30, MAX_Y = 76;
@@ -33,7 +35,7 @@ public final class ArenaShape {
         return y == POD_Y && Math.abs(Math.abs(x) - POD_X) < POD_HALF && Math.abs(z) < POD_HALF;
     }
 
-    public static int radius(Theme t) { return t == Theme.DOJO ? SMALL_RADIUS : t == Theme.LOBBY ? LOBBY_RADIUS : RADIUS; }
+    public static int radius(Theme t) { return t == Theme.DOJO ? SMALL_RADIUS : t == Theme.LOBBY ? LOBBY_RADIUS : t.grass() ? GRASS_RADIUS : RADIUS; }
 
     /** Block name at a local position, or null for air. */
     public static String block(Theme t, int x, int y, int z) {
@@ -99,34 +101,34 @@ public final class ArenaShape {
         }
         return out.toArray(double[][]::new);
     }
-    private static final double[][] SPIKES = scatter(46, 56, 95, 9, 105), ICE_ROCKS = scatter(20, 51, 82, 12, 205), VENTS = scatter(26, 53, 84, 11, 305), TREES = scatter(44, 60, 94, 10, 405), RUINS = scatter(16, 53, 84, 15, 505);
+    private static final double[][] SPIKES = scatter(24, 48, 63, 8, 105), ICE_ROCKS = scatter(9, 49, 56, 11, 205), VENTS = scatter(9, 47, 50, 12, 305), GROVE_TREES = scatter(24, 50, 62, 9, 405), RUINS = scatter(7, 50, 56, 14, 505),
+        TREES = scatter(44, 60, 94, 10, 405);
 
     private static String colosseum(int x, int y, int z, double d) {
         double a = angle(x, z);
         if (y < -5) return null;
         if (y < 0) return d <= RADIUS + 1 ? "SANDSTONE" : null;
-        if (d <= 76) {
+        if (d <= 47) {
             if (y == 0) {
                 if (d < 4) return "GOLD_BLOCK";
-                if (d < 6 || band(d, 24) || band(d, 47) || band(d, 70)) return "RED_TERRACOTTA";
-                if (d < 47 && star(a, 8, d, 23)) return "ORANGE_TERRACOTTA";
-                if (d > 48 && d < 69 && Math.abs(frac(a * 24 / (2 * Math.PI)) - 0.5) < 0.05) return "RED_SANDSTONE";
+                if (d < 6 || band(d, 21) || band(d, 40)) return "RED_TERRACOTTA";
+                if (d < 40 && star(a, 8, d, 20)) return "ORANGE_TERRACOTTA";
+                if (d > 41 && d < 47 && Math.abs(frac(a * 24 / (2 * Math.PI)) - 0.5) < 0.05) return "RED_SANDSTONE";
                 return noise(x, z, 9, 1) > 0.55 ? "SMOOTH_SANDSTONE" : "CUT_SANDSTONE";
             }
-            // Ruined arcs for cover, and an outer ring of columns.
-            if (d > 56 && d < 58.4) { double seg = frac(a * 10 / (2 * Math.PI)); int top = 2 + (int) (hash((int) (a * 10 / (2 * Math.PI)), 61) * 4 + noise(x, z, 4, 62) * 3); if (seg > 0.3 && seg < 0.72 && y <= top) return hash(x * 7 + y * 3 + z, 63) > 0.75 ? "CHISELED_SANDSTONE" : "CUT_SANDSTONE"; }
-            double[] c = spoke(x, z, 32, 72);
+            // A ring of columns in front of the seats.
+            double[] c = spoke(x, z, 24, 45);
             if (c[0] < 1.7) return y < 12 ? "QUARTZ_PILLAR" : y == 12 ? "CHISELED_SANDSTONE" : y == 13 ? "GOLD_BLOCK" : null;
             return null;
         }
-        int step = d < 78 ? 5 : 5 + (int) ((d - 78) / 1.5);
-        if (d <= 95) {
+        int step = d < 49 ? 5 : 5 + (int) ((d - 49) / 1.5);
+        if (d <= 62) {
             if (y < step) return y == step - 1 ? ((step & 1) == 0 ? "SMOOTH_SANDSTONE" : "SMOOTH_RED_SANDSTONE") : "SANDSTONE";
-            if (y == step && Math.floorMod((int) Math.floor(a * 64 / (2 * Math.PI)), 8) == 0) return "RED_WOOL";
+            if (y == step && Math.floorMod((int) Math.floor(a * 48 / (2 * Math.PI)), 8) == 0) return "RED_WOOL";
             return null;
         }
         if (d <= RADIUS + 1 && y <= 36) {
-            double seg = Math.abs(frac(a * 48 / (2 * Math.PI)) - 0.5) * 2;
+            double seg = Math.abs(frac(a * 32 / (2 * Math.PI)) - 0.5) * 2;
             int arch = y >= 21 && y <= 33 ? y - 21 : -1;
             if (arch >= 0 && seg < 0.55 && arch < 9 - seg * 5) return null;
             if (y == 36) return seg < 0.5 ? "CHISELED_SANDSTONE" : null;
@@ -136,17 +138,17 @@ public final class ArenaShape {
     }
 
     private static String frost(int x, int y, int z, double d) {
-        int h = hill(x, z, d, 17, 2);
+        int h = hill(x, z, d, 13, 2);
         if (y < -5) return null;
         if (y < h - 2) return d <= RADIUS + 1 ? "STONE" : null;
-        if (y < h) return d <= RADIUS + 1 ? "DIRT" : null;
+        if (y < h) return d <= RADIUS + 1 ? "SNOW_BLOCK" : null;
         if (y == h) {
             if (d > RADIUS + 1) return null;
             if (d < 5) return "LIGHT_BLUE_CONCRETE";
-            if (band(d, 26) || band(d, 46)) return "CYAN_CONCRETE";
+            if (band(d, 22) || band(d, 40)) return "CYAN_CONCRETE";
             double v = noise(x, z, 13, 3);
-            if (d < 80 && Math.abs(v - 0.5) < 0.03) return "LIGHT_BLUE_CONCRETE";
-            return d > 70 && noise(x, z, 7, 4) > 0.68 ? "STONE" : v > 0.72 ? "WHITE_CONCRETE" : "SNOW_BLOCK";
+            if (d < 53 && Math.abs(v - 0.5) < 0.03) return "LIGHT_BLUE_CONCRETE";
+            return d > 46 && noise(x, z, 7, 4) > 0.68 ? "STONE" : v > 0.72 ? "WHITE_CONCRETE" : "SNOW_BLOCK";
         }
         if (d < FLAT) return null;
         for (double[] p : SPIKES) {
@@ -162,24 +164,24 @@ public final class ArenaShape {
     private static String forge(int x, int y, int z, double d) {
         if (y < -5 || d > RADIUS + 1) return null;
         double a = angle(x, z);
-        if (d >= 86 && d < 93) { // glowing moat under glass: bright, but nobody can burn in it
+        if (d >= 53 && d < 60) { // glowing moat under glass: bright, but nobody can burn in it
             if (y < -2) return "BLACKSTONE";
             if (y < 0) return "LAVA";
             if (y == 0) return "ORANGE_STAINED_GLASS";
-            double[] c = spoke(x, z, 22, 89.5);
+            double[] c = spoke(x, z, 16, 56.5);
             return c[0] < 2.6 && y < 38 - c[0] * 2 ? (y % 6 == 0 ? "GILDED_BLACKSTONE" : "POLISHED_BASALT") : null;
         }
-        if (d >= 93) {
+        if (d >= 60) {
             int top = 24 + (int) (noise(x, z, 6, 11) * 14);
             if (y >= top) return null;
-            if (Math.abs(frac(a * 15 / (2 * Math.PI)) - 0.5) < 0.045 && y > 0 && d < 94.5) return "SHROOMLIGHT";
+            if (Math.abs(frac(a * 15 / (2 * Math.PI)) - 0.5) < 0.045 && y > 0 && d < 61.5) return "SHROOMLIGHT";
             return noise(x + y * 3, z - y * 2, 4, 12) > 0.6 ? "BASALT" : "BLACKSTONE";
         }
-        int h = d < 80 ? roll(x, z, d, 9) : (int) (roll(x, z, 80, 9) * (86 - d) / 6);
+        int h = d < 48 ? roll(x, z, d, 9) : (int) (roll(x, z, 48, 9) * (53 - d) / 5);
         if (y < h) return "BLACKSTONE";
         if (y == h) {
             if (d < 6) return d < 3 ? "SHROOMLIGHT" : "GILDED_BLACKSTONE";
-            if (band(d, 18) || band(d, 38)) return "POLISHED_BLACKSTONE";
+            if (band(d, 18) || band(d, 34)) return "POLISHED_BLACKSTONE";
             double v = noise(x, z, 11, 13);
             if (Math.abs(v - 0.5) < 0.02) return "CRYING_OBSIDIAN";
             if (d > FLAT) return v > 0.6 ? "BASALT" : v < 0.3 ? "DEEPSLATE_TILES" : "BLACKSTONE";
@@ -202,19 +204,19 @@ public final class ArenaShape {
         if (y == h) {
             if (d > RADIUS + 1) return null;
             if (d < 7) return d < 3 ? "MOSSY_COBBLESTONE" : "MOSSY_STONE_BRICKS";
-            boolean road = d < 80 && (Math.abs(z) < 2.5 + noise(x, z, 5, 23) || Math.abs(x) < 2 + noise(x, z, 5, 24)) || Math.abs(d - 26) < 1.3 || Math.abs(d - 50) < 1.3;
+            boolean road = d < 53 && (Math.abs(z) < 2.5 + noise(x, z, 5, 23) || Math.abs(x) < 2 + noise(x, z, 5, 24)) || Math.abs(d - 22) < 1.3 || Math.abs(d - 40) < 1.3;
             if (road) return hash(x * 31 + z, 24) > 0.45 ? "STONE_BRICKS" : "MOSSY_STONE_BRICKS";
             return noise(x, z, 12, 22) > 0.63 ? "MOSS_BLOCK" : "GRASS_BLOCK";
         }
         if (d < FLAT) return null;
-        double[] c = spoke(x, z, 24, 54);
+        double[] c = spoke(x, z, 18, 45);
         if (c[0] < 1.7) { int top = h + 3 + (int) (hash((int) c[1], 25) * 12); if (y < top) return hash(y * 7 + x * 3 + z, 26) > 0.5 ? "STONE_BRICKS" : "MOSSY_STONE_BRICKS"; }
         for (double[] p : RUINS) { // corners of old houses
             double dx = x - p[0], dz = z - p[1]; if (Math.abs(dx) > 5 || Math.abs(dz) > 5) continue;
             boolean wall = p[2] > 0.5 ? dx == -4 && Math.abs(dz) <= 4 || dz == 4 && Math.abs(dx) <= 4 : dx == 4 && Math.abs(dz) <= 4 || dz == -4 && Math.abs(dx) <= 4;
             if (wall && y - h <= 1 + (int) (noise((int) (x + p[0]), z, 3, 68) * 5) && !(y - h <= 2 && (dx == 0 || dz == 0))) return hash(x * 3 + y * 11 + z * 5, 69) > 0.55 ? "MOSSY_COBBLESTONE" : "STONE_BRICKS";
         }
-        for (double[] p : TREES) {
+        for (double[] p : GROVE_TREES) {
             double q = Math.hypot(x - p[0], z - p[1]); if (q > 7) continue;
             int tx = (int) p[0], tz = (int) p[1], base = hill(tx, tz, Math.hypot(tx, tz), 13, 21), th = 9 + (int) (p[2] * 7);
             if (q < 1.3 && y <= base + th) return "OAK_LOG";
@@ -226,11 +228,11 @@ public final class ArenaShape {
 
     /** Small bumps everywhere, one block at a time, with hills only at the very edge. */
     private static int bumps(int x, int z, double d, int seed) {
-        double k = Math.max(0, (d - 82) / (RADIUS - 82));
+        double k = Math.max(0, (d - 82) / (GRASS_RADIUS - 82));
         return (int) (noise(x, z, 11, seed) * 2.6 + noise(x, z, 5, seed + 1) * 1.5) + (int) (k * k * 12 + k * noise(x, z, 6, seed + 2) * 4);
     }
     private static String meadow(int x, int y, int z, double d, int seed) {
-        if (y < -5 || d > RADIUS + 1) return null;
+        if (y < -5 || d > GRASS_RADIUS + 1) return null;
         int h = bumps(x, z, d, seed);
         if (y < h - 3) return "STONE"; if (y < h) return "DIRT";
         if (y == h) return seed > 100 && noise(x, z, 15, seed + 3) > 0.66 ? "MOSS_BLOCK" : "GRASS_BLOCK";
@@ -258,16 +260,16 @@ public final class ArenaShape {
         if (y == 0) {
             if (d > RADIUS + 1) return null;
             if (d < 4.5) return "SEA_LANTERN";
-            if (band(d, 16) || band(d, 46) || band(d, 74)) return "GOLD_BLOCK";
-            if (d < 46 && star(a, 6, d, 30)) return "DARK_PRISMARINE";
-            if (d > 47 && d < 74 && Math.abs(frac(a * 12 / (2 * Math.PI)) - 0.5) < 0.06) return "DARK_PRISMARINE";
-            return d < 74 ? ((x >> 1) + (z >> 1) & 1) == 0 ? "SMOOTH_QUARTZ" : "QUARTZ_BRICKS" : "PRISMARINE_BRICKS";
+            if (band(d, 14) || band(d, 40) || band(d, 50)) return "GOLD_BLOCK";
+            if (d < 40 && star(a, 6, d, 26)) return "DARK_PRISMARINE";
+            if (d > 41 && d < 50 && Math.abs(frac(a * 12 / (2 * Math.PI)) - 0.5) < 0.06) return "DARK_PRISMARINE";
+            return d < 50 ? ((x >> 1) + (z >> 1) & 1) == 0 ? "SMOOTH_QUARTZ" : "QUARTZ_BRICKS" : "PRISMARINE_BRICKS";
         }
-        if (d > 58 && d < 60.5) { double seg = frac(a * 12 / (2 * Math.PI)); if (seg > 0.18 && seg < 0.82 && Math.abs(seg - 0.5) > 0.08 && y <= 3) return y == 3 ? "DARK_PRISMARINE" : "QUARTZ_BRICKS"; }
-        double[] c = spoke(x, z, 20, 80);
+        if (d > 45.5 && d < 47.5) { double seg = frac(a * 12 / (2 * Math.PI)); if (seg > 0.18 && seg < 0.82 && Math.abs(seg - 0.5) > 0.08 && y <= 3) return y == 3 ? "DARK_PRISMARINE" : "QUARTZ_BRICKS"; }
+        double[] c = spoke(x, z, 14, 54);
         if (c[0] < 2.4 && y <= 22) return y == 22 || y == 1 ? "GOLD_BLOCK" : "QUARTZ_PILLAR";
-        if (Math.abs(d - 80) < 2 && (y == 23 || y == 24)) return y == 24 ? "PRISMARINE_BRICKS" : "SMOOTH_QUARTZ";
-        double[] tall = spoke(x, z, 10, 93);
+        if (Math.abs(d - 54) < 2 && (y == 23 || y == 24)) return y == 24 ? "PRISMARINE_BRICKS" : "SMOOTH_QUARTZ";
+        double[] tall = spoke(x, z, 7, 61);
         if (tall[0] < 4) { double top = 46 - tall[0] * 5; if (y < top) return y % 8 == 0 ? "DARK_PRISMARINE" : "QUARTZ_BRICKS"; }
         if (d > RADIUS - 1 && d <= RADIUS + 1 && y <= 3) return y == 3 && Math.floorMod((int) Math.floor(a * 100 / Math.PI), 2) == 0 ? null : "QUARTZ_BRICKS";
         return null;
@@ -362,7 +364,7 @@ public final class ArenaShape {
     /** Gentle dunes outside the flat middle: never steeper than a jump. */
     static int roll(int x, int z, double d, int seed) { if (d <= FLAT) return 0; double k = Math.min(1, (d - FLAT) / 14); return (int) (k * noise(x, z, 14, seed) * 6); }
     /** The same dunes, plus slopes that climb towards the edge. */
-    static int hill(int x, int z, double d, int height, int seed) { double k = Math.max(0, (d - 74) / (RADIUS - 74)); return roll(x, z, d, seed) + (int) (k * k * height + k * noise(x, z, 6, seed + 50) * 4); }
+    static int hill(int x, int z, double d, int height, int seed) { double k = Math.max(0, (d - 50) / (RADIUS - 50)); return roll(x, z, d, seed) + (int) (k * k * height + k * noise(x, z, 6, seed + 50) * 4); }
     private static boolean band(double d, double at) { return Math.abs(d - at) < 0.8; }
     private static double sq(double v) { return v * v; }
     private static double angle(int x, int z) { double a = Math.atan2(z, x); return a < 0 ? a + Math.PI * 2 : a; }

@@ -52,7 +52,7 @@ public final class StunBot implements Session {
         if (!arena.inside(player.getLocation())) { player.setFallDistance(0); player.teleport(spot(-6, -90)); }
         if (!bot.isValid() || !arena.inside(bot.getLocation())) { bot.teleport(spot(6, 90)); bot.setVelocity(new Vector()); }
         if (clock % 10 == 0) player.sendActionBar(Component.text("Streak: ", NamedTextColor.GRAY).append(Component.text(streak, NamedTextColor.GREEN)).append(Component.text("  |  Difficulty: ", NamedTextColor.GRAY)).append(Component.text(Training.LEVELS[level], new NamedTextColor[]{NamedTextColor.GREEN, NamedTextColor.YELLOW, NamedTextColor.RED}[level]))
-            .append(Component.text("  |  Reset (", NamedTextColor.GRAY)).append(Component.keybind("key.swapOffhand", NamedTextColor.WHITE)).append(Component.text(")", NamedTextColor.GRAY)));
+            .append(Component.text("  |  Reset (F)", NamedTextColor.GRAY)));
         Vector to = player.getLocation().toVector().subtract(bot.getLocation().toVector()); double flat = Math.hypot(to.getX(), to.getZ());
         float yaw = (float) Math.toDegrees(Math.atan2(-to.getX(), to.getZ())); bot.setRotation(yaw, (float) -Math.toDegrees(Math.atan2(to.getY(), Math.max(0.1, flat)))); bot.setBodyYaw(yaw);
         if (cooldown > 0) cooldown--; if (special > 0) special--; if (attack > 0 && --attack == 0 && !diving) { hold(Material.NETHERITE_SPEAR); shield(true); }

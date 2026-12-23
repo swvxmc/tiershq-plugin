@@ -41,7 +41,7 @@ public final class Training implements Session {
     private final ThreadLocalRandom random = ThreadLocalRandom.current();
     private final BossBar bar = BossBar.bossBar(Component.empty(), 1, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
     private LivingEntity target; private boolean ready, over; private int clock = -60, score, misses, idle;
-    private int lunges, swapped, lastLunge = -1000, lastSwap = -1000, swingAt = -1000, streak, bestStreak, popAt = -1000; private double swingSpeed; private boolean airborne, finished, waiting; private final List<Location> islands = new ArrayList<>();
+    private int kill = -1000, lunges, swapped, lastLunge = -1000, lastSwap = -1000, swingAt = -1000, streak, bestStreak, popAt = -1000; private double swingSpeed; private boolean airborne, finished, waiting; private final List<Location> islands = new ArrayList<>();
     private int strafe = 1, strafeFor; private int totemWait, want = -1, flip = 40, broke = -100; private boolean guard; private long popped; private double totemTotal;
 
     Training(TierNationPvP plugin, ArenaWorld.Arena arena, Player player, Mode mode, int level) {
@@ -120,7 +120,7 @@ public final class Training implements Session {
             case TOTEM, POT -> {}
             case RACE -> { inv.setItem(0, Kits.item(Material.NETHERITE_SWORD, 1)); inv.setItem(1, lungeSpear()); }
             case LUNGE_MACE -> { inv.setItem(0, lungeSpear()); inv.setItem(1, Kits.item("mace:Y5,U3")); if (level == 2) inv.setItem(2, Kits.item("netherite_axe:S5,U3")); effects(); }
-            case DTAP -> { inv.setItem(0, lungeSpear()); inv.setItem(1, Kits.item("netherite_sword:S5,U3")); effects(); }
+            case DTAP -> { inv.setItem(0, lungeSpear()); inv.setItem(1, Kits.item("mace:Y5,U3")); effects(); }
             case BACKSTAB -> { inv.setItem(0, Kits.item("mace:Y5,U3")); inv.setItem(1, lungeSpear()); effects(); }
             default -> inv.setItem(0, Kits.item(Material.DIAMOND_SWORD, 1));
         }
@@ -143,7 +143,8 @@ public final class Training implements Session {
         target = arena.world().spawn(arena.at(0.5, 1, 4.5, 180), Mannequin.class, m -> {
             m.setImmovable(mode != Mode.TRACK); m.setPersistent(false); m.setDescription(null); m.customName(Component.text("Target", NamedTextColor.RED)); m.setCustomNameVisible(true);
             if (mode == Mode.STUN || mode == Mode.SHIELD || mode == Mode.BACKSTAB || mode == Mode.LUNGE_MACE && level == 2) m.getEquipment().setItemInOffHand(new ItemStack(Material.SHIELD));
-            if (mode == Mode.DTAP) m.getEquipment().setItemInMainHand(new ItemStack(Material.TOTEM_OF_UNDYING));
+            if (mode == Mode.DTAP) { m.getEquipment().setItemInMainHand(new ItemStack(Material.MACE)); m.getEquipment().setItemInOffHand(new ItemStack(Material.SHIELD)); }
+            if (mode == Mode.LUNGE_MACE) m.setGravity(false);
             if (mode == Mode.BACKSTAB || mode == Mode.LUNGE_MACE || mode == Mode.DTAP) m.customName(Component.text(mode == Mode.BACKSTAB ? "Backstab Bot" : mode == Mode.DTAP ? "D-Tap Bot" : "Lunge Mace Bot", NamedTextColor.LIGHT_PURPLE));
         });
         if (mode == Mode.STUN || mode == Mode.BACKSTAB || mode == Mode.LUNGE_MACE && level == 2) guard(true);
@@ -171,7 +172,7 @@ public final class Training implements Session {
         if (clock < 0) { if (clock % 20 == 0) Ui.title(player, Component.text(-clock / 20, NamedTextColor.YELLOW), Component.text(mode.about, NamedTextColor.GRAY), 0, 22, 4); return; }
         if (clock == 0) { Ui.title(player, Component.text("GO!", NamedTextColor.GREEN), Component.empty(), 0, 12, 6); if (mode == Mode.TOTEM) totemWait = 20; }
         if (mode == Mode.TRACK) strafeTarget();
-        switch (mode) { case TOTEM -> totem(); case HOTBAR -> hotbar(); case POT -> potion(); case STUN, SHIELD -> shield(); case RACE -> race(); case BACKSTAB -> backstab(); case LUNGE_MACE -> { if (level == 2) shield(); else face(); } case DTAP -> dtap(); default -> {} }
+        switch (mode) { case TOTEM -> totem(); case HOTBAR -> hotbar(); case POT -> potion(); case STUN, SHIELD -> shield(); case RACE -> race(); case BACKSTAB -> backstab(); case LUNGE_MACE -> { if (level == 2) shield(); else face(); if (streak > 0 && player.isOnGround() && clock - kill > 8) endStreak("Landed"); } case DTAP -> dtap(); default -> {} }
         lungeCheck();
         if (streakSign != null && target != null && target.isValid()) { streakSign.teleport(target.getLocation().add(0, 2.9, 0)); if (signHold > 0 && --signHold == 0) showStreak(null); }
         if (hitToStart()) { if (clock % 4 == 0) bar.name(Component.text(mode.title + " (" + levelName() + ")   " + (mode == Mode.RACE ? "Lunges " + lunges : "Streak " + streak))); bar.progress(1); return; } // endless: streaks, not a timer
@@ -243,19 +244,19 @@ public final class Training implements Session {
     private void lunges(int n) {
         if (!islands.isEmpty()) { Location you = player.getLocation(); double want = 6.5 * n; Location best = null; double gap = 1e9;
             for (Location l : islands) { double g = Math.abs(l.distance(you) - want) + ThreadLocalRandom.current().nextDouble(2); if (g < gap && l.distance(you) > 5) { gap = g; best = l; } }
-            if (best != null) { target.teleport(best.clone().add(0, 1, 0)); return; } }
+            if (best != null) { target.teleport(best.clone().add(0, mode == Mode.LUNGE_MACE ? 3.0 : 1, 0)); return; } } /* the lunge mace bot hovers above its island */
         Location you = player.getLocation(); double a = random.nextDouble(Math.PI * 2), d = Math.min(20, 5.5 * n);
         for (int tries = 0; tries < 30; tries++) { double x = you.getX() - arena.x + Math.cos(a) * d, z = you.getZ() - arena.z + Math.sin(a) * d; if (Math.hypot(x, z) < 20) { target.teleport(arena.at(x, 1, z, 0)); return; } a = random.nextDouble(Math.PI * 2); }
         target.teleport(arena.at(0.5, 1, 0.5, 0));
     }
     private void face() { if (target == null || !target.isValid()) return; Vector to = player.getLocation().toVector().subtract(target.getLocation().toVector()); float yaw = (float) Math.toDegrees(Math.atan2(-to.getX(), to.getZ())); target.setRotation(yaw, 0); if (target instanceof Mannequin m) m.setBodyYaw(yaw); }
     /** The bot always faces you with its shield up; land and the streak is over. */
-    private void backstab() { face(); if (target != null && !target.isHandRaised()) target.startUsingItem(EquipmentSlot.OFF_HAND); if (airborne && player.isOnGround() && clock - broke > 6) endStreak("Landed"); }
+    private void backstab() { if (!airborne) face(); /* once you're up it stops turning, so you can get behind it */ if (target != null && !target.isHandRaised()) target.startUsingItem(EquipmentSlot.OFF_HAND); if (airborne && player.isOnGround() && clock - broke > 6) endStreak("Landed"); }
     /** The totem: popped by the first hit, back after a moment if you don't follow up. */
-    private void dtap() { face(); int window = new int[]{16, 10, 6}[level];
+    private void dtap() { face(); int window = new int[]{40, 30, 22}[level];
         if (popAt > 0 && player.isOnGround() && clock - popAt > 3) { endStreak("Landed"); totemBack(); }
         else if (popAt > 0 && clock - popAt > window) { endStreak("Too slow"); totemBack(); } }
-    private void totemBack() { if (target instanceof Mannequin m) m.getEquipment().setItemInMainHand(new ItemStack(Material.TOTEM_OF_UNDYING)); }
+    private void totemBack() { if (target != null) target.getWorld().playSound(target.getLocation(), Sound.ITEM_ARMOR_EQUIP_GOLD, 0.6f, 1.2f); }
     private void strafeTarget() {
         if (target == null || !target.isValid()) return;
         if (--strafeFor <= 0) { strafe = -strafe; strafeFor = random.nextInt(18 - level * 4, 40 - level * 8); }
@@ -327,16 +328,19 @@ public final class Training implements Session {
                 Material with = player.getInventory().getItemInMainHand().getType();
                 if (level == 2 && guard) { if (with.name().endsWith("_AXE")) { guard(false); broke = clock; target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BREAK, 1, 1); player.sendActionBar(Component.text("Shield down. Mace now!", NamedTextColor.YELLOW)); } else { e.setCancelled(true); target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1, 1); miss("Shielded: axe it first"); } return; }
                 if (with != Material.MACE) { miss("Finish with the mace"); return; }
-                if (clock - lastLunge > 50) { miss("Lunge in first"); return; }
+                if (player.isOnGround()) { miss("Get in the air: lunge up to it"); return; }
+                player.setVelocity(player.getVelocity().setY(0.95)); player.setFallDistance(0); kill = clock; /* the smash bounces you up for the next one */
                 point(1); streak++; bestStreak = Math.max(bestStreak, streak); showStreak(null); player.sendActionBar(Component.text("Streak " + streak, NamedTextColor.GREEN));
                 Bukkit.getScheduler().runTask(plugin, () -> { if (!over && target != null) { lunges(level + 1); if (level == 2) guard(true); } });
             }
             case DTAP -> {
                 if (player.getInventory().getItemInMainHand().getType() != Material.NETHERITE_SPEAR && popAt < 0) { miss("Pop the totem with the spear"); return; }
-                if (popAt < 0) { popAt = clock; target.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, target.getLocation().add(0, 1, 0), 40, 0.4, 0.6, 0.4, 0.4); target.getWorld().playSound(target.getLocation(), Sound.ITEM_TOTEM_USE, 0.8f, 1.2f); if (target instanceof Mannequin m) m.getEquipment().setItemInMainHand(null); player.sendActionBar(Component.text("Totem popped! Hit again!", NamedTextColor.YELLOW)); return; }
+                if (popAt < 0) { popAt = clock; player.setVelocity(player.getVelocity().setY(0.9)); /* the spear hit sends you up: finish it with the mace before you land */ target.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, target.getLocation().add(0, 1, 0), 40, 0.4, 0.6, 0.4, 0.4); target.getWorld().playSound(target.getLocation(), Sound.ITEM_TOTEM_USE, 0.8f, 1.2f); player.sendActionBar(Component.text("Totem popped! Mace it before you land!", NamedTextColor.YELLOW)); return; }
+                if (player.getInventory().getItemInMainHand().getType() != Material.MACE) { miss("Finish with the mace"); return; }
+                if (player.isOnGround()) { miss("In the air!"); return; }
                 int gap = clock - popAt; popAt = -1000; point(1); streak++; bestStreak = Math.max(bestStreak, streak); showStreak(null); Match.burst(target.getLocation());
                 player.sendActionBar(Component.text("D-TAP  " + gap * 50 + " ms · streak " + streak, NamedTextColor.GREEN));
-                Bukkit.getScheduler().runTask(plugin, () -> { if (!over && target != null) { away(); if (target instanceof Mannequin m) m.getEquipment().setItemInMainHand(new ItemStack(Material.TOTEM_OF_UNDYING)); } });
+                Bukkit.getScheduler().runTask(plugin, () -> { if (!over && target != null) { away(); } });
             }
             case BACKSTAB -> {
                 e.setCancelled(true);

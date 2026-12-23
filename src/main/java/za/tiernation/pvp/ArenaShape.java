@@ -354,9 +354,27 @@ public final class ArenaShape {
             s = house(x, y, z, cx, cz, wide ? 4 : deep ? 3 : 4, wide ? 3 : 4, k + 3, deep ? 0 : Integer.signum(cx), deep ? Integer.signum(cz) : 0); if (s != null) return s;
         }
         s = palms(x, y, z); if (s != null) return s;
+        // Gentle bumps on the grass and dunes on the beach, never higher than a step, and never under a house or stall.
+        int h = bump(x, z, d, side);
+        if (y <= h) return y < h ? d > ISLAND - 5.5 ? "SAND" : "DIRT" : d > ISLAND - 5.5 + noise(x, z, 5, 94) * 2 ? "SAND" : noise(x, z, 4, 73) > 0.62 ? "MOSS_BLOCK" : "GRASS_BLOCK";
+        if (y == h + 1 && h > 0 && d < ISLAND - 6 && hash(x * 91 + z * 37, 74) > 0.86) return hash(x * 17 + z, 75) > 0.5 ? "SHORT_GRASS" : "POPPY";
         if (y == 1 && d < 41 && !path && side > 4 && hash(x * 91 + z * 37, 74) > 0.86) return hash(x * 17 + z, 75) > 0.5 ? "SHORT_GRASS" : hash(x + z * 13, 76) > 0.5 ? "POPPY" : "DANDELION";
         return null;
     }
+    /** How many blocks the ground rises at this spot: 0, 1 or now and then 2. Streets, the square and buildings stay flat. */
+    static int bump(int x, int z, double d, int side) {
+        if (d < 30 || d > ISLAND - 1.5 || side <= 4 || built(x, z)) return 0;
+        double edge = Math.min(1, Math.min(d - 30, ISLAND - 1.5 - d) / 4); return Math.clamp((int) Math.floor((noise(x, z, 7, 97) * 3.2 - 0.9) * edge), 0, 2);
+    }
+    /** Inside or right next to a house or a market stall. */
+    private static boolean built(int x, int z) {
+        for (int sx = -1; sx <= 1; sx += 2) for (int sz = -1; sz <= 1; sz += 2) if (near(x, z, 25 * sx, 25 * sz, 7, 6) || near(x, z, 34 * sx, 14 * sz, 6, 5) || near(x, z, 14 * sx, 34 * sz, 5, 6)) return true;
+        for (int k = 0; k < 12; k++) { double ha = Math.toRadians(15 + 30 * k); if (near(x, z, (int) Math.round(Math.cos(ha) * 53), (int) Math.round(Math.sin(ha) * 53), 6, 6)) return true; }
+        int along = Math.max(Math.abs(x), Math.abs(z)), across = Math.min(Math.abs(x), Math.abs(z));
+        for (int at : new int[]{31, 38, 45, 52, 59}) if (Math.abs(along - at) <= 3 && across >= 3 && across <= 9) return true;
+        return false;
+    }
+    private static boolean near(int x, int z, int cx, int cz, int hx, int hz) { return Math.abs(x - cx) <= hx && Math.abs(z - cz) <= hz; }
     private static String rock(int x, int y, int z, double d) { double depth = 4 + Math.max(0, 1 - d / (LOBBY_RADIUS + 1)) * 30 + noise(x, z, 5, 71) * 5; return -y < depth ? noise(x + y, z, 4, 72) > 0.62 ? "MOSSY_COBBLESTONE" : "STONE" : null; }
     /** Wooden piers out along the four streets, with posts, rope rails, lanterns and a flag at the end. */
     private static String pier(int x, int y, int z, double d, int ax, int az) {

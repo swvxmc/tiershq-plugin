@@ -15,7 +15,7 @@ public final class Profiles {
         public String role; /** armour piece to "pattern:material" */ public Map<String, String> trims = new HashMap<>(); /** kit to: which kit slot sits in each inventory slot, -1 for none */ public Map<String, int[]> layouts = new HashMap<>(); public Map<String, Ffa> ffa = new HashMap<>();
         public Settings settings() { return settings == null ? settings = new Settings() : settings; } }
     /** What a player picked in the settings menu. */
-    public static final class Settings { public boolean duels = true, spectators = true, requeue = false, lobbyPlayers = true, tag = true, sidebar = true; public int time = 0, speed = 0; }
+    public static final class Settings { public boolean duels = true, spectators = true, requeue = false, lobbyPlayers = true, tag = true, sidebar = true, fly = false; public int time = 0, speed = 0; }
     public static final class Ffa { public int kills, deaths, best; }
     private static final class Data { Map<UUID, Profile> players = new HashMap<>(); Map<UUID, String> allowed = new LinkedHashMap<>(); }
     private static final ZoneId ZA = ZoneId.of("Africa/Johannesburg");

@@ -41,6 +41,7 @@ Paper plugin for Minecraft 1.21.11 (Java 21). Website tiers in game, ranked 1v1s
 - `/kits` lets players keep their own layout for every kit.
 
 ## New in 2.3
+- `/fly` in spawn. Spawn ground has gentle bumps and beach dunes.
 - Pearl catches need the pearl at least 4 blocks away, keep its momentum, and put pearls and wind charges on their normal cooldowns.
 - Leaderboards, Bot Fights and Training are NPCs in spawn; the leaderboards have their own menu with a podium.
 

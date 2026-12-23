@@ -1,5 +1,5 @@
 name: TierNationPvP
-version: 2.3.0
+version: 2.3.1
 main: za.tiernation.pvp.TierNationPvP
 api-version: '1.21.11'
 description: Website tiers in game, ranked 1v1s with a drop start, bots and drills.
@@ -11,6 +11,7 @@ commands:
   duel: { description: "Challenge a player", usage: "/duel [player] [kit] [first to]" }
   settings: { description: "Your settings" }
   restart: { description: "Restart the server and put in any waiting update", permission: tiernation.admin }
+  fly: { description: "Fly in spawn" }
   usage: { description: "CPU, memory and TPS", permission: tiernation.admin, aliases: [cpu] }
   animation: { description: "Preview a rank animation", usage: "/animation <placed|rankup|demoted>", permission: tiernation.admin }
   ffa: { description: "Free for all", usage: "/ffa [sword|axe|mace|spear_mace]" }

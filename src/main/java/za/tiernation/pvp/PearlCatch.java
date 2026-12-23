@@ -13,7 +13,7 @@ import org.bukkit.util.Vector;
  */
 final class PearlCatch {
     static final int MIN_GAP = 3, WINDOW = 12; // ticks between the pearl and the wind charge
-    static final double MIN_DISTANCE = 4; // the pearl must be this far from you when it is caught
+    static final double MIN_DISTANCE = 4, LIFT = 0.75; // the pearl must be this far from you when it is caught
     static final double SAME_LINE = Math.toRadians(14);
     private record Thrown(EnderPearl pearl, Vector aim, long tick) {}
     private final TierNationPvP plugin; private final Map<UUID, Thrown> pearls = new HashMap<>(); private long now;
@@ -36,10 +36,15 @@ final class PearlCatch {
                     Location at = pearl.getLocation(); at.setYaw(p.getLocation().getYaw()); at.setPitch(p.getLocation().getPitch());
                     Vector carry = pearl.getVelocity().clone(); if (carry.length() > 1.4) carry.normalize().multiply(1.4);
                     pearl.remove();
+                    charge.remove();
                     if (p.isOnline() && p.teleport(at, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.ENDER_PEARL)) {
-                        // You keep the pearl's momentum, then the wind charge bursts under you, and both items go on their normal cooldowns.
-                        p.setVelocity(carry); p.setFallDistance(0); p.setCooldown(Material.ENDER_PEARL, 20); p.setCooldown(Material.WIND_CHARGE, 10);
-                        charge.teleport(at.clone().add(0, -0.4, 0)); charge.explode(); p.getWorld().playSound(at, Sound.ENTITY_PLAYER_TELEPORT, 1, 1); p.getWorld().spawnParticle(Particle.PORTAL, at, 30, 0.3, 0.6, 0.3, 0.2); } else { charge.teleport(at); charge.explode(); }
+                        // You keep the pearl's speed and get the wind burst's lift on top. Sent now and again next tick, so the teleport can't wipe it.
+                        Vector go = carry.clone().setY(Math.max(carry.getY(), 0) + LIFT);
+                        p.setVelocity(go); p.setFallDistance(0); p.setCooldown(Material.ENDER_PEARL, 20); p.setCooldown(Material.WIND_CHARGE, 10);
+                        Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) p.setVelocity(go.clone().setY(go.getY() - 0.08)); });
+                        p.getWorld().playSound(at, Sound.ENTITY_PLAYER_TELEPORT, 1, 1); p.getWorld().playSound(at, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1, 1);
+                        p.getWorld().spawnParticle(Particle.GUST_EMITTER_SMALL, at.clone().add(0, -0.4, 0), 1); p.getWorld().spawnParticle(Particle.PORTAL, at, 30, 0.3, 0.6, 0.3, 0.2);
+                    }
                     cancel(); return;
                 }
                 double speed = Math.max(charge.getVelocity().length(), 1.6) + 0.15; charge.setVelocity(gap.multiply(Math.min(speed, d) / d));

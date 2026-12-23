@@ -18,7 +18,7 @@ public final class TierNationPvP extends JavaPlugin {
     record Request(UUID from, String kit, long until, ArenaShape.Theme map, int rounds) {}
     private final Map<UUID, String> requeue = new HashMap<>(); private final Map<UUID, RankShow> shows = new HashMap<>();
     final Matchmaker queue = new Matchmaker();
-    Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby;
+    Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby; Boards boards; KitEditor editor; PackServer pack; private final Map<String, Ffa> ffas = new HashMap<>();
     private final Map<UUID, Session> sessions = new HashMap<>(); private final Set<Session> running = new LinkedHashSet<>();
     private final Map<UUID, Request> requests = new HashMap<>(); private final Map<String, List<Long>> ratedPairs = new HashMap<>();
     private boolean waitingForArena;
@@ -31,20 +31,21 @@ public final class TierNationPvP extends JavaPlugin {
         feed = new TierFeed(getConfig().getString("website", "https://mctiernation.duckdns.org"), getDataFolder().toPath().resolve("tiers-cache.json")); feed.loadCache();
         arenas = new ArenaWorld(getConfig().getString("world", "tiernation_pvp"));
         kits.instantLunge = getConfig().getBoolean("combat.no-spear-cooldown", false); if (getConfig().getBoolean("combat.attribute-swapping", true)) allowSwapping();
-        lobby = new Lobby(this); healthUnderNames();
+        lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this;
+        if (getConfig().getBoolean("pack.enabled", true)) try { pack = new PackServer(this); getLogger().info("Texture pack ready on the Minecraft port."); } catch (Exception e) { getLogger().log(java.util.logging.Level.WARNING, "The texture pack is off, so badges show as text", e); }
         getServer().getPluginManager().registerEvents(new Events(this), this);
         var timer = getServer().getScheduler();
         timer.runTaskTimer(this, () -> { for (Session s : List.copyOf(running)) try { s.tick(); } catch (RuntimeException e) { getLogger().log(java.util.logging.Level.SEVERE, "A match or drill hit an error and was closed", e); crash(s); } }, 1, 1);
-        timer.runTaskTimer(this, this::matchmake, 20, 20); timer.runTaskTimer(this, lobby::tick, 20, 4);
+        timer.runTaskTimer(this, this::matchmake, 20, 20); timer.runTaskTimer(this, lobby::tick, 20, 4); timer.runTaskTimer(this, boards::healthTick, 20, 2); timer.runTaskTimer(this, boards::panels, 20, 20);
         timer.runTaskTimer(this, () -> save(false), 1200, 1200);
         long every = 20L * Math.max(15, getConfig().getInt("tier-refresh-seconds", 60));
         timer.runTaskTimerAsynchronously(this, () -> { if (feed.refresh()) timer.runTask(this, () -> Bukkit.getOnlinePlayers().forEach(this::tag)); }, 20, every);
         getLogger().info(Kits.MODES.size() + " kits ready: " + String.join(", ", Kits.MODES.keySet().stream().map(k -> k + " " + kits.count(k)).toList()));
         timer.runTaskTimer(this, () -> getLogger().info("Usage: " + usage()), 600, 6000);
         if (!rankedOpen()) getLogger().warning("This server is in offline mode, so ranked is off: anyone could join under another player's name.");
-        Bukkit.getOnlinePlayers().forEach(this::toLobby);
+        Bukkit.getOnlinePlayers().forEach(p -> { boards.join(p); toLobby(p); });
     }
-    @Override public void onDisable() { for (Session s : List.copyOf(running)) s.abort(); running.clear(); if (lobby != null) lobby.remove(); if (profiles != null) save(true); }
+    @Override public void onDisable() { for (Session s : List.copyOf(running)) s.abort(); running.clear(); if (lobby != null) lobby.remove(); if (pack != null) pack.close(); if (profiles != null) save(true); }
     private void save(boolean now) { Runnable r = profiles.save(); if (r == null) return; if (now) r.run(); else getServer().getScheduler().runTaskAsynchronously(this, r); }
     private void crash(Session s) { running.remove(s); s.abort(); for (Player p : Bukkit.getOnlinePlayers()) if (session(p) == s) { p.sendMessage(Ui.bad("Something went wrong and this was stopped. No rating changed.")); toLobby(p); } s.arena().release(); }
 
@@ -72,15 +73,25 @@ public final class TierNationPvP extends JavaPlugin {
         if (!p.isOnline()) return;
         if (show != null) show.play(this, p);
         fresh(p, GameMode.ADVENTURE); p.teleport(arenas.lobby());
-        p.getInventory().setItem(0, Ui.icon(Material.DIAMOND_SWORD, Component.text("Play", NamedTextColor.GOLD), "Ranked and casual 1v1s"));
-        p.getInventory().setItem(1, Ui.icon(Material.NETHERITE_AXE, Component.text("Duel a player", NamedTextColor.RED), "Pick the gamemode, map and rounds"));
-        p.getInventory().setItem(2, Ui.icon(Material.TARGET, Component.text("Training", NamedTextColor.GREEN), "Bots and drills"));
-        p.getInventory().setItem(6, Ui.icon(Material.GOLD_INGOT, Component.text("Leaderboards", NamedTextColor.YELLOW), "Top 10 in every gamemode"));
-        p.getInventory().setItem(8, Ui.icon(Material.COMPARATOR, Component.text("Settings", NamedTextColor.AQUA), "Duels, tags, sky, speed and more"));
+        lobbyItems(p);
         p.getInventory().setHeldItemSlot(0); tag(p); applySettings(p);
         String again = requeue.remove(p.getUniqueId()); if (again != null && settings(p).requeue) join(p, again, true);
     }
 
+    void lobbyItems(Player p) {
+        var i = p.getInventory(); i.clear();
+        i.setItem(0, Ui.icon(Material.DIAMOND_SWORD, Component.text("Play", NamedTextColor.GOLD), "Ranked and casual 1v1s"));
+        i.setItem(1, Ui.icon(Material.NETHER_STAR, Component.text("Free for All", NamedTextColor.LIGHT_PURPLE), "Sword, Axe, Mace and Spear Mace"));
+        i.setItem(2, Ui.icon(Material.NETHERITE_AXE, Component.text("Duel a player", NamedTextColor.RED), "Pick the gamemode, map and rounds"));
+        i.setItem(3, Ui.icon(Material.ZOMBIE_HEAD, Component.text("Bot fights", NamedTextColor.DARK_GREEN), "Four levels, four gamemodes"));
+        i.setItem(4, Ui.icon(Material.TARGET, Component.text("Training", NamedTextColor.GREEN), "Drills with scores"));
+        i.setItem(6, Ui.icon(Material.BOOK, Component.text("Kit editor", NamedTextColor.AQUA), "Your own layouts and armor trims"));
+        i.setItem(7, Ui.icon(Material.GOLD_INGOT, Component.text("Leaderboards", NamedTextColor.YELLOW), "Top 10 in every gamemode"));
+        i.setItem(8, Ui.icon(Material.COMPARATOR, Component.text("Settings", NamedTextColor.AQUA), "Duels, tags, sky, speed and more"));
+    }
+    /** A role given with /role. Accounts under owners in config.yml are owner until they get another one. */
+    Role role(Player p) { Role r = Role.of(profiles.of(p.getUniqueId(), p.getName()).role); return r != null ? r : rankedOpen() && getConfig().getStringList("owners").stream().anyMatch(p.getName()::equalsIgnoreCase) ? Role.OWNER : null; }
+    Component roleBadge(Player p) { Role r = role(p); return r == null ? Component.empty() : Component.empty().append(r.badge()).append(Component.text(" ")); }
     Profiles.Settings settings(Player p) { return profiles.of(p.getUniqueId(), p.getName()).settings(); }
     void requeue(Player p, String kit) { requeue.put(p.getUniqueId(), kit); }
     void noRequeue(Player p) { requeue.remove(p.getUniqueId()); }
@@ -91,11 +102,6 @@ public final class TierNationPvP extends JavaPlugin {
     }
     /** Hiding only ever applies while both are in spawn, never in a match. */
     private void see(Player viewer, Player other) { if (session(viewer) == null && session(other) == null && !settings(viewer).lobbyPlayers) viewer.hidePlayer(this, other); else viewer.showPlayer(this, other); }
-    /** Real health under every name. The game itself keeps the number up to date. */
-    private void healthUnderNames() {
-        var board = Bukkit.getScoreboardManager().getMainScoreboard(); var old = board.getObjective("tn_health"); if (old != null) old.unregister();
-        var o = board.registerNewObjective("tn_health", org.bukkit.scoreboard.Criteria.HEALTH, Component.text("\u2764", NamedTextColor.RED)); o.setDisplaySlot(org.bukkit.scoreboard.DisplaySlot.BELOW_NAME);
-    }
     /** CPU and memory of this server and the whole PC. */
     static String usage() {
         var os = (com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean(); Runtime rt = Runtime.getRuntime(); double gb = 1024 * 1024 * 1024.0;
@@ -106,21 +112,19 @@ public final class TierNationPvP extends JavaPlugin {
     boolean everyone() { return !getConfig().getString("tiers.show", "everyone").equalsIgnoreCase("list"); }
     /** This player's website entry. Matched by account id, never by name, so nobody can wear someone else's tier. */
     TierFeed.Entry tiers(Player p) { return everyone() || profiles.allowed().containsKey(p.getUniqueId()) ? feed.get(p.getUniqueId()) : null; }
-    Component badge(Player p) {
+    Component badge(Player p) { return roleBadge(p).append(tierBadge(p)); }
+    private Component tierBadge(Player p) {
         var e = tiers(p); if (e == null || !settings(p).tag) return Component.empty();
         Session s = session(p); var t = TierFeed.best(e, s == null ? null : s.kit()); if (t != null && !Kits.MODES.containsKey(t.getKey())) t = null; if (t == null) t = TierFeed.best(e, null); if (t == null) return Component.empty();
-        String text = (e.retired().contains(t.getKey()) ? "R" : "") + t.getValue(); var lines = Component.text(e.name() + " on TierNation", NamedTextColor.GOLD);
+        var lines = Component.text(e.name() + " on TierNation", NamedTextColor.GOLD);
         for (var x : e.tiers().entrySet()) lines = lines.append(Component.text("\n" + x.getKey() + ": ", NamedTextColor.GRAY)).append(Component.text(x.getValue(), Ui.tierColor(x.getValue())));
-        return Component.empty().append(Kits.sprite(t.getKey())).append(Component.text(" " + text, Ui.tierColor(t.getValue()))).hoverEvent(HoverEvent.showText(lines)).append(Component.text(" | ", NamedTextColor.DARK_GRAY));
+        return Component.empty().append(Kits.sprite(t.getKey())).append(Component.text(e.retired().contains(t.getKey()) ? " R" : " ", NamedTextColor.GRAY)).append(Glyphs.tier(t.getValue())).hoverEvent(HoverEvent.showText(lines)).append(Component.text(" "));
     }
     /** Tab list and the name above the head. */
     void tag(Player p) {
         Component badge = badge(p); p.playerListName(badge.append(Component.text(p.getName(), NamedTextColor.WHITE)));
-        var board = Bukkit.getScoreboardManager().getMainScoreboard(); String id = "tn" + p.getUniqueId().toString().replace("-", "").substring(0, 12);
-        Team team = board.getTeam(id); if (team == null) team = board.registerNewTeam(id);
-        team.prefix(badge); team.setOption(Team.Option.COLLISION_RULE, Team.OptionStatus.ALWAYS); if (!team.hasEntry(p.getName())) team.addEntry(p.getName());
+        boards.tag(p, badge);
     }
-    void untag(Player p) { Team t = Bukkit.getScoreboardManager().getMainScoreboard().getTeam("tn" + p.getUniqueId().toString().replace("-", "").substring(0, 12)); if (t != null) t.unregister(); }
 
     /* ---------- queue, matches, ratings ---------- */
     Profiles.Rating rating(Player p, String kit) { var e = tiers(p); return profiles.rating(p.getUniqueId(), p.getName(), kit, e == null ? null : e.tiers().get(kit)); }
@@ -149,6 +153,16 @@ public final class TierNationPvP extends JavaPlugin {
         Match m = new Match(this, arena, a, b, kit, ranked, rounds); running.add(m);
         for (Player p : List.of(a, b)) { sessions.put(p.getUniqueId(), m); p.closeInventory(); applySettings(p); }
         return true;
+    }
+    private boolean busy(Player p) { if (session(p) == null) return false; p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); return true; }
+    void ffa(Player p, String kit) {
+        if (busy(p)) return; Ffa f = ffas.get(kit);
+        if (f == null || !running.contains(f)) { var arena = arenas.take(false, null, kit.endsWith("Mace")); if (arena == null) { p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment.")); return; } f = new Ffa(this, arena, kit); ffas.put(kit, f); running.add(f); }
+        queue.leave(p.getUniqueId()); p.closeInventory(); sessions.put(p.getUniqueId(), f); applySettings(p); f.add(p);
+    }
+    void bot(Player p, String kit, int level, int toWin) {
+        if (busy(p)) return; var arena = arenas.take(false, null, kit.endsWith("Mace")); if (arena == null) { p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment.")); return; }
+        queue.leave(p.getUniqueId()); p.closeInventory(); BotFight b = new BotFight(this, arena, p, kit, level, toWin); running.add(b); sessions.put(p.getUniqueId(), b); applySettings(p);
     }
     void train(Player p, Training.Mode mode, int level) {
         if (session(p) != null) { p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); return; }
@@ -181,6 +195,7 @@ public final class TierNationPvP extends JavaPlugin {
     @Override public boolean onCommand(CommandSender sender, Command command, String label, String[] a) {
         switch (command.getName()) {
             case "tier" -> { tierCommand(sender, a); return true; }
+            case "role" -> { roleCommand(sender, a); return true; }
             case "top" -> { String kit = a.length == 0 ? "Sword" : Kits.find(String.join("", a)); if (kit == null) return kitHelp(sender); sender.sendMessage(Ui.line("Top " + kit, NamedTextColor.GOLD)); int n = 0; for (var pr : profiles.top(kit, 10)) { var r = pr.ratings.get(kit); sender.sendMessage(Component.text(++n + ". " + pr.name + "  " + r.elo + "  " + Elo.rank(r.elo) + "  " + r.wins + "W " + r.losses + "L", NamedTextColor.GRAY)); } if (n == 0) sender.sendMessage(Component.text("Nobody has played ranked " + kit + " yet.", NamedTextColor.GRAY)); return true; }
             default -> {}
         }
@@ -188,10 +203,15 @@ public final class TierNationPvP extends JavaPlugin {
         switch (command.getName()) {
             case "play" -> { if (a.length == 0) { if (session(p) == null) Ui.play(this, p); else p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); } else { boolean casual = a[a.length - 1].equalsIgnoreCase("casual"); String kit = Kits.find(String.join("", casual ? Arrays.copyOf(a, a.length - 1) : a)); if (kit == null) return kitHelp(p); join(p, kit, !casual); } }
             case "train" -> { if (session(p) == null) Ui.train(this, p); else p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); }
+            case "ffa" -> { if (a.length == 0) { if (!busy(p)) Ui.ffa(this, p); } else { String kit = Kits.find(String.join("", a)); if (kit == null || !Ffa.KITS.contains(kit)) p.sendMessage(Ui.bad("FFA has " + String.join(", ", Ffa.KITS) + ".")); else ffa(p, kit); } }
+            case "bot" -> { if (a.length == 0) { if (!busy(p)) Ui.bot(this, p, 3); break; } int level = Math.max(0, List.of(Bot.LEVELS).stream().map(x -> x.toLowerCase(Locale.ROOT)).toList().indexOf(a.length > 1 ? a[1].toLowerCase(Locale.ROOT) : "easy")); String kit = Kits.find(a[0]); if (kit == null || !Ffa.KITS.contains(kit)) p.sendMessage(Ui.bad("/bot <sword|axe|mace|spear_mace> [easy|medium|hard|expert]")); else bot(p, kit, level, 3); }
+            case "kits" -> { if (!busy(p)) editor.list(p); }
+            case "trims" -> { if (!busy(p)) editor.trims(p, 0, null); }
+            case "pack" -> { if (pack == null) p.sendMessage(Ui.bad("The texture pack is off.")); else pack.offer(p); }
             case "leave" -> { noRequeue(p); leave(p); }
             case "settings" -> { if (session(p) == null) Ui.settings(this, p); else p.sendMessage(Ui.bad("Change settings in spawn.")); }
             case "animation" -> {
-                RankShow s = switch (a.length == 0 ? "" : a[0].toLowerCase(Locale.ROOT)) { case "placed" -> new RankShow(RankShow.Kind.PLACED, "LT5", "MT4", 1000, 1248); case "rankup" -> new RankShow(RankShow.Kind.RANK_UP, "MT3", "HT3", 1452, 1466); case "demoted" -> new RankShow(RankShow.Kind.DEMOTED, "HT4", "MT4", 1283, 1271); default -> null; };
+                RankShow s = switch (a.length == 0 ? "" : a[0].toLowerCase(Locale.ROOT)) { case "placed" -> new RankShow(RankShow.Kind.PLACED, "LT5", "MT4", 1000, 1248); case "rankup" -> new RankShow(RankShow.Kind.RANK_UP, "HT4", "LT3", 1334, 1351); case "demoted" -> new RankShow(RankShow.Kind.DEMOTED, "HT4", "MT4", 1283, 1271); default -> null; };
                 if (s == null) p.sendMessage(Ui.bad("/animation <placed|rankup|demoted>")); else if (session(p) != null) p.sendMessage(Ui.bad("Try it in spawn.")); else s.play(this, p);
             }
             case "usage" -> p.sendMessage(Ui.line(usage(), NamedTextColor.AQUA));
@@ -232,11 +252,18 @@ public final class TierNationPvP extends JavaPlugin {
         String kit = a.length < 2 ? null : Kits.find(String.join("", Arrays.copyOfRange(a, 1, a.length)));
         if (kit == null) { p.sendMessage(Ui.bad("/tnkit <load|save|reset> <kit>")); return; }
         try { switch (a[0].toLowerCase(Locale.ROOT)) {
-            case "load" -> { if (session(p) != null) { p.sendMessage(Ui.bad("Leave your match first.")); return; } p.setGameMode(GameMode.CREATIVE); kits.give(p, kit); p.sendMessage(Ui.line("Change your inventory, then /tnkit save " + Kits.id(kit), NamedTextColor.GREEN)); }
+            case "load" -> { if (session(p) != null) { p.sendMessage(Ui.bad("Leave your match first.")); return; } p.setGameMode(GameMode.CREATIVE); kits.giveOriginal(p, kit); p.sendMessage(Ui.line("Change your inventory, then /tnkit save " + Kits.id(kit), NamedTextColor.GREEN)); }
             case "save" -> { if (session(p) != null) { p.sendMessage(Ui.bad("Leave your match first.")); return; } kits.save(kit, p); p.sendMessage(Ui.line(kit + " kit saved.", NamedTextColor.GREEN)); toLobby(p); }
             case "reset" -> { kits.reset(kit); p.sendMessage(Ui.line(kit + " kit is back to default.", NamedTextColor.GREEN)); }
             default -> p.sendMessage(Ui.bad("/tnkit <load|save|reset> <kit>"));
         } } catch (java.io.IOException e) { p.sendMessage(Ui.bad("Could not save the kit. Check the console.")); getLogger().log(java.util.logging.Level.WARNING, "Saving kit failed", e); }
+    }
+    private void roleCommand(CommandSender s, String[] a) {
+        Role r = a.length < 2 ? null : Role.of(a[1]); boolean none = a.length > 1 && a[1].equalsIgnoreCase("none"); Player t = a.length == 0 ? null : Bukkit.getPlayerExact(a[0]);
+        if (a.length < 2 || r == null && !none) { s.sendMessage(Ui.bad("/role <player> <" + String.join("|", Arrays.stream(Role.values()).map(Role::id).toList()) + "|none>")); return; }
+        UUID id = t != null ? t.getUniqueId() : profiles.find(a[0]); if (id == null) { s.sendMessage(Ui.bad(a[0] + " has never joined this server.")); return; }
+        var pr = profiles.of(id, null); pr.role = none ? null : r.id(); profiles.touch(); save(false); if (t != null) { tag(t); if (r != null) t.sendMessage(Ui.line("Your rank is now ", NamedTextColor.GREEN).append(r.badge())); }
+        s.sendMessage(Ui.line(pr.name + (none ? " has no rank now." : " is now "), NamedTextColor.GREEN).append(none ? Component.empty() : r.badge()));
     }
     private void tierCommand(CommandSender s, String[] a) {
         String sub = a.length == 0 ? "" : a[0].toLowerCase(Locale.ROOT); var list = profiles.allowed();
@@ -267,6 +294,8 @@ public final class TierNationPvP extends JavaPlugin {
             case "tnkit" -> a.length == 1 ? List.of("load", "save", "reset") : Kits.MODES.keySet().stream().map(Kits::id).toList();
             case "tier" -> a.length == 1 ? List.of("show", "allow", "remove", "list", "reload") : a[0].equalsIgnoreCase("show") ? List.of("everyone", "list") : a[0].equalsIgnoreCase("remove") ? List.copyOf(profiles.allowed().values()) : null;
             case "animation" -> List.of("placed", "rankup", "demoted");
+            case "role" -> a.length == 1 ? null : java.util.stream.Stream.concat(Arrays.stream(Role.values()).map(Role::id), java.util.stream.Stream.of("none")).toList();
+            case "ffa" -> Ffa.KITS.stream().map(Kits::id).toList(); case "bot" -> a.length == 1 ? Ffa.KITS.stream().map(Kits::id).toList() : List.of("easy", "medium", "hard", "expert");
             case "stats", "spectate" -> null;
             default -> List.of();
         };

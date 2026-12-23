@@ -19,4 +19,14 @@ public interface Session {
     boolean active(Player p);
     boolean building();
     String kit();
+    /** Is this entity a target or bot of this session? */
+    default boolean owns(Entity e) { return false; }
+    /** The player is about to hit something. Runs before vanilla damage; return true to stop it. */
+    default boolean attacked(Player p, Entity e) { return !active(p); }
+    /** Vanilla worked out a hit on one of our targets or bots. */
+    default void hit(Player p, org.bukkit.event.entity.EntityDamageByEntityEvent e) { e.setCancelled(true); }
+    /** Label and value pairs for the side panel. */
+    default java.util.List<String[]> info(Player p) { return java.util.List.of(); }
+    default void botDied() {}
+    default void launched(Projectile p) {}
 }

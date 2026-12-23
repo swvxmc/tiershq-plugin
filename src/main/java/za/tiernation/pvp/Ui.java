@@ -19,6 +19,7 @@ final class Ui {
     static void title(Player p, Component big, Component small, int in, int stay, int out) { p.showTitle(Title.title(big, small, Title.Times.times(Duration.ofMillis(in * 50L), Duration.ofMillis(stay * 50L), Duration.ofMillis(out * 50L)))); }
     /** The same colours as the TierNation Tagger mod. */
     static TextColor tierColor(String tier) { return TextColor.color(switch (tier) { case "HT1" -> 0xFFD700; case "LT1" -> 0xFFA928; case "HT2" -> 0xFF5C5C; case "LT2" -> 0xE0707A; case "HT3" -> 0xB07CFF; case "LT3" -> 0x8F9DFF; case "HT4" -> 0x55C7FF; case "LT4" -> 0x5ED6C2; case "HT5" -> 0xB5BCC4; default -> 0x8A9099; }); }
+    static Component plain(String text, TextColor color) { return Component.text(text, color).decoration(TextDecoration.ITALIC, false); }
     static ItemStack icon(Material m, Component name, String... lore) {
         ItemStack i = new ItemStack(m);
         i.editMeta(meta -> { meta.displayName(name.decoration(TextDecoration.ITALIC, false)); meta.lore(Arrays.stream(lore).map(l -> (Component) Component.text(l, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)).toList()); meta.addItemFlags(ItemFlag.values()); });
@@ -26,8 +27,9 @@ final class Ui {
     }
 
     static final class Menu implements InventoryHolder {
-        final Inventory inv; final Map<Integer, Consumer<ClickType>> clicks = new HashMap<>();
-        Menu(String title, int rows) { inv = Bukkit.createInventory(this, rows * 9, Component.text(title)); }
+        /** Set while the player is moving a kit around: closing saves it. quiet: another editor page opens next. */
+        String editor; boolean quiet; final Inventory inv; final Map<Integer, Consumer<ClickType>> clicks = new HashMap<>();
+        Menu(String title, int rows) { inv = Bukkit.createInventory(this, rows * 9, Component.text(Glyphs.caps(title))); }
         void put(int slot, ItemStack item, Consumer<ClickType> click) { inv.setItem(slot, item); if (click != null) clicks.put(slot, click); }
         @Override public Inventory getInventory() { return inv; }
     }
@@ -47,18 +49,33 @@ final class Ui {
         p.openInventory(m.inv);
     }
     static void train(TierNationPvP plugin, Player p) {
-        Training.Mode[] modes = Training.Mode.values(); Menu m = new Menu("Training", modes.length);
-        Material[] dye = {Material.LIME_DYE, Material.YELLOW_DYE, Material.RED_DYE}; NamedTextColor[] color = {NamedTextColor.GREEN, NamedTextColor.YELLOW, NamedTextColor.RED};
-        for (int row = 0; row < modes.length; row++) {
-            Training.Mode mode = modes[row]; m.put(row * 9 + 1, icon(mode.icon, Component.text(mode.title, NamedTextColor.GOLD), mode.about), null);
-            for (int level = 0; level < 3; level++) {
-                int lv = level; var best = plugin.profiles.of(p.getUniqueId(), p.getName()).drills.get(mode.name() + ":" + level);
-                boolean today = best != null && java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg")).toString().equals(best.on);
-                String[] lore = mode == Training.Mode.BOT ? new String[]{"Click to fight"} : new String[]{"Today: " + (today ? (int) best.day : "-"), "All-time: " + (best == null ? "-" : (int) best.all), "Click to start"};
-                m.put(row * 9 + 3 + level * 2, icon(dye[level], Component.text(Training.LEVELS[level], color[level]), lore), c -> { p.closeInventory(); plugin.train(p, mode, lv); });
-            }
+        Menu m = new Menu("Training", 4); int n = 0;
+        for (Training.Mode mode : Training.Mode.values()) m.put(10 + n % 7 + n++ / 7 * 9, icon(mode.icon, Component.text(mode.title, NamedTextColor.GOLD), mode.about, "", "Click to pick a level"), c -> drill(plugin, p, mode));
+        m.put(31, icon(Material.ZOMBIE_HEAD, Component.text("Bot fights", NamedTextColor.GREEN), "A full match against a bot"), c -> bot(plugin, p, 3)); p.openInventory(m.inv);
+    }
+    private static final Material[] DYE = {Material.LIME_DYE, Material.YELLOW_DYE, Material.RED_DYE, Material.PURPLE_DYE}; private static final NamedTextColor[] LEVEL = {NamedTextColor.GREEN, NamedTextColor.YELLOW, NamedTextColor.RED, NamedTextColor.LIGHT_PURPLE};
+    static void drill(TierNationPvP plugin, Player p, Training.Mode mode) {
+        Menu m = new Menu(mode.title, 3); m.put(4, icon(mode.icon, Component.text(mode.title, NamedTextColor.GOLD), mode.about), null);
+        for (int level = 0; level < 3; level++) {
+            int lv = level; var best = plugin.profiles.of(p.getUniqueId(), p.getName()).drills.get(mode.name() + ":" + level); boolean today = best != null && java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg")).toString().equals(best.on);
+            m.put(11 + level * 2, icon(DYE[level], Component.text(Training.LEVELS[level], LEVEL[level]), "Today: " + (today ? (int) best.day : "-"), "All-time: " + (best == null ? "-" : (int) best.all), "", "Click to start"), c -> { p.closeInventory(); plugin.train(p, mode, lv); });
         }
+        m.put(22, icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> train(plugin, p)); p.openInventory(m.inv);
+    }
+    static void bot(TierNationPvP plugin, Player p, int rounds) {
+        Menu m = new Menu("Bot fights", 6);
+        for (int row = 0; row < Ffa.KITS.size(); row++) {
+            String kit = Ffa.KITS.get(row); m.put(row * 9 + 1, icon(Kits.MODES.get(kit).icon(), Component.text(kit, NamedTextColor.GOLD)), null);
+            for (int level = 0; level < 4; level++) { int lv = level; m.put(row * 9 + 3 + level, icon(DYE[level], Component.text(Bot.LEVELS[level], LEVEL[level]), kit + ", first to " + rounds, "Click to fight"), c -> plugin.bot(p, kit, lv, rounds)); }
+        }
+        int[] quick = {1, 3, 5, 10, 25}; for (int i = 0; i < quick.length; i++) { int q = quick[i]; m.put(47 + i, icon(Material.CLOCK, Component.text("First to " + q, q == rounds ? NamedTextColor.GREEN : NamedTextColor.GOLD)), c -> bot(plugin, p, q)); }
         p.openInventory(m.inv);
+    }
+    static void ffa(TierNationPvP plugin, Player p) {
+        Menu m = new Menu("Free for All", 3); int slot = 10;
+        for (String kit : Ffa.KITS) { var s = plugin.profiles.of(p.getUniqueId(), p.getName()).ffa.get(kit); int in = 0; for (Player o : Bukkit.getOnlinePlayers()) if (plugin.session(o) instanceof Ffa f && f.kit().equals(kit)) in++;
+            m.put(slot, icon(Kits.MODES.get(kit).icon(), Component.text(kit, NamedTextColor.GOLD), "Playing now: " + in, "", "Kills " + (s == null ? 0 : s.kills) + ", deaths " + (s == null ? 0 : s.deaths), "Best streak " + (s == null ? 0 : s.best), "", "Click to join"), c -> plugin.ffa(p, kit)); slot += 2; }
+        m.put(22, icon(Material.BOOK, Component.text("Kit editor", NamedTextColor.AQUA), "Click to edit your kits"), c -> plugin.editor.list(p)); p.openInventory(m.inv);
     }
 
     /* ---------- settings ---------- */
@@ -74,6 +91,7 @@ final class Ui {
         m.put(14, toggle(Material.NAME_TAG, "My tier tag", "Show your website tier to others", s.tag), c -> set.accept(() -> s.tag = !s.tag));
         m.put(15, icon(Material.CLOCK, Component.text("Sky", NamedTextColor.GOLD), "What time it looks like to you", "", TIME[s.time], "Click to change"), c -> set.accept(() -> s.time = (s.time + 1) % 3));
         m.put(16, icon(Material.SUGAR, Component.text("Spawn speed", NamedTextColor.GOLD), "How fast you walk in spawn", "", SPEED[s.speed], "Click to change"), c -> set.accept(() -> s.speed = (s.speed + 1) % 3));
+        m.put(22, toggle(Material.PAINTING, "Side panel", "Show the panel on the right", s.sidebar), c -> set.accept(() -> s.sidebar = !s.sidebar));
         p.openInventory(m.inv);
     }
 

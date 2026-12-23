@@ -85,13 +85,18 @@ public final class Kits {
     }
     public static String id(String kit) { return kit.toLowerCase(Locale.ROOT).replace(' ', '_'); }
 
+    /** Set once the plugin runs: adds each player's own layout and trims. */
+    TierNationPvP plugin;
+    ItemStack[] copy(String kit) { ItemStack[] from = kits.get(kit), copy = new ItemStack[41]; for (int i = 0; i < copy.length && i < from.length; i++) copy[i] = from[i] == null ? null : from[i].clone(); return copy; }
     public void give(Player p, String kit) {
-        ItemStack[] from = kits.get(kit), copy = new ItemStack[41];
-        for (int i = 0; i < copy.length && i < from.length; i++) copy[i] = from[i] == null ? null : from[i].clone();
+        ItemStack[] copy = copy(kit);
+        if (plugin != null) { copy = KitEditor.arrange(copy, plugin.profiles.of(p.getUniqueId(), p.getName()).layouts.get(kit)); plugin.editor.trim(p, copy); }
         if (instantLunge) for (ItemStack i : copy) if (i != null && i.containsEnchantment(Enchantment.LUNGE)) i.setData(io.papermc.paper.datacomponent.DataComponentTypes.MINIMUM_ATTACK_CHARGE, 0f);
         p.getInventory().setContents(copy); p.getInventory().setHeldItemSlot(0);
         if (kit.equals("Speed")) p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, PotionEffect.INFINITE_DURATION, 1, false, false, true));
     }
+    /** The kit exactly as staff saved it, for editing. */
+    void giveOriginal(Player p, String kit) { p.getInventory().setContents(copy(kit)); }
     public ItemStack[] armor(String kit) { ItemStack[] k = kits.get(kit); return new ItemStack[]{k[36], k[37], k[38], k[39]}; }
     public int count(String kit) { int n = 0; for (ItemStack i : kits.get(kit)) if (i != null && !i.isEmpty()) n++; return n; }
     public void save(String kit, Player p) throws IOException {
@@ -124,7 +129,7 @@ public final class Kits {
     }
     private static ItemStack[] build(Mode m) { String[] s = slots(m.layout); ItemStack[] out = new ItemStack[41]; for (int i = 0; i < 41; i++) if (s[i] != null) out[i] = item(s[i]); return out; }
 
-    private static ItemStack item(String text) {
+    static ItemStack item(String text) {
         String[] a = text.split(":"), n = a[0].split("\\*"); int amount = n.length > 1 ? Integer.parseInt(n[1]) : 1;
         ItemStack special = switch (n[0]) {
             case "strength2" -> potion(Material.SPLASH_POTION, PotionType.STRONG_STRENGTH); case "speed2" -> potion(Material.SPLASH_POTION, PotionType.STRONG_SWIFTNESS);

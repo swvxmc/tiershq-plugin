@@ -1,5 +1,5 @@
 name: TierNationPvP
-version: 1.6.0
+version: 2.0.0
 main: za.tiernation.pvp.TierNationPvP
 api-version: '1.21.11'
 description: Website tiers in game, ranked 1v1s with a drop start, bots and drills.
@@ -12,6 +12,12 @@ commands:
   settings: { description: "Your settings" }
   usage: { description: "CPU, memory and TPS", permission: tiernation.admin, aliases: [cpu] }
   animation: { description: "Preview a rank animation", usage: "/animation <placed|rankup|demoted>", permission: tiernation.admin }
+  ffa: { description: "Free for all", usage: "/ffa [sword|axe|mace|spear_mace]" }
+  bot: { description: "Fight a bot", usage: "/bot [kit] [easy|medium|hard|expert]", aliases: [bots] }
+  kits: { description: "Change your kit layouts", aliases: [kiteditor, layout] }
+  trims: { description: "Armor trims for some ranks", aliases: [trim] }
+  pack: { description: "Get the texture pack again" }
+  role: { description: "Give a rank badge", usage: "/role <player> <rank|none>", permission: tiernation.admin }
   accept: { description: "Accept a duel" }
   stats: { description: "Ratings", usage: "/stats [player]" }
   top: { description: "Leaderboard", usage: "/top [kit]" }

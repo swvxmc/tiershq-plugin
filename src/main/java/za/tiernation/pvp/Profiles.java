@@ -11,9 +11,12 @@ import java.util.*;
 public final class Profiles {
     public static final class Rating { public int elo = Elo.START, wins, losses, streak; public int played() { return wins + losses; } }
     public static final class Best { public double all, day; public String on = ""; }
-    public static final class Profile { public String name = "?"; public Map<String, Rating> ratings = new HashMap<>(); public Map<String, Best> drills = new HashMap<>(); public Settings settings = new Settings(); public Settings settings() { return settings == null ? settings = new Settings() : settings; } }
+    public static final class Profile { public String name = "?"; public Map<String, Rating> ratings = new HashMap<>(); public Map<String, Best> drills = new HashMap<>(); public Settings settings = new Settings();
+        public String role; /** armour piece to "pattern:material" */ public Map<String, String> trims = new HashMap<>(); /** kit to: which kit slot sits in each inventory slot, -1 for none */ public Map<String, int[]> layouts = new HashMap<>(); public Map<String, Ffa> ffa = new HashMap<>();
+        public Settings settings() { return settings == null ? settings = new Settings() : settings; } }
     /** What a player picked in the settings menu. */
-    public static final class Settings { public boolean duels = true, spectators = true, requeue = false, lobbyPlayers = true, tag = true; public int time = 0, speed = 0; }
+    public static final class Settings { public boolean duels = true, spectators = true, requeue = false, lobbyPlayers = true, tag = true, sidebar = true; public int time = 0, speed = 0; }
+    public static final class Ffa { public int kills, deaths, best; }
     private static final class Data { Map<UUID, Profile> players = new HashMap<>(); Map<UUID, String> allowed = new LinkedHashMap<>(); }
     private static final ZoneId ZA = ZoneId.of("Africa/Johannesburg");
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();
@@ -32,6 +35,7 @@ public final class Profiles {
         if (r.played() == 0) r.elo = Elo.seed(siteTier); // the website tier only decides where you start
         return r;
     }
+    public UUID find(String name) { return data.players.entrySet().stream().filter(e -> e.getValue().name.equalsIgnoreCase(name)).map(Map.Entry::getKey).findFirst().orElse(null); }
     public void touch() { dirty = true; }
     public Map<UUID, String> allowed() { return data.allowed; }
     public List<Profile> top(String kit, int n) {

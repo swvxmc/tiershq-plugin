@@ -23,3 +23,17 @@ ranked:
   same-opponent-per-hour: 5
   # Ranked is off on cracked servers. Set to true only if this server sits behind a Velocity proxy that is in online mode.
   behind-online-mode-proxy: false
+
+# Shown at the bottom of the side panel.
+address: tiernationpvp.duckdns.org
+
+# These Minecraft names get the OWNER badge by themselves. Give everyone else a rank with /role <player> <rank>.
+owners: [SwvXMC]
+# Ranks that may use armor trims: owner, admin, staff, tester, media, booster, vip
+trims: [owner, admin, media]
+
+pack:
+  # Rank badges and the scrolling tier animation. Players can say no and will see plain text instead.
+  enabled: true
+  # Leave empty to use the address each player joined with.
+  address: ''

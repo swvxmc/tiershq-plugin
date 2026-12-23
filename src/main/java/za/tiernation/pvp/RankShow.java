@@ -10,7 +10,7 @@ import org.bukkit.scheduler.BukkitRunnable;
 /** The big title animations after ranked matches: placed, rank up and demoted. Frames are plain text, so they can be tested without a server. */
 record RankShow(Kind kind, String from, String to, int oldElo, int elo) {
     enum Kind { PLACED("PLACED"), RANK_UP("RANK UP"), DEMOTED("DEMOTED"); final String word; Kind(String word) { this.word = word; } }
-    static final int LENGTH = 100;
+    static final int LENGTH = 140;
     private static final TextColor WHITE = TextColor.color(0xFFFFFF), DARK = TextColor.color(0x3A3A3A), ASH = TextColor.color(0x7A1620);
 
     /** What a rated match should show, or null for nothing. played = ranked matches in this kit, this one included. */
@@ -36,14 +36,22 @@ record RankShow(Kind kind, String from, String to, int oldElo, int elo) {
         }
         return out.build();
     }
-    /** The rank fades in and the points count to the new number. */
+    private int start() { return 2 * kind.word.length(); }
+    /** Longer climbs take longer, so a placement scrolls past every tier on the way. */
+    private int scroll() { return Math.clamp(26 + 5L * Math.abs(Elo.RANKS.indexOf(to) - Elo.RANKS.indexOf(from)), 30, 70); }
+    /** Where the ladder is: 0 is LT5, 8 is MT5 and so on. Slow start, slow stop. */
+    int at(int t) {
+        double k = Math.clamp((t - start() - 8) / (double) scroll(), 0, 1); k = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+        int a = Elo.RANKS.indexOf(from), b = Elo.RANKS.indexOf(to); return (int) Math.round((a + (b - a) * k) * Glyphs.STEPS);
+    }
+    boolean landed(int t) { return t >= start() + 8 + scroll(); }
+    /** The ladder scrolls up or down to the new tier while the points count along, then the tier lights up. */
     Component small(int t) {
-        int start = 2 * kind.word.length(); if (t < start) return Component.empty();
-        float fade = (float) Math.clamp((t - start) / 12.0, 0, 1); double run = Math.clamp((t - start) / 30.0, 0, 1); int points = (int) Math.round(oldElo + (elo - oldElo) * (1 - Math.pow(1 - run, 3)));
-        TextComponent.Builder out = Component.text();
-        if (kind != Kind.PLACED) out.append(Component.text(from, TextColor.lerp(fade, DARK, colour(from)))).append(Component.text(kind == Kind.RANK_UP ? " \u25B2 " : " \u25BC ", TextColor.lerp(fade, DARK, kind == Kind.RANK_UP ? NamedTextColor.GREEN : NamedTextColor.RED)));
-        if (kind == Kind.PLACED || t >= start + 10) out.append(Component.text(to.toUpperCase(Locale.ROOT), Style.style(TextColor.lerp(fade, DARK, colour(to)), TextDecoration.BOLD)));
-        return out.append(Component.text("  " + points + " Elo", TextColor.lerp(fade, DARK, WHITE))).build();
+        if (t < start()) return Component.empty();
+        int end = start() + 8 + scroll(); double run = Math.clamp((t - start()) / (double) (end - start()), 0, 1); int points = (int) Math.round(oldElo + (elo - oldElo) * run);
+        String now = Elo.RANKS.get(Math.round(at(t) / (float) Glyphs.STEPS)), plain = kind == Kind.PLACED ? now : from + (kind == Kind.RANK_UP ? " \u25B2 " : " \u25BC ") + to;
+        boolean lit = landed(t) && (t - end > 11 || (t - end) / 3 % 2 == 0);
+        return Component.text().append(lit ? Glyphs.landed(Elo.RANKS.indexOf(to), plain) : Glyphs.reel(at(t), plain)).append(Component.text(" ")).append(Glyphs.number(points)).append(Component.text(" ")).append(Glyphs.glyph("elo", "Elo")).build();
     }
 
     void play(TierNationPvP plugin, Player p) {
@@ -51,14 +59,15 @@ record RankShow(Kind kind, String from, String to, int oldElo, int elo) {
             int t = 0;
             @Override public void run() {
                 if (!p.isOnline() || plugin.session(p) != null) { cancel(); if (p.isOnline() && t == 0) return; if (p.isOnline()) p.clearTitle(); return; }
-                if (t % 2 == 0) Ui.title(p, big(t), small(t), 0, 14, 12);
+                Ui.title(p, big(t), small(t), 0, 20, 14);
                 sound(p, t); if (++t > LENGTH) cancel();
             }
         }.runTaskTimer(plugin, 8, 1);
     }
     private void sound(Player p, int t) {
-        int letters = kind.word.length(), end = 2 * letters;
-        if (t < end && t % 2 == 0) p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, kind == Kind.DEMOTED ? 1.2f - t * 0.04f : 0.8f + t * 0.05f);
+        int first = start(), end = first + 8 + scroll();
+        if (t < first && t % 2 == 0) p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 0.6f, kind == Kind.DEMOTED ? 1.2f - t * 0.04f : 0.8f + t * 0.05f);
+        if (t > first && at(t) / 4 != at(t - 1) / 4) p.playSound(p, Sound.UI_BUTTON_CLICK, 0.35f, kind == Kind.DEMOTED ? 0.8f : 1.5f);
         if (kind == Kind.DEMOTED) {
             if (t == end) p.playSound(p, Sound.BLOCK_ANVIL_LAND, 0.4f, 0.5f); if (t == end + 8 || t == end + 14 || t == end + 20) p.playSound(p, Sound.BLOCK_NOTE_BLOCK_BASS, 1, 1f - (t - end) * 0.02f);
             if (t >= end && t < end + 30 && t % 3 == 0) p.spawnParticle(Particle.SMOKE, p.getLocation().add(0, 1, 0), 12, 0.5, 0.8, 0.5, 0.01);

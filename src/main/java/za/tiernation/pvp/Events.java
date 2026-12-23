@@ -21,8 +21,12 @@ final class Events implements Listener {
     private boolean ours(World w) { return w.equals(plugin.arenas.world); }
     private boolean staff(Player p) { return p.getGameMode() == GameMode.CREATIVE && p.hasPermission("tiernation.admin"); }
 
-    @EventHandler public void join(PlayerJoinEvent e) { Player p = e.getPlayer(); plugin.profiles.of(p.getUniqueId(), p.getName()); plugin.toLobby(p); }
-    @EventHandler public void quit(PlayerQuitEvent e) { plugin.leave(e.getPlayer()); plugin.untag(e.getPlayer()); }
+    @EventHandler public void join(PlayerJoinEvent e) {
+        Player p = e.getPlayer(); plugin.profiles.of(p.getUniqueId(), p.getName()); plugin.boards.join(p); plugin.toLobby(p); Component name = plugin.roleBadge(p).append(Component.text(p.getName(), NamedTextColor.WHITE));
+        e.joinMessage(Component.text("[+] ", NamedTextColor.GREEN).append(name)); if (plugin.pack != null) plugin.pack.offer(p);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline() && plugin.session(p) == null) Ui.title(p, Component.text("WELCOME", net.kyori.adventure.text.format.TextColor.color(0x3FA7FF), net.kyori.adventure.text.format.TextDecoration.BOLD), name, 6, 40, 12); }, 30);
+    }
+    @EventHandler public void quit(PlayerQuitEvent e) { plugin.leave(e.getPlayer()); plugin.boards.quit(e.getPlayer()); e.quitMessage(Component.text("[-] ", NamedTextColor.RED).append(Component.text(e.getPlayer().getName(), NamedTextColor.GRAY))); }
     @EventHandler public void respawn(PlayerRespawnEvent e) { e.setRespawnLocation(plugin.arenas.lobby()); Bukkit.getScheduler().runTask(plugin, () -> { if (plugin.session(e.getPlayer()) == null) plugin.toLobby(e.getPlayer()); }); }
     @EventHandler(ignoreCancelled = true) public void chat(AsyncChatEvent e) {
         // Chat runs off the main thread, so use the tab name that was prepared on it.
@@ -36,7 +40,7 @@ final class Events implements Listener {
         Entity attacker = e instanceof EntityDamageByEntityEvent by ? source(by.getDamager()) : null;
         if (e.getEntity() instanceof Player victim) { Session s = plugin.session(victim); if (s == null || !s.damage(victim, e, attacker)) e.setCancelled(true); return; }
         if (!(e.getEntity() instanceof Mannequin) && !(e.getEntity() instanceof Slime)) return;
-        if (e instanceof EntityDamageByEntityEvent by && by.getDamager() instanceof Player p && plugin.session(p) instanceof Training t && t.owns(e.getEntity())) t.hit(by); else e.setCancelled(true);
+        if (e instanceof EntityDamageByEntityEvent by && attacker instanceof Player p && plugin.session(p) != null && plugin.session(p).owns(e.getEntity())) plugin.session(p).hit(p, by); else e.setCancelled(true);
     }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void dealt(EntityDamageEvent e) { if (e.getEntity() instanceof Player p && plugin.session(p) instanceof Match m) m.dealt(p, e.getFinalDamage()); }
     private static Entity source(Entity e) {
@@ -49,8 +53,7 @@ final class Events implements Listener {
         if (!ours(e.getPlayer().getWorld())) return;
         Session s = plugin.session(e.getPlayer());
         if (s == null) { if (plugin.lobby.use(e.getPlayer(), e.getAttacked()) || !staff(e.getPlayer())) e.setCancelled(true); }
-        else if (s instanceof Training t) { if (t.attacked(e.getAttacked())) e.setCancelled(true); }
-        else if (!s.active(e.getPlayer())) e.setCancelled(true);
+        else if (s.attacked(e.getPlayer(), e.getAttacked())) e.setCancelled(true);
     }
     @EventHandler(priority = EventPriority.HIGH) public void death(PlayerDeathEvent e) {
         Session s = plugin.session(e.getPlayer()); if (!ours(e.getPlayer().getWorld())) return;
@@ -61,12 +64,12 @@ final class Events implements Listener {
     @EventHandler public void botDeath(EntityDeathEvent e) {
         if (!(e.getEntity() instanceof Mannequin) || !ours(e.getEntity().getWorld())) return;
         e.getDrops().clear(); e.setDroppedExp(0);
-        for (Player p : Bukkit.getOnlinePlayers()) if (plugin.session(p) instanceof Training t && t.owns(e.getEntity())) t.botDied();
+        for (Player p : Bukkit.getOnlinePlayers()) { Session s = plugin.session(p); if (s != null && s.owns(e.getEntity())) { s.botDied(); break; } }
     }
     @EventHandler(ignoreCancelled = true) public void launch(ProjectileLaunchEvent e) {
         if (!(e.getEntity().getShooter() instanceof Player p) || !ours(p.getWorld())) return;
         Session s = plugin.session(p); if (s == null || !s.active(p)) { e.setCancelled(true); return; }
-        if (s instanceof Training t) t.launched(e.getEntity());
+        s.launched(e.getEntity());
     }
     @EventHandler(ignoreCancelled = true) public void teleport(PlayerTeleportEvent e) {
         if (e.getCause() != PlayerTeleportEvent.TeleportCause.ENDER_PEARL && e.getCause() != PlayerTeleportEvent.TeleportCause.CONSUMABLE_EFFECT) return;
@@ -80,13 +83,16 @@ final class Events implements Listener {
         Session s = plugin.session(p);
         if (s != null) { if (!s.active(p)) { e.setUseItemInHand(Event.Result.DENY); e.setUseInteractedBlock(Event.Result.DENY); } return; }
         e.setCancelled(true);
-        if (e.getAction().isRightClick() && e.getItem() != null) { switch (e.getItem().getType()) { case DIAMOND_SWORD -> Ui.play(plugin, p); case NETHERITE_AXE -> Ui.duelPlayers(plugin, p); case TARGET -> Ui.train(plugin, p); case GOLD_INGOT -> Ui.top(plugin, p); case COMPARATOR -> Ui.settings(plugin, p); default -> {} } }
+        if (e.getAction().isRightClick() && e.getItem() != null) { switch (e.getItem().getType()) { case DIAMOND_SWORD -> Ui.play(plugin, p); case NETHERITE_AXE -> Ui.duelPlayers(plugin, p); case NETHER_STAR -> Ui.ffa(plugin, p); case ZOMBIE_HEAD -> Ui.bot(plugin, p, 3); case BOOK -> plugin.editor.list(p); case TARGET -> Ui.train(plugin, p); case GOLD_INGOT -> Ui.top(plugin, p); case COMPARATOR -> Ui.settings(plugin, p); default -> {} } }
     }
     @EventHandler(ignoreCancelled = true) public void npc(PlayerInteractEntityEvent e) { if (e.getHand() == org.bukkit.inventory.EquipmentSlot.HAND && ours(e.getPlayer().getWorld()) && plugin.session(e.getPlayer()) == null && plugin.lobby.use(e.getPlayer(), e.getRightClicked())) e.setCancelled(true); else if (e.getHand() == org.bukkit.inventory.EquipmentSlot.HAND && ours(e.getPlayer().getWorld()) && e.getRightClicked() instanceof Player t && plugin.session(e.getPlayer()) == null && plugin.session(t) == null && e.getPlayer().getInventory().getItemInMainHand().getType() == Material.NETHERITE_AXE) Ui.duelKit(plugin, e.getPlayer(), t); }
     @EventHandler public void click(InventoryClickEvent e) {
-        if (e.getInventory().getHolder() instanceof Ui.Menu m) { e.setCancelled(true); var run = e.getClickedInventory() == m.inv ? m.clicks.get(e.getSlot()) : null; if (run != null) Bukkit.getScheduler().runTask(plugin, () -> run.accept(e.getClick())); return; }
+        if (e.getInventory().getHolder() instanceof Ui.Menu m) { if (m.editor != null && plugin.editor.allowed(e)) return; e.setCancelled(true); var run = e.getClickedInventory() == m.inv ? m.clicks.get(e.getSlot()) : null; if (run != null) Bukkit.getScheduler().runTask(plugin, () -> run.accept(e.getClick())); return; }
         if (e.getWhoClicked() instanceof Player p && ours(p.getWorld()) && plugin.session(p) == null && !staff(p)) e.setCancelled(true);
     }
+    @EventHandler public void close(InventoryCloseEvent e) { if (e.getInventory().getHolder() instanceof Ui.Menu m && m.editor != null && e.getPlayer() instanceof Player p) plugin.editor.closed(p, m); }
+    /** Shows what the item in your hand does. */
+    @EventHandler public void hold(PlayerItemHeldEvent e) { Player p = e.getPlayer(); if (!ours(p.getWorld()) || plugin.session(p) != null || plugin.queue.entry(p.getUniqueId()) != null) return; var i = p.getInventory().getItem(e.getNewSlot()); if (i != null && i.hasItemMeta() && i.getItemMeta().hasDisplayName()) p.sendActionBar(i.getItemMeta().displayName().append(Component.text(" - " + Glyphs.caps("[right click]"), NamedTextColor.GRAY))); }
     @EventHandler public void drag(InventoryDragEvent e) { if (e.getInventory().getHolder() instanceof Ui.Menu) e.setCancelled(true); }
     @EventHandler public void swap(PlayerSwapHandItemsEvent e) { if (ours(e.getPlayer().getWorld()) && plugin.session(e.getPlayer()) == null && !staff(e.getPlayer())) e.setCancelled(true); }
     @EventHandler public void drop(PlayerDropItemEvent e) { Session s = plugin.session(e.getPlayer()); if (ours(e.getPlayer().getWorld()) && !staff(e.getPlayer()) && !(s instanceof Match m && m.active(e.getPlayer()))) e.setCancelled(true); }

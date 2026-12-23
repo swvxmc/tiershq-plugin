@@ -1,0 +1,73 @@
+package za.tiernation.pvp;
+
+import java.util.*;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.*;
+import org.bukkit.*;
+import org.bukkit.entity.*;
+import org.bukkit.inventory.ItemStack;
+
+/** What lives in the spawn: the two hosts, the walk-in portals, and the floating title and leaderboards. */
+final class Lobby {
+    private static final TextColor BLUE = TextColor.color(0x3FA7FF);
+    private final TierNationPvP plugin; private final World world; private final List<Entity> things = new ArrayList<>();
+    private Mannequin play, train; private TextDisplay left, right; private int ticks;
+    private final Set<UUID> inPortal = new HashSet<>(); private final Map<UUID, Long> used = new HashMap<>();
+
+    Lobby(TierNationPvP plugin) {
+        this.plugin = plugin; world = plugin.arenas.world;
+        for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) { world.getChunkAt(x, z); world.addPluginChunkTicket(x, z, plugin); }
+        // Saved copies can only exist after a crash. Clear them so nothing is doubled.
+        for (Entity e : world.getEntities()) if (!(e instanceof Player) && ArenaWorld.slotAt(e.getLocation().getBlockX(), e.getLocation().getBlockZ()) == 0) e.remove();
+        play = host(-12, "Play", "Ranked and casual", NamedTextColor.RED, Material.NETHERITE_SPEAR, "NETHERITE");
+        train = host(12, "Training", "Bots and drills", NamedTextColor.GREEN, Material.DIAMOND_SWORD, "DIAMOND");
+        text(0.5, 4.6, -11, 1.7f, Component.text("TierNation PvP", BLUE, TextDecoration.BOLD).append(Component.text("\n" + Kits.MODES.size() + " gamemodes, ranked and casual", NamedTextColor.WHITE).decoration(TextDecoration.BOLD, false)).append(Component.text("\nWalk into a portal, or use /play and /train", NamedTextColor.GRAY).decoration(TextDecoration.BOLD, false)));
+        left = text(-9.5, 3.4, -13, 1.1f, Component.empty()); right = text(10.5, 3.4, -13, 1.1f, Component.empty()); boards();
+    }
+    private Mannequin host(int x, String name, String about, TextColor color, Material held, String armor) {
+        Mannequin m = world.spawn(new Location(world, x + 0.5, ArenaWorld.FLOOR + 1, ArenaShape.PORTAL_Z - 3.5, 180, 0), Mannequin.class, n -> {
+            n.setPersistent(false); n.setImmovable(true); n.setInvulnerable(true); n.customName(Component.text(name, color, TextDecoration.BOLD)); n.setCustomNameVisible(true); n.setDescription(Component.text(about, NamedTextColor.GRAY));
+            String[] part = {"BOOTS", "LEGGINGS", "CHESTPLATE", "HELMET"}; n.getEquipment().setArmorContents(Arrays.stream(part).map(p -> new ItemStack(Material.valueOf(armor + "_" + p))).toArray(ItemStack[]::new)); n.getEquipment().setItemInMainHand(new ItemStack(held));
+        });
+        m.setBodyYaw(180); things.add(m); return m;
+    }
+    private TextDisplay text(double x, double y, double z, float size, Component text) {
+        TextDisplay t = world.spawn(new Location(world, x, ArenaWorld.FLOOR + y, z), TextDisplay.class, d -> {
+            d.setPersistent(false); d.setBillboard(Display.Billboard.VERTICAL); d.setShadowed(true); d.setBackgroundColor(Color.fromARGB(90, 0, 0, 0)); d.setLineWidth(400); d.text(text);
+            var tr = d.getTransformation(); tr.getScale().set(size, size, size); d.setTransformation(tr);
+        });
+        things.add(t); return t;
+    }
+    /** Two boards that take turns through the gamemodes people have played ranked. */
+    private void boards() {
+        List<String> played = Kits.MODES.keySet().stream().filter(k -> !plugin.profiles.top(k, 1).isEmpty()).toList(); int page = ticks / 50;
+        TextDisplay[] both = {left, right};
+        for (int i = 0; i < 2; i++) {
+            if (played.size() <= i) { both[i].text(Component.text("Leaderboard", BLUE, TextDecoration.BOLD).append(Component.text("\nWin a ranked match to be\nthe first name up here", NamedTextColor.GRAY).decoration(TextDecoration.BOLD, false))); continue; }
+            String kit = played.get((page * 2 + i) % played.size()); if (i == 1 && played.size() % 2 == 1) kit = played.get((page * 2 + 1) % played.size());
+            Component c = Component.empty().append(Kits.sprite(kit)).append(Component.text(" Top " + kit, NamedTextColor.GOLD, TextDecoration.BOLD)); int n = 0;
+            for (var p : plugin.profiles.top(kit, 5)) c = c.append(Component.text("\n" + ++n + ". ", NamedTextColor.GRAY)).append(Component.text(p.name, NamedTextColor.WHITE)).append(Component.text("  " + p.ratings.get(kit).elo, BLUE));
+            both[i].text(c);
+        }
+    }
+    /** Every 4 ticks. */
+    void tick() {
+        if (++ticks % 50 == 0) boards();
+        for (Player p : world.getPlayers()) {
+            if (plugin.session(p) != null || p.getGameMode() == GameMode.SPECTATOR) continue;
+            Location l = p.getLocation(); double side = Math.abs(Math.abs(l.getX() - 0.5) - ArenaShape.PORTAL_X), z = l.getZ();
+            boolean in = side < 2.4 && z > ArenaShape.PORTAL_Z - 1.2 && z < ArenaShape.PORTAL_Z + 2.4 && l.getY() < ArenaWorld.FLOOR + 6;
+            if (!in) inPortal.remove(p.getUniqueId()); else if (inPortal.add(p.getUniqueId())) { p.playSound(p, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1, 1); if (l.getX() < 0) Ui.play(plugin, p); else Ui.train(plugin, p); }
+            if (l.getY() < ArenaWorld.FLOOR - 40) p.teleport(plugin.arenas.lobby());
+        }
+        if (ticks % 5 == 0) for (Player p : world.getPlayers()) if (plugin.session(p) == null) { p.spawnParticle(Particle.CRIMSON_SPORE, -ArenaShape.PORTAL_X + 0.5, ArenaWorld.FLOOR + 3.5, ArenaShape.PORTAL_Z - 0.5, 8, 1.2, 1.8, 0.2, 0); p.spawnParticle(Particle.HAPPY_VILLAGER, ArenaShape.PORTAL_X + 0.5, ArenaWorld.FLOOR + 3.5, ArenaShape.PORTAL_Z - 0.5, 5, 1.2, 1.8, 0.2, 0); }
+    }
+    /** Someone clicked an entity in the lobby. True when it was one of the hosts. */
+    boolean use(Player p, Entity e) {
+        if (!e.equals(play) && !e.equals(train)) return false;
+        long now = System.currentTimeMillis(); if (now - used.getOrDefault(p.getUniqueId(), 0L) < 400) return true;
+        used.put(p.getUniqueId(), now); Bukkit.getScheduler().runTask(plugin, () -> { if (!p.isOnline() || plugin.session(p) != null) return; if (e.equals(play)) Ui.play(plugin, p); else Ui.train(plugin, p); });
+        return true;
+    }
+    void remove() { things.forEach(Entity::remove); things.clear(); }
+}

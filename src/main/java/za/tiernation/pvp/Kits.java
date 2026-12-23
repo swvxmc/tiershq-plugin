@@ -58,6 +58,8 @@ public final class Kits {
         mode("Hole Fights", Material.DIAMOND_PICKAXE, "tsd", NETH + " | totem_of_undying | experience_bottle*64 x2 totem_of_undying x5 strength2 speed2 / obsidian*64 golden_apple*64 totem_of_undying x5 strength2 speed2 / cobweb*64 ender_pearl*16 - x5 strength2 speed2 | netherite_sword:S5,U3,M1,E3 netherite_axe:S5,Y5,U3,M1 " + CART_PICK + " golden_apple*64 obsidian*64 cobweb*64 ender_pearl*16 shield:U3,M1 totem_of_undying");
     }
 
+    /** Spears can jab, and so lunge, without waiting for the attack bar. */
+    boolean instantLunge = true;
     private final File file; private final YamlConfiguration yaml;
     private final Map<String, ItemStack[]> kits = new HashMap<>();
 
@@ -75,11 +77,18 @@ public final class Kits {
         for (String k : MODES.keySet()) if (id(k).replace("_", "").equals(t)) return k;
         return null;
     }
+    /** The gamemode's icon as text, straight from the game's own item pictures: no resource pack needed. */
+    static Component sprite(String kit) {
+        String s = switch (kit) { case "Xbow" -> "crossbow_standby"; case "Bed" -> null; default -> MODES.get(kit).icon().getKey().getKey(); };
+        var picture = s == null ? net.kyori.adventure.text.object.ObjectContents.sprite(net.kyori.adventure.key.Key.key("minecraft:blocks"), net.kyori.adventure.key.Key.key("minecraft:block/red_wool")) : net.kyori.adventure.text.object.ObjectContents.sprite(net.kyori.adventure.key.Key.key("minecraft:items"), net.kyori.adventure.key.Key.key("minecraft:item/" + s));
+        return Component.object(picture).color(NamedTextColor.WHITE);
+    }
     public static String id(String kit) { return kit.toLowerCase(Locale.ROOT).replace(' ', '_'); }
 
     public void give(Player p, String kit) {
         ItemStack[] from = kits.get(kit), copy = new ItemStack[41];
         for (int i = 0; i < copy.length && i < from.length; i++) copy[i] = from[i] == null ? null : from[i].clone();
+        if (instantLunge) for (ItemStack i : copy) if (i != null && i.containsEnchantment(Enchantment.LUNGE)) i.setData(io.papermc.paper.datacomponent.DataComponentTypes.MINIMUM_ATTACK_CHARGE, 0f);
         p.getInventory().setContents(copy); p.getInventory().setHeldItemSlot(0);
         if (kit.equals("Speed")) p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, PotionEffect.INFINITE_DURATION, 1, false, false, true));
     }

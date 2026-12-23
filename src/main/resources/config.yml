@@ -2,6 +2,16 @@
 website: https://mctiernation.duckdns.org
 tier-refresh-seconds: 60
 
+tiers:
+  # everyone = every player linked on the website shows their tier. list = only players added with /tier allow.
+  show: everyone
+
+combat:
+  # Lunge swaps, breach swaps and spear dashes, as in the normal game. Paper blocks them unless this is on.
+  attribute-swapping: true
+  # Lunge spears can jab again straight away instead of waiting for the attack bar.
+  instant-lunge: true
+
 # The plugin makes this world itself.
 world: tiernation_pvp
 

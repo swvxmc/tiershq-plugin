@@ -9,14 +9,17 @@ import org.bukkit.entity.*;
 import org.bukkit.generator.*;
 import za.tiernation.pvp.ArenaShape.Theme;
 
-/** The world that holds the lobby and every arena. Slot 0 is the lobby; each other slot is one arena, 320 blocks apart. */
+/** The world that holds the lobby and every arena. Slot 0 is the lobby; each other slot is one arena, 384 blocks apart. */
 public final class ArenaWorld {
-    static final int SPACING = 320, FLOOR = 64, RANKED_SLOTS = 30, DOJO_SLOTS = 30;
+    static final int SPACING = 384, FLOOR = 64, RANKED_SLOTS = 30, DOJO_SLOTS = 30;
     public final World world;
     private final BitSet used = new BitSet(); private final Random random = new Random();
 
+    /** Raise this whenever the shapes change, so old saved chunks are never mixed with new maps. */
+    private static final int MAPS = 2;
+
     public ArenaWorld(String name) {
-        world = new WorldCreator(name).generator(new Generator()).generateStructures(false).createWorld();
+        world = new WorldCreator(name + "_v" + MAPS).generator(new Generator()).generateStructures(false).createWorld();
         if (world == null) throw new IllegalStateException("could not create world " + name);
         world.setAutoSave(false); world.setTime(6000); world.setStorm(false); world.setDifficulty(Difficulty.NORMAL);
         world.setGameRule(GameRules.ADVANCE_TIME, false); world.setGameRule(GameRules.ADVANCE_WEATHER, false); world.setGameRule(GameRules.SPAWN_MOBS, false);
@@ -30,7 +33,7 @@ public final class ArenaWorld {
     static int centreZ(int slot) { return (slot / 8) * SPACING; }
     static int slotAt(int x, int z) { int cx = Math.floorDiv(x + SPACING / 2, SPACING), cz = Math.floorDiv(z + SPACING / 2, SPACING); int s = cz * 8 + cx; return cx < 0 || cx > 7 || cz < 0 || s > RANKED_SLOTS + DOJO_SLOTS ? -1 : s; }
 
-    public Location lobby() { return new Location(world, 0.5, FLOOR + 1, -14.5, 0, 0); }
+    public Location lobby() { return new Location(world, 0.5, FLOOR + 1, -24.5, 0, 0); }
     /** A free arena, picked at random so matches move between maps. Null when everything is busy. */
     public Arena take(boolean dojo) {
         List<Integer> free = new ArrayList<>();
@@ -66,7 +69,7 @@ public final class ArenaWorld {
             for (var e : changed.entrySet()) e.getKey().getBlock().setBlockData(e.getValue(), false);
             changed.clear(); placed.clear();
             if (theme.ordinal() < Theme.RANKED_COUNT) dropFloor(false);
-            for (Entity e : world.getNearbyEntities(at(0, 20, 0, 0), 70, 80, 70)) if (!(e instanceof Player)) e.remove();
+            for (Entity e : world.getNearbyEntities(at(0, 20, 0, 0), ArenaShape.radius(theme) + 8, 90, ArenaShape.radius(theme) + 8)) if (!(e instanceof Player)) e.remove();
         }
         public void release() { reset(); used.clear(slot); }
         /** Loads the ground before anyone falls onto it. */
@@ -95,7 +98,7 @@ public final class ArenaWorld {
         @Override public boolean shouldGenerateDecorations() { return false; }
         @Override public boolean shouldGenerateMobs() { return false; }
         @Override public boolean shouldGenerateStructures() { return false; }
-        @Override public Location getFixedSpawnLocation(World world, Random random) { return new Location(world, 0.5, FLOOR + 1, -14.5); }
+        @Override public Location getFixedSpawnLocation(World world, Random random) { return new Location(world, 0.5, FLOOR + 1, -24.5); }
         @Override public BiomeProvider getDefaultBiomeProvider(WorldInfo info) {
             return new BiomeProvider() {
                 @Override public Biome getBiome(WorldInfo i, int x, int y, int z) { return Biome.PLAINS; }

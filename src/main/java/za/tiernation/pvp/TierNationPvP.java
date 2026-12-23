@@ -17,7 +17,7 @@ import org.bukkit.scoreboard.Team;
 public final class TierNationPvP extends JavaPlugin {
     record Request(UUID from, String kit, long until) {}
     final Matchmaker queue = new Matchmaker();
-    Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas;
+    Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby;
     private final Map<UUID, Session> sessions = new HashMap<>(); private final Set<Session> running = new LinkedHashSet<>();
     private final Map<UUID, Request> requests = new HashMap<>(); private final Map<String, List<Long>> ratedPairs = new HashMap<>();
     private boolean waitingForArena;
@@ -29,10 +29,12 @@ public final class TierNationPvP extends JavaPlugin {
         kits = new Kits(new java.io.File(getDataFolder(), "kits.yml"));
         feed = new TierFeed(getConfig().getString("website", "https://mctiernation.duckdns.org"), getDataFolder().toPath().resolve("tiers-cache.json")); feed.loadCache();
         arenas = new ArenaWorld(getConfig().getString("world", "tiernation_pvp"));
+        kits.instantLunge = getConfig().getBoolean("combat.instant-lunge", true); if (getConfig().getBoolean("combat.attribute-swapping", true)) allowSwapping();
+        lobby = new Lobby(this);
         getServer().getPluginManager().registerEvents(new Events(this), this);
         var timer = getServer().getScheduler();
         timer.runTaskTimer(this, () -> { for (Session s : List.copyOf(running)) try { s.tick(); } catch (RuntimeException e) { getLogger().log(java.util.logging.Level.SEVERE, "A match or drill hit an error and was closed", e); crash(s); } }, 1, 1);
-        timer.runTaskTimer(this, this::matchmake, 20, 20);
+        timer.runTaskTimer(this, this::matchmake, 20, 20); timer.runTaskTimer(this, lobby::tick, 20, 4);
         timer.runTaskTimer(this, () -> save(false), 1200, 1200);
         long every = 20L * Math.max(15, getConfig().getInt("tier-refresh-seconds", 60));
         timer.runTaskTimerAsynchronously(this, () -> { if (feed.refresh()) timer.runTask(this, () -> Bukkit.getOnlinePlayers().forEach(this::tag)); }, 20, every);
@@ -40,10 +42,17 @@ public final class TierNationPvP extends JavaPlugin {
         if (!rankedOpen()) getLogger().warning("This server is in offline mode, so ranked is off: anyone could join under another player's name.");
         Bukkit.getOnlinePlayers().forEach(this::toLobby);
     }
-    @Override public void onDisable() { for (Session s : List.copyOf(running)) s.abort(); running.clear(); if (profiles != null) save(true); }
+    @Override public void onDisable() { for (Session s : List.copyOf(running)) s.abort(); running.clear(); if (lobby != null) lobby.remove(); if (profiles != null) save(true); }
     private void save(boolean now) { Runnable r = profiles.save(); if (r == null) return; if (now) r.run(); else getServer().getScheduler().runTaskAsynchronously(this, r); }
     private void crash(Session s) { running.remove(s); s.abort(); for (Player p : Bukkit.getOnlinePlayers()) if (session(p) == s) { p.sendMessage(Ui.bad("Something went wrong and this was stopped. No rating changed.")); toLobby(p); } s.arena().release(); }
 
+    /** Paper blocks lunge swaps, breach swaps and spear dashes by default. This is its own setting for allowing them, as in the normal game. */
+    private void allowSwapping() {
+        try {
+            Object config = Class.forName("io.papermc.paper.configuration.GlobalConfiguration").getMethod("get").invoke(null), section = config.getClass().getField("unsupportedSettings").get(config);
+            section.getClass().getField("updateEquipmentOnPlayerActions").setBoolean(section, false); getLogger().info("Attribute swapping is on: lunge swaps, breach swaps and spear dashes work.");
+        } catch (ReflectiveOperationException e) { getLogger().warning("Could not turn on attribute swapping here. Set unsupported-settings.update-equipment-on-player-actions to false in config/paper-global.yml."); }
+    }
     boolean rankedOpen() { return Bukkit.getOnlineMode() || getConfig().getBoolean("ranked.behind-online-mode-proxy", false); }
     Session session(Player p) { return sessions.get(p.getUniqueId()); }
     void ended(Session s) { running.remove(s); }
@@ -66,14 +75,15 @@ public final class TierNationPvP extends JavaPlugin {
     }
 
     /* ---------- website tiers ---------- */
-    /** This member's website entry, only when staff put them on the list. Matched by account id, never by name. */
-    TierFeed.Entry tiers(Player p) { return profiles.allowed().containsKey(p.getUniqueId()) ? feed.get(p.getUniqueId()) : null; }
+    boolean everyone() { return !getConfig().getString("tiers.show", "everyone").equalsIgnoreCase("list"); }
+    /** This player's website entry. Matched by account id, never by name, so nobody can wear someone else's tier. */
+    TierFeed.Entry tiers(Player p) { return everyone() || profiles.allowed().containsKey(p.getUniqueId()) ? feed.get(p.getUniqueId()) : null; }
     Component badge(Player p) {
         var e = tiers(p); if (e == null) return Component.empty();
-        Session s = session(p); var t = TierFeed.best(e, s == null ? null : s.kit()); if (t == null) t = TierFeed.best(e, null); if (t == null) return Component.empty();
+        Session s = session(p); var t = TierFeed.best(e, s == null ? null : s.kit()); if (t != null && !Kits.MODES.containsKey(t.getKey())) t = null; if (t == null) t = TierFeed.best(e, null); if (t == null) return Component.empty();
         String text = (e.retired().contains(t.getKey()) ? "R" : "") + t.getValue(); var lines = Component.text(e.name() + " on TierNation", NamedTextColor.GOLD);
         for (var x : e.tiers().entrySet()) lines = lines.append(Component.text("\n" + x.getKey() + ": ", NamedTextColor.GRAY)).append(Component.text(x.getValue(), Ui.tierColor(x.getValue())));
-        return Component.text(text, Ui.tierColor(t.getValue())).hoverEvent(HoverEvent.showText(lines)).append(Component.text(" | ", NamedTextColor.DARK_GRAY));
+        return Component.empty().append(Kits.sprite(t.getKey())).append(Component.text(" " + text, Ui.tierColor(t.getValue()))).hoverEvent(HoverEvent.showText(lines)).append(Component.text(" | ", NamedTextColor.DARK_GRAY));
     }
     /** Tab list and the name above the head. */
     void tag(Player p) {
@@ -196,9 +206,10 @@ public final class TierNationPvP extends JavaPlugin {
                 if (id == null) { s.sendMessage(Ui.bad("That name isn't on the list.")); return; }
                 String name = list.remove(id); profiles.touch(); save(false); Player on = Bukkit.getPlayer(id); if (on != null) tag(on); s.sendMessage(Ui.line(name + " removed.", NamedTextColor.YELLOW));
             }
+            case "show" -> { String how = a.length < 2 ? "" : a[1].toLowerCase(Locale.ROOT); if (!how.equals("everyone") && !how.equals("list")) { s.sendMessage(Ui.bad("/tier show <everyone|list>. Now: " + (everyone() ? "everyone" : "list"))); return; } getConfig().set("tiers.show", how); saveConfig(); Bukkit.getOnlinePlayers().forEach(this::tag); s.sendMessage(Ui.line(how.equals("everyone") ? "Everyone linked on the website shows their tier." : "Only players on the /tier list show their tier.", NamedTextColor.GREEN)); }
             case "list" -> s.sendMessage(Ui.line(list.isEmpty() ? "Nobody yet. /tier allow <player>" : String.join(", ", list.values()), NamedTextColor.GOLD));
             case "reload" -> { s.sendMessage(Ui.line("Checking the website...", NamedTextColor.GRAY)); getServer().getScheduler().runTaskAsynchronously(this, () -> { boolean ok = feed.refresh(); getServer().getScheduler().runTask(this, () -> { Bukkit.getOnlinePlayers().forEach(this::tag); s.sendMessage(ok ? Ui.line(feed.size() + " players loaded.", NamedTextColor.GREEN) : Ui.bad("Website problem: " + feed.problem + ". Keeping the last tiers.")); }); }); }
-            default -> s.sendMessage(Ui.bad("/tier <allow|remove|list|reload>"));
+            default -> s.sendMessage(Ui.bad("/tier <show|allow|remove|list|reload>"));
         }
     }
     @Override public List<String> onTabComplete(CommandSender s, Command c, String label, String[] a) {
@@ -206,7 +217,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "play", "top" -> a.length == 1 ? Kits.MODES.keySet().stream().map(Kits::id).toList() : c.getName().equals("play") ? List.of("casual") : List.of();
             case "duel" -> a.length == 1 ? null : Kits.MODES.keySet().stream().map(Kits::id).toList();
             case "tnkit" -> a.length == 1 ? List.of("load", "save", "reset") : Kits.MODES.keySet().stream().map(Kits::id).toList();
-            case "tier" -> a.length == 1 ? List.of("allow", "remove", "list", "reload") : a[0].equalsIgnoreCase("remove") ? List.copyOf(profiles.allowed().values()) : null;
+            case "tier" -> a.length == 1 ? List.of("show", "allow", "remove", "list", "reload") : a[0].equalsIgnoreCase("show") ? List.of("everyone", "list") : a[0].equalsIgnoreCase("remove") ? List.copyOf(profiles.allowed().values()) : null;
             case "stats", "spectate" -> null;
             default -> List.of();
         };

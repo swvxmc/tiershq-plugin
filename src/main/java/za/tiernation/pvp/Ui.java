@@ -17,7 +17,8 @@ final class Ui {
     static Component line(String text, TextColor color) { return Component.text("TN ", TextColor.color(0x3FA7FF), TextDecoration.BOLD).append(Component.text(text, color).decoration(TextDecoration.BOLD, false)); }
     static Component bad(String text) { return line(text, NamedTextColor.RED); }
     static void title(Player p, Component big, Component small, int in, int stay, int out) { p.showTitle(Title.title(big, small, Title.Times.times(Duration.ofMillis(in * 50L), Duration.ofMillis(stay * 50L), Duration.ofMillis(out * 50L)))); }
-    static NamedTextColor tierColor(String tier) { return switch (tier.charAt(2)) { case '1' -> NamedTextColor.GOLD; case '2' -> NamedTextColor.AQUA; case '3' -> NamedTextColor.LIGHT_PURPLE; case '4' -> NamedTextColor.GREEN; default -> NamedTextColor.GRAY; }; }
+    /** The same colours as the TierNation Tagger mod. */
+    static TextColor tierColor(String tier) { return TextColor.color(switch (tier) { case "HT1" -> 0xFFD700; case "LT1" -> 0xFFA928; case "HT2" -> 0xFF5C5C; case "LT2" -> 0xE0707A; case "HT3" -> 0xB07CFF; case "LT3" -> 0x8F9DFF; case "HT4" -> 0x55C7FF; case "LT4" -> 0x5ED6C2; case "HT5" -> 0xB5BCC4; default -> 0x8A9099; }); }
     static ItemStack icon(Material m, Component name, String... lore) {
         ItemStack i = new ItemStack(m);
         i.editMeta(meta -> { meta.displayName(name.decoration(TextDecoration.ITALIC, false)); meta.lore(Arrays.stream(lore).map(l -> (Component) Component.text(l, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)).toList()); meta.addItemFlags(ItemFlag.values()); });

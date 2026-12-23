@@ -48,7 +48,7 @@ final class Events implements Listener {
     @EventHandler public void attack(PrePlayerAttackEntityEvent e) {
         if (!ours(e.getPlayer().getWorld())) return;
         Session s = plugin.session(e.getPlayer());
-        if (s == null) { if (!staff(e.getPlayer())) e.setCancelled(true); }
+        if (s == null) { if (plugin.lobby.use(e.getPlayer(), e.getAttacked()) || !staff(e.getPlayer())) e.setCancelled(true); }
         else if (s instanceof Training t) { if (t.attacked(e.getAttacked())) e.setCancelled(true); }
         else if (!s.active(e.getPlayer())) e.setCancelled(true);
     }
@@ -82,6 +82,7 @@ final class Events implements Listener {
         e.setCancelled(true);
         if (e.getAction().isRightClick() && e.getItem() != null) { if (e.getItem().getType() == Material.DIAMOND_SWORD) Ui.play(plugin, p); else if (e.getItem().getType() == Material.TARGET) Ui.train(plugin, p); }
     }
+    @EventHandler(ignoreCancelled = true) public void npc(PlayerInteractEntityEvent e) { if (e.getHand() == org.bukkit.inventory.EquipmentSlot.HAND && ours(e.getPlayer().getWorld()) && plugin.session(e.getPlayer()) == null && plugin.lobby.use(e.getPlayer(), e.getRightClicked())) e.setCancelled(true); }
     @EventHandler public void click(InventoryClickEvent e) {
         if (e.getInventory().getHolder() instanceof Ui.Menu m) { e.setCancelled(true); var run = e.getClickedInventory() == m.inv ? m.clicks.get(e.getSlot()) : null; if (run != null) Bukkit.getScheduler().runTask(plugin, () -> run.accept(e.getClick())); return; }
         if (e.getWhoClicked() instanceof Player p && ours(p.getWorld()) && plugin.session(p) == null && !staff(p)) e.setCancelled(true);
@@ -104,7 +105,7 @@ final class Events implements Listener {
     private boolean diggable(ArenaWorld.Arena a, Block b) {
         if (a == null) return false; if (a.wasPlaced(b)) return true;
         int y = b.getY() - ArenaWorld.FLOOR;
-        return a.terrain && y >= -3 && y <= 20 && Math.hypot(b.getX() - a.x, b.getZ() - a.z) < 44 && b.getType() != Material.BARRIER;
+        return a.terrain && y >= -3 && y <= 20 && Math.hypot(b.getX() - a.x, b.getZ() - a.z) < 84 && b.getType() != Material.BARRIER;
     }
     @EventHandler(ignoreCancelled = true) public void breaks(BlockBreakEvent e) {
         if (!ours(e.getBlock().getWorld()) || staff(e.getPlayer())) return;

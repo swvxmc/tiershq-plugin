@@ -40,6 +40,10 @@ Paper plugin for Minecraft 1.21.11 (Java 21). Website tiers in game, ranked 1v1s
 - `/role <player> <owner|admin|staff|tester|media|booster|vip|none>` gives a rank badge. Ranks listed under `trims` in config.yml may use `/trims`.
 - `/kits` lets players keep their own layout for every kit.
 
+## New in 2.2
+- Catching your pearl with a wind charge teleports you to the pearl, mid-air.
+- Spawn is bigger: a wider island with a second ring of houses, more stalls and palms, and longer piers.
+
 ## New in 2.1
 - No texture pack: rank badges and tiers are plain coloured text, tiers with their gamemode icon.
 - Spawn is a harbour town on an island, with piers, two ships, market stalls, houses and palms.

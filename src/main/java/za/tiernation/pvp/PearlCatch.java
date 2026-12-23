@@ -8,7 +8,7 @@ import org.bukkit.util.Vector;
 
 /**
  * Pearl catching made forgiving. Throw a pearl, then a wind charge along the same line quickly enough, and the
- * wind charge finds the pearl even if you never moved your crosshair. Each pearl can be caught once, and pearls
+ * wind charge finds the pearl even if you never moved your crosshair. When it reaches it you teleport to the pearl, mid-air. Each pearl can be caught once, and pearls
  * keep their normal one second cooldown, so it can't be spammed.
  */
 final class PearlCatch {
@@ -31,10 +31,10 @@ final class PearlCatch {
                 if (!charge.isValid() || !pearl.isValid() || ++life > 30) { cancel(); return; }
                 Vector gap = pearl.getLocation().toVector().subtract(charge.getLocation().toVector()); double d = gap.length();
                 if (d < 1.6) {
-                    // Burst just behind the pearl so it is thrown on along its path.
-                    Vector before = pearl.getVelocity(), back = before.lengthSquared() < 1e-4 ? new Vector(0, -1, 0) : before.clone().normalize().multiply(-0.5);
-                    charge.teleport(pearl.getLocation().add(back)); charge.explode();
-                    Bukkit.getScheduler().runTask(plugin, () -> { if (!pearl.isValid()) return; Vector v = pearl.getVelocity(); if (v.clone().subtract(before).length() < 0.4) pearl.setVelocity(v.add(back.clone().multiply(-2.2)).add(new Vector(0, 0.35, 0))); });
+                    // Caught: you go to the pearl right where it is, mid-air, as if it had landed there, and the wind charge bursts on the spot.
+                    Location at = pearl.getLocation(); at.setYaw(p.getLocation().getYaw()); at.setPitch(p.getLocation().getPitch());
+                    pearl.remove(); charge.teleport(at.clone().add(0, -0.4, 0)); charge.explode();
+                    if (p.isOnline() && p.teleport(at, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.ENDER_PEARL)) { p.setFallDistance(0); p.getWorld().playSound(at, Sound.ENTITY_PLAYER_TELEPORT, 1, 1); p.getWorld().spawnParticle(Particle.PORTAL, at, 30, 0.3, 0.6, 0.3, 0.2); }
                     cancel(); return;
                 }
                 double speed = Math.max(charge.getVelocity().length(), 1.6) + 0.15; charge.setVelocity(gap.multiply(Math.min(speed, d) / d));

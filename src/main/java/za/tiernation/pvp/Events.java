@@ -90,6 +90,9 @@ final class Events implements Listener {
         if (e.getInventory().getHolder() instanceof Ui.Menu m) { if (m.editor != null && plugin.editor.allowed(e)) return; e.setCancelled(true); var run = e.getClickedInventory() == m.inv ? m.clicks.get(e.getSlot()) : null; if (run != null) Bukkit.getScheduler().runTask(plugin, () -> run.accept(e.getClick())); return; }
         if (e.getWhoClicked() instanceof Player p && ours(p.getWorld()) && plugin.session(p) == null && !staff(p)) e.setCancelled(true);
     }
+    /** The server's own /restart only stops it on Windows, so ours runs instead. */
+    @EventHandler(priority = EventPriority.LOWEST) public void restart(PlayerCommandPreprocessEvent e) { String m = e.getMessage().trim().toLowerCase(java.util.Locale.ROOT); if ((m.equals("/restart") || m.equals("/minecraft:restart") || m.equals("/bukkit:restart") || m.equals("/spigot:restart")) && e.getPlayer().hasPermission("tiernation.admin")) { e.setCancelled(true); plugin.restart(); } }
+    @EventHandler public void consoleRestart(org.bukkit.event.server.ServerCommandEvent e) { if (e.getCommand().trim().equalsIgnoreCase("restart")) { e.setCancelled(true); plugin.restart(); } }
     @EventHandler public void close(InventoryCloseEvent e) { if (e.getInventory().getHolder() instanceof Ui.Menu m && m.editor != null && e.getPlayer() instanceof Player p) plugin.editor.closed(p, m); }
     /** Shows what the item in your hand does. */
     @EventHandler public void hold(PlayerItemHeldEvent e) { Player p = e.getPlayer(); if (!ours(p.getWorld()) || plugin.session(p) != null || plugin.queue.entry(p.getUniqueId()) != null) return; var i = p.getInventory().getItem(e.getNewSlot()); if (i != null && i.hasItemMeta() && i.getItemMeta().hasDisplayName()) p.sendActionBar(i.getItemMeta().displayName().append(Component.text(" - " + Glyphs.caps("[right click]"), NamedTextColor.GRAY))); }

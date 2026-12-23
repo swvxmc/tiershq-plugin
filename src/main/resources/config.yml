@@ -25,6 +25,11 @@ auth:
   enabled: true
   # Log in automatically from the same IP for this many hours after the last login.
   session-hours: 12
+# Cracked server: give players the skin of the premium account with their name, and allow /skin.
+skins:
+  enabled: true
+  # Look up each player's skin when they log in.
+  on-join: true
 # Tier tests: reach this in-game rank in ranked (after enough games) and you're offered a tier test for that gamemode.
 tiertest:
   rank: HT3

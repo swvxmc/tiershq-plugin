@@ -27,11 +27,11 @@ final class Skins {
     private final Map<String, Skin> cache = new ConcurrentHashMap<>();
     Skins(TierNationPvP plugin) { this.plugin = plugin; }
 
-    boolean needed() { return !Bukkit.getOnlineMode(); }
+    boolean needed() { return !Bukkit.getOnlineMode() && plugin.getConfig().getBoolean("skins.enabled", true); }
 
     /** After joining (and logging in). */
     void apply(Player p, Runnable then) {
-        if (!needed()) { then.run(); return; }
+        if (!needed() || !plugin.getConfig().getBoolean("skins.on-join", true)) { then.run(); return; }
         String want = plugin.profiles.of(p.getUniqueId(), null).skin; if (want == null) want = plugin.auth.realName(p);
         String name = want;
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {

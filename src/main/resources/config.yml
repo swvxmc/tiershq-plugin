@@ -58,9 +58,9 @@ ranked:
   behind-online-mode-proxy: false
 
 # The bar across the top of the screen, like PvPHQ's sale bar. & colour codes. Empty for none. Staff can change it with /topbar.
-topbar: "&c❄ &f&lTIERS&c&lHQ &c❄ &7| &fRanked, parties, FFA & drills &7| &ctiernationpvp.duckdns.org"
+topbar: "&c❄ &f&lTIERS&c&lHQ &c❄ &7| &fRanked, parties, FFA & drills &7| &ctiershq.duckdns.org"
 # Shown at the bottom of the side panel.
-address: tiernationpvp.duckdns.org
+address: tiershq.duckdns.org
 
 # These Minecraft names get the OWNER badge by themselves. Give everyone else a rank with /role <player> <rank>.
 owners: [SwvXMC]

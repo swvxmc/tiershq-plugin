@@ -69,6 +69,6 @@ final class Boards {
         }
         l.add(Component.text(" "));
         l.add(head("Server", BLUE)); l.add(row("Online", Bukkit.getOnlinePlayers().size())); l.add(row("In queue", queued)); l.add(row("In fight", fighting));
-        l.add(Component.text("  ")); l.add(Component.text(plugin.getConfig().getString("address", "tiernationpvp.duckdns.org"), BLUE)); return l;
+        l.add(Component.text("  ")); l.add(Component.text(plugin.getConfig().getString("address", "tiershq.duckdns.org"), BLUE)); return l;
     }
 }

@@ -31,7 +31,7 @@ anticheat:
   # What happens to a cheat client: ban, kick or alert (staff are told, nothing else).
   client-action: ban
   # Brand or channel names that mean a cheat client (any part of the name matches, any case).
-  blocked-clients: [wurst, meteor, aristois, liquidbounce, impact, rusherhack, futureclient, inertia, boze, thunderhack, prestige, bleachhack, kamiblue, lambda, coffeeclient, aoba, nursultan, argon, doomsday, vape, novoline, sigma, salhack, phobos, konas, ares, 3arthh4ck, catalyst, lumina, xenon]
+  blocked-clients: [wurst, meteor, aristois, liquidbounce, impact, rusherhack, futureclient, inertia, boze, thunderhack, prestige, bleachhack, kamiblue, coffeeclient, aoba, nursultan, argon, doomsday, vape, novoline, sigma, salhack, phobos, konas, 3arthh4ck]
   # Combat checks. Points fade by 15% every 20 seconds. 0 = never ban automatically, just alert staff.
   combat-ban-vl: 0
   max-reach: 3.6

@@ -62,6 +62,12 @@ public final class Kits {
     boolean instantLunge;
     private final File file; private final YamlConfiguration yaml;
     private final Map<String, ItemStack[]> kits = new HashMap<>();
+    /** Players' own kits, by "Owner's Name". */
+    static final Map<String, ItemStack[]> CUSTOM = new HashMap<>();
+    static final Mode CUSTOM_MODE = new Mode("Custom", Material.CHEST, true, true, false, false, null);
+    static boolean custom(String kit) { return !MODES.containsKey(kit) && CUSTOM.containsKey(kit); }
+    /** The gamemode's rules; custom kits play like a normal survival fight with natural regeneration. */
+    static Mode mode(String kit) { return MODES.getOrDefault(kit, CUSTOM_MODE); }
 
     public Kits(File file) {
         this.file = file; yaml = YamlConfiguration.loadConfiguration(file);
@@ -75,11 +81,12 @@ public final class Kits {
         String t = text.replaceAll("[ _-]", "").toLowerCase(Locale.ROOT);
         t = switch (t) { case "vanilla", "cpvp" -> "crystal"; case "diasmp", "dsmp" -> "diamondsmp"; case "diapot", "pot" -> "diamondpot"; case "diavanilla", "dv" -> "diamondvanilla"; case "crossbow" -> "xbow"; case "neth", "nethop" -> "nethpot"; case "hole", "holefight" -> "holefights"; case "msmp" -> "moneysmp"; case "smace" -> "spearmace"; default -> t; };
         for (String k : MODES.keySet()) if (id(k).replace("_", "").equals(t)) return k;
+        String bare = t.replace("'", ""); for (String k : CUSTOM.keySet()) if (k.replaceAll("[ _'-]", "").toLowerCase(Locale.ROOT).equals(bare)) return k; // a custom kit, "Owner's Name"
         return null;
     }
     /** The gamemode's icon as text, straight from the game's own item pictures: no resource pack needed. */
     static Component sprite(String kit) {
-        String s = switch (kit) { case "Xbow" -> "crossbow_standby"; case "Bed" -> null; default -> MODES.get(kit).icon().getKey().getKey(); };
+        String s = switch (kit) { case "Xbow" -> "crossbow_standby"; case "Bed" -> null; default -> mode(kit).icon().getKey().getKey(); };
         var picture = s == null ? net.kyori.adventure.text.object.ObjectContents.sprite(net.kyori.adventure.key.Key.key("minecraft:blocks"), net.kyori.adventure.key.Key.key("minecraft:block/red_wool")) : net.kyori.adventure.text.object.ObjectContents.sprite(net.kyori.adventure.key.Key.key("minecraft:items"), net.kyori.adventure.key.Key.key("minecraft:item/" + s));
         return Component.object(picture).color(NamedTextColor.WHITE);
     }
@@ -87,7 +94,7 @@ public final class Kits {
 
     /** Set once the plugin runs: adds each player's own layout and trims. */
     TierNationPvP plugin;
-    ItemStack[] copy(String kit) { ItemStack[] from = kits.get(kit), copy = new ItemStack[41]; for (int i = 0; i < copy.length && i < from.length; i++) copy[i] = from[i] == null ? null : from[i].clone(); return copy; }
+    ItemStack[] copy(String kit) { ItemStack[] from = kits.containsKey(kit) ? kits.get(kit) : CUSTOM.getOrDefault(kit, new ItemStack[41]), copy = new ItemStack[41]; for (int i = 0; i < copy.length && i < from.length; i++) copy[i] = from[i] == null ? null : from[i].clone(); return copy; }
     public void give(Player p, String kit) {
         ItemStack[] copy = copy(kit);
         if (plugin != null) { copy = KitEditor.arrange(copy, plugin.profiles.of(p.getUniqueId(), p.getName()).layouts.get(kit)); plugin.editor.trim(p, copy); }

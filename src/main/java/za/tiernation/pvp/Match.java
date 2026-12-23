@@ -20,7 +20,7 @@ public final class Match implements Session {
     @Override public Boolean windResets() { return resets; }
     Match(TierNationPvP plugin, ArenaWorld.Arena arena, Player red, Player blue, String kit, boolean ranked, int firstTo, Boolean resets) {
         this.plugin = plugin; this.resets = resets; this.arena = arena; this.kit = kit; this.ranked = ranked; players = new Player[]{red, blue};
-        toWin = firstTo; roundTicks = 20 * Math.max(30, plugin.getConfig().getInt("match.round-seconds", 480)); arena.terrain = Kits.MODES.get(kit).terrain();
+        toWin = firstTo; roundTicks = 20 * Math.max(30, plugin.getConfig().getInt("match.round-seconds", 480)); arena.terrain = Kits.mode(kit).terrain();
         for (Player p : players) p.sendMessage(Ui.line(ranked ? "Ranked " + kit : kit, NamedTextColor.GOLD).append(Component.text(" vs " + other(p).getName() + " on " + arena.theme.title + ", first to " + toWin, NamedTextColor.GRAY)));
         arena.load().whenComplete((ok, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (state != State.LOADING) return;

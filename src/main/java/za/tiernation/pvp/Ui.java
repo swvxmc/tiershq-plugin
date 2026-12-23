@@ -192,6 +192,7 @@ final class Ui {
     static void duelKit(TierNationPvP plugin, Player p, Player t) {
         Menu m = new Menu("Duel " + t.getName(), 3); int slot = 0;
         for (Kits.Mode k : Kits.MODES.values()) m.put(slot++, icon(k.icon(), Component.text(k.name(), NamedTextColor.GOLD), "Click to choose"), c -> duelSetup(plugin, p, t, k.name(), null, 3));
+        for (String id : plugin.customKits.ids(p)) { if (slot >= 27) break; m.put(slot++, icon(Material.CHEST, Component.text(id, NamedTextColor.AQUA), "Your custom kit", "Click to choose"), c -> duelSetup(plugin, p, t, id, null, 3)); }
         p.openInventory(m.inv);
     }
     static final Map<ArenaShape.Theme, Material> MAPS = new LinkedHashMap<>();

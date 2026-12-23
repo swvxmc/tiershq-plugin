@@ -24,7 +24,7 @@ public final class TierNationPvP extends JavaPlugin {
         p.closeInventory(); join(p, last.substring(2), last.startsWith("R:"));
     }
     final Matchmaker queue = new Matchmaker();
-    Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby; Boards boards; KitEditor editor; PearlCatch catcher; Auth auth; Nicks nicks; Skins skins; AntiCheat ac; Social social; private final Map<String, Ffa> ffas = new HashMap<>();
+    Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby; Boards boards; KitEditor editor; PearlCatch catcher; Auth auth; Nicks nicks; Skins skins; AntiCheat ac; Social social; CustomKits customKits; private final Map<String, Ffa> ffas = new HashMap<>();
     private final Map<UUID, Session> sessions = new HashMap<>(); private final Set<Session> running = new LinkedHashSet<>();
     private final Map<UUID, Request> requests = new HashMap<>(); private final Map<String, List<Long>> ratedPairs = new HashMap<>();
     private boolean waitingForArena;
@@ -37,7 +37,7 @@ public final class TierNationPvP extends JavaPlugin {
         feed = new TierFeed(getConfig().getString("website", "https://mctiernation.duckdns.org"), getDataFolder().toPath().resolve("tiers-cache.json")); feed.loadCache();
         arenas = new ArenaWorld(getConfig().getString("world", "tiernation_pvp"));
         kits.instantLunge = getConfig().getBoolean("combat.no-spear-cooldown", false); if (getConfig().getBoolean("combat.attribute-swapping", true)) allowSwapping();
-        lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this); ac = new AntiCheat(this); social = new Social(this); getServer().getScheduler().runTaskTimer(this, ac::track, 1, 1); getServer().getScheduler().runTaskTimer(this, ac::decay, 400, 400); getServer().getScheduler().runTaskLater(this, ac::prepareJail, 200);
+        lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this); ac = new AntiCheat(this); social = new Social(this); customKits = new CustomKits(this); getServer().getPluginManager().registerEvents(customKits, this); getServer().getScheduler().runTaskTimer(this, ac::track, 1, 1); getServer().getScheduler().runTaskTimer(this, ac::decay, 400, 400); getServer().getScheduler().runTaskLater(this, ac::prepareJail, 200);
 
         getServer().getPluginManager().registerEvents(new Events(this), this); getServer().getPluginManager().registerEvents(auth, this); getServer().getPluginManager().registerEvents(ac, this);
         var timer = getServer().getScheduler();
@@ -96,6 +96,7 @@ public final class TierNationPvP extends JavaPlugin {
         i.setItem(0, Ui.hotbar(Material.IRON_SWORD, "Queue Duels", "Ranked and unranked 1v1s"));
         boolean party = social != null && social.partyOf(p) != null;
         i.setItem(1, Ui.hotbar(Material.GOAT_HORN, party ? "Party" : "Create Party", party ? "Fights, invites and members" : "Play with your friends"));
+        i.setItem(2, Ui.hotbar(Material.CHEST, "Custom Kits", "Build your own kits for duels"));
         i.setItem(7, Ui.hotbar(Material.PLAYER_HEAD, "Friends", "Requests, duels and invites"));
         i.setItem(6, Ui.hotbar(Material.BOOK, "Kit Editor", "Your own layouts and armor trims"));
         i.setItem(8, Ui.hotbar(Material.COMPASS, "Settings", "Duels, tags, sky, speed and more"));
@@ -339,6 +340,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "msg" -> { if (a.length < 2) p.sendMessage(Ui.bad("/msg <player> <message>")); else social.message(p, a[0], String.join(" ", Arrays.copyOfRange(a, 1, a.length))); }
             case "r" -> social.reply(p, String.join(" ", a));
             case "qq", "quickqueue" -> quickQueue(p);
+            case "customkit" -> customKits.command(p, a);
             case "spawn" -> { noRequeue(p); if (session(p) != null) { leave(p); if (session(p) != null) toLobby(p); } else if (queue.entry(p.getUniqueId()) != null) p.teleport(arenas.lobby()); else toLobby(p); p.sendMessage(Ui.line("Sent to spawn.", NamedTextColor.GREEN)); }
             case "settings" -> { if (session(p) == null) Ui.settings(this, p); else p.sendMessage(Ui.bad("Change settings in spawn.")); }
             case "animation" -> {

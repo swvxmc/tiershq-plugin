@@ -137,16 +137,17 @@ final class Events implements Listener {
     /* ---------- hands and menus ---------- */
     @EventHandler public void interact(PlayerInteractEvent e) {
         Player p = e.getPlayer(); if (!ours(p.getWorld()) || staff(p)) return;
+        if (plugin.customKits.building(p)) { e.setCancelled(true); return; }
         Session s = plugin.session(p);
         if (s != null && s.over() && e.getAction().isRightClick() && e.getItem() != null && (e.getItem().getType() == Material.LIME_DYE || e.getItem().getType() == Material.RED_DYE)) { e.setCancelled(true); Material type = e.getItem().getType(); Bukkit.getScheduler().runTask(plugin, () -> s.button(p, type)); return; }
         if (s != null) { if (!s.active(p)) { e.setUseItemInHand(Event.Result.DENY); e.setUseInteractedBlock(Event.Result.DENY); } return; }
         e.setCancelled(true);
-        if (e.getAction().isRightClick() && e.getItem() != null) { switch (e.getItem().getType()) { case IRON_SWORD -> Ui.queue(plugin, p, Ui.lastRanked(p)); case GOLDEN_SWORD -> Ui.queue(plugin, p, true); case COMPASS -> Ui.settings(plugin, p); case DIAMOND_SWORD -> Ui.play(plugin, p); case NETHERITE_AXE -> Ui.duelPlayers(plugin, p); case NETHER_STAR -> Ui.ffa(plugin, p); case GOAT_HORN -> plugin.social.partyMenu(p); case PLAYER_HEAD -> plugin.social.friendsMenu(p); case ZOMBIE_HEAD -> Ui.bot(plugin, p, 3); case BOOK -> plugin.editor.list(p); case TARGET -> Ui.train(plugin, p); case GOLD_INGOT -> Ui.top(plugin, p); case COMPARATOR -> Ui.settings(plugin, p); default -> {} } }
+        if (e.getAction().isRightClick() && e.getItem() != null) { switch (e.getItem().getType()) { case IRON_SWORD -> Ui.queue(plugin, p, Ui.lastRanked(p)); case GOLDEN_SWORD -> Ui.queue(plugin, p, true); case COMPASS -> Ui.settings(plugin, p); case DIAMOND_SWORD -> Ui.play(plugin, p); case NETHERITE_AXE -> Ui.duelPlayers(plugin, p); case NETHER_STAR -> Ui.ffa(plugin, p); case GOAT_HORN -> plugin.social.partyMenu(p); case PLAYER_HEAD -> plugin.social.friendsMenu(p); case CHEST -> plugin.customKits.menu(p); case ZOMBIE_HEAD -> Ui.bot(plugin, p, 3); case BOOK -> plugin.editor.list(p); case TARGET -> Ui.train(plugin, p); case GOLD_INGOT -> Ui.top(plugin, p); case COMPARATOR -> Ui.settings(plugin, p); default -> {} } }
     }
     @EventHandler(ignoreCancelled = true) public void npc(PlayerInteractEntityEvent e) { if (e.getHand() == org.bukkit.inventory.EquipmentSlot.HAND && ours(e.getPlayer().getWorld()) && plugin.session(e.getPlayer()) == null && plugin.lobby.use(e.getPlayer(), e.getRightClicked())) e.setCancelled(true); else if (e.getHand() == org.bukkit.inventory.EquipmentSlot.HAND && ours(e.getPlayer().getWorld()) && e.getRightClicked() instanceof Player t && plugin.session(e.getPlayer()) == null && plugin.session(t) == null && !t.hasMetadata("NPC")) { e.setCancelled(true); Ui.duelKit(plugin, e.getPlayer(), t); } } // right-click a player in spawn to duel them
     @EventHandler public void click(InventoryClickEvent e) {
         if (e.getInventory().getHolder() instanceof Ui.Menu m) { if (m.editor != null && plugin.editor.allowed(e)) return; e.setCancelled(true); var run = e.getClickedInventory() == m.inv ? m.clicks.get(e.getSlot()) : null; if (run != null) Bukkit.getScheduler().runTask(plugin, () -> run.accept(e.getClick())); return; }
-        if (e.getWhoClicked() instanceof Player p && ours(p.getWorld()) && plugin.session(p) == null && !staff(p)) e.setCancelled(true);
+        if (e.getWhoClicked() instanceof Player p && ours(p.getWorld()) && plugin.session(p) == null && !staff(p) && !plugin.customKits.building(p)) e.setCancelled(true);
     }
     /** The server's own /restart only stops it on Windows, so ours runs instead. */
     @EventHandler(priority = EventPriority.LOWEST) public void restart(PlayerCommandPreprocessEvent e) { String m = e.getMessage().trim().toLowerCase(java.util.Locale.ROOT); if ((m.equals("/restart") || m.equals("/minecraft:restart") || m.equals("/bukkit:restart") || m.equals("/spigot:restart")) && e.getPlayer().hasPermission("tiernation.admin")) { e.setCancelled(true); plugin.restart(); } }
@@ -208,7 +209,7 @@ final class Events implements Listener {
         b.getWorld().createExplosion(p, top.getLocation().add(0.5, 0.5, 0.5), 5f, false, true, false);
     }
     @EventHandler(ignoreCancelled = true) public void regen(EntityRegainHealthEvent e) {
-        if (e.getEntity() instanceof Player p && e.getRegainReason() == EntityRegainHealthEvent.RegainReason.SATIATED && plugin.session(p) instanceof Match m && !Kits.MODES.get(m.kit()).natural()) e.setCancelled(true);
+        if (e.getEntity() instanceof Player p && e.getRegainReason() == EntityRegainHealthEvent.RegainReason.SATIATED && plugin.session(p) instanceof Match m && !Kits.mode(m.kit()).natural()) e.setCancelled(true);
     }
     @EventHandler(ignoreCancelled = true) public void head(PlayerItemConsumeEvent e) {
         var meta = e.getItem().getItemMeta(); if (meta == null || !meta.getPersistentDataContainer().has(Kits.HEAD)) return;

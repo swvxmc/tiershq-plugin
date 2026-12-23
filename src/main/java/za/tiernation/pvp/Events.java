@@ -67,6 +67,27 @@ final class Events implements Listener {
      * with full damage and full upward knockback, as in vanilla. Paper otherwise counts the blocked hit as damage taken and the
      * follow-up lands inside the hurt cooldown with no knockback.
      */
+    /**
+     * Axes always break a raised shield, as in vanilla. Paper only breaks it when the hit gets past the defender's short
+     * hurt cooldown, so an axe hit right after any other damage (a pearl, a wind charge, your last swing) did nothing.
+     * We check every axe hit on a shield; if Paper didn't break it, we do, straight after the hit.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void axeOnShield(PrePlayerAttackEntityEvent e) {
+        Player p = e.getPlayer(); if (!(e.getAttacked() instanceof Player v) || !ours(p.getWorld()) || plugin.session(v) == null || !v.isBlocking()) return;
+        var weapon = p.getInventory().getItemInMainHand().getData(io.papermc.paper.datacomponent.DataComponentTypes.WEAPON);
+        float seconds = weapon != null ? weapon.disableBlockingForSeconds() : p.getInventory().getItemInMainHand().getType().name().endsWith("_AXE") ? 5 : 0;
+        if (seconds <= 0) return;
+        // Only hits from in front are blocked.
+        org.bukkit.util.Vector look = v.getLocation().getDirection().setY(0), from = p.getLocation().toVector().subtract(v.getLocation().toVector()).setY(0);
+        if (look.lengthSquared() < 1e-6 || from.lengthSquared() < 1e-6 || look.normalize().dot(from.normalize()) < 0) return;
+        Material shield = v.getActiveItem().getType() != Material.AIR ? v.getActiveItem().getType() : Material.SHIELD;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!v.isOnline() || v.hasCooldown(shield)) return; // Paper already broke it
+            v.setCooldown(shield, Math.round(seconds * 20)); v.clearActiveItem();
+            v.getWorld().playSound(v.getLocation(), Sound.ITEM_SHIELD_BREAK, 1, 0.8f + (float) Math.random() * 0.4f);
+            v.setNoDamageTicks(0); v.setLastDamage(0); // the follow-up lands as a full hit, as below
+        });
+    }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void stun(io.papermc.paper.event.player.PlayerShieldDisableEvent e) {
         Player v = e.getPlayer(); if (!ours(v.getWorld()) || plugin.session(v) == null) return;
         Bukkit.getScheduler().runTask(plugin, () -> { if (v.isOnline()) { v.setNoDamageTicks(0); v.setLastDamage(0); } });

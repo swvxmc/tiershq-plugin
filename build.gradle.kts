@@ -1,6 +1,6 @@
 plugins { java }
 group = "za.tiernation"
-version = "2.5.2"
+version = "2.5.3"
 repositories { maven("https://repo.papermc.io/repository/maven-public/"); mavenCentral() }
 dependencies { compileOnly("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT") }
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(21)) }

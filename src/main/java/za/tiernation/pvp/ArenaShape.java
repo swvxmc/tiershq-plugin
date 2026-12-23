@@ -7,15 +7,15 @@ package za.tiernation.pvp;
  */
 public final class ArenaShape {
     public enum Theme {
-        COLOSSEUM("Sunfall Colosseum"), FROST("Frosthold"), FORGE("Ember Forge"), GROVE("Verdant Ruins"), SKY("Skybreak Citadel"), MEADOW("Rolling Meadow"), DOWNS("Windy Downs"), STADIUM("Contour Stadium"),
+        COLOSSEUM("Sunfall Colosseum"), FROST("Frosthold"), FORGE("Ember Forge"), GROVE("Verdant Ruins"), SKY("Skybreak Citadel"), MEADOW("Rolling Meadow"), DOWNS("Windy Downs"), STADIUM("Contour Stadium"), COURT("Sandstone Court"), GARDEN("Blossom Court"), HALL("Deepslate Hall"),
         DOJO("Training Dojo"), LOBBY("Lobby");
         public final String title;
         Theme(String title) { this.title = title; }
-        public static final int RANKED_COUNT = 8;
+        public static final int RANKED_COUNT = 11;
         /** Open, slightly bumpy grass: where the mace gamemodes are played. */
         public boolean grass() { return this == MEADOW || this == DOWNS || this == STADIUM; }
         /** Small arenas for the sword gamemodes. */
-        public boolean sword() { return false; }
+        public boolean sword() { return this == COURT || this == GARDEN || this == HALL; }
     }
 
     /** Playable radius of the grass maps for the mace gamemodes (about 200 blocks across). */
@@ -42,7 +42,9 @@ public final class ArenaShape {
     /** True for a block that belongs to a drop room (it vanishes once both players have dropped). */
     public static boolean isPod(Theme t, int x, int y, int z) { return t.ordinal() < Theme.RANKED_COUNT && pod(t, x, y, z) != null; }
 
-    public static int radius(Theme t) { return t == Theme.DOJO ? SMALL_RADIUS : t == Theme.LOBBY ? LOBBY_RADIUS : t.grass() ? GRASS_RADIUS : RADIUS; }
+    public static int radius(Theme t) { return t == Theme.DOJO ? SMALL_RADIUS : t == Theme.LOBBY ? LOBBY_RADIUS : t.grass() ? GRASS_RADIUS : t.sword() ? SWORD_RADIUS : RADIUS; }
+    /** Playable radius of the small sword arenas (about 68 blocks across). */
+    public static final int SWORD_RADIUS = 34;
 
     /** Block name at a local position, or null for air. */
     public static String block(Theme t, int x, int y, int z) {
@@ -63,6 +65,7 @@ public final class ArenaShape {
             case MEADOW -> meadow(x, y, z, d, 81);
             case DOWNS -> meadow(x, y, z, d, 181);
             case STADIUM -> stadium(x, y, z, d);
+            case COURT, GARDEN, HALL -> court(t, x, y, z, d);
             case DOJO -> dojo(x, y, z, d);
             case LOBBY -> lobby(x, y, z, d);
         };
@@ -248,6 +251,40 @@ public final class ArenaShape {
     }
 
     /** Small bumps everywhere, one block at a time, with hills only at the very edge. */
+    /* ---------- small sword arenas, after PvPHQ's ---------- */
+    /**
+     * A flat round floor with a pattern of rings and spokes, a low wall with taller lantern pillars around it. Three looks:
+     * sandstone, a blossom garden with azalea hedges, and a deepslate hall.
+     */
+    private static String court(Theme t, int x, int y, int z, double d) {
+        int R = SWORD_RADIUS; if (y < -3) return null; double a = angle(x, z);
+        String[] m = switch (t) { // floor, accent, ring, wall, wall top, pillar, light, under
+            case COURT -> new String[]{"SMOOTH_SANDSTONE", "CUT_SANDSTONE", "RED_TERRACOTTA", "SANDSTONE", "CUT_SANDSTONE_SLAB", "CHISELED_SANDSTONE", "LANTERN", "SANDSTONE"};
+            case GARDEN -> new String[]{"GRASS_BLOCK", "MOSS_BLOCK", "STONE_BRICKS", "MOSSY_STONE_BRICKS", "FLOWERING_AZALEA_LEAVES[persistent=true]", "STONE_BRICKS", "LANTERN", "DIRT"};
+            default -> new String[]{"POLISHED_DEEPSLATE", "DEEPSLATE_TILES", "POLISHED_BLACKSTONE_BRICKS", "DEEPSLATE_BRICKS", "POLISHED_DEEPSLATE_SLAB", "CHISELED_DEEPSLATE", "SOUL_LANTERN", "COBBLED_DEEPSLATE"};
+        };
+        if (d > R + 2.5) return null;
+        if (y < 0) return m[7];
+        int pillars = 16; double seg = frac(a * pillars / (2 * Math.PI)); boolean pillar = d > R - 0.5 && (seg < 0.06 || seg > 0.94);
+        if (y == 0) {
+            if (d > R - 0.5) return m[3];
+            if (d < 2.5) return m[5];
+            if (Math.abs(d - 9) < 0.7 || Math.abs(d - 20) < 0.7 || Math.abs(d - R + 2) < 0.7) return m[2];
+            if ((Math.abs(x) <= 1 || Math.abs(z) <= 1) && d < R - 3) return m[1];
+            if (t == Theme.GARDEN) return noise(x, z, 6, 707) > 0.62 ? "MOSS_BLOCK" : "GRASS_BLOCK";
+            if (t == Theme.HALL) return ((x >> 1) + (z >> 1) & 1) == 0 ? m[0] : m[1];
+            return frac(a * 24 / (2 * Math.PI)) < 0.5 ? m[0] : "SANDSTONE";
+        }
+        if (d <= R - 0.5) {
+            if (t == Theme.GARDEN && y == 1 && d > R - 1.8 && hash(x * 31 + z * 17, 708) > 0.7) return hash(x * 73856093 ^ z * 19349663, 709) > 0.5 ? "PINK_PETALS[flower_amount=3,facing=north]" : null;
+            return null;
+        }
+        if (pillar) { if (y <= 6) return y == 6 ? m[5] : m[3]; if (y == 7) return m[6]; return null; }
+        if (t == Theme.GARDEN) { if (y <= 2) return m[3]; if (y <= 4) return "AZALEA_LEAVES[persistent=true]"; if (y == 5) return seg > 0.45 && seg < 0.55 ? m[4] : null; return null; }
+        if (y <= 3) return m[3]; if (y == 4) return m[4];
+        return null;
+    }
+
     /* ---------- Contour Stadium: after PvPHQ's mace map ---------- */
     /** How far the stands and the trees behind them reach. */
     public static final int STADIUM_OUTER = 142;

@@ -36,7 +36,7 @@ public class Checks {
       int W=2*(R+6)+1,o=R+6,y0=ArenaShape.MIN_Y,H=ArenaShape.MAX_Y-y0+1; String[] v=new String[W*W*H];
       for(int i=0;i<W;i++)for(int k=0;k<W;k++)for(int j=0;j<H;j++){String b=v[(i*W+k)*H+j]=ArenaShape.block(t,i-o,j+y0,k-o);if(b!=null)names.add(b);}
       for(String n:names) try{ org.bukkit.Material.valueOf(n.replaceAll("\\[.*", ""));}catch(IllegalArgumentException e){is(false,t+" bad block "+n);}
-      int f=big?ArenaShape.FLAT-1:20;
+      int f=t.sword()?R-2:big?ArenaShape.FLAT-1:20;
       for(int i=0;i<W;i++)for(int k=0;k<W;k++){double d=Math.hypot(i-o,k-o);int c=(i*W+k)*H-y0;for(int j=y0;j<20;j++)if("LAVA".equals(v[c+j])&&v[c+j+1]==null)lava=false;boolean podCol=Math.abs(Math.abs(i-o)-ArenaShape.podX(t))<=4&&Math.abs(k-o)<=4; if(d<f&&!podCol){if(v[c]==null)flat=false;for(int j=1;j<=(big?25:20);j++)if(v[c+j]!=null)flat=false;}}
       is(lava,t+" lava is covered"); if(t!=Theme.LOBBY&&!t.grass()) is(flat,t+" fighting floor flat, solid and open");
       if(big) for(int sd=-1;sd<=1;sd+=2)for(int dx=-1;dx<=1;dx++)for(int dz=-1;dz<=1;dz++){int c=((sd*ArenaShape.podX(t)+dx+o)*W+dz+o)*H-y0;

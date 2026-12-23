@@ -184,7 +184,7 @@ public final class TierNationPvP extends JavaPlugin {
     }
     private boolean start(Player a, Player b, String kit, boolean ranked, ArenaShape.Theme map, int rounds) {
         // Mace gamemodes are played on open, bumpy grass unless a duel picks another map.
-        var arena = arenas.take(false, map, kit.endsWith("Mace")); if (arena == null) return false;
+        var arena = arenas.take(false, map, kit.endsWith("Mace"), Kits.sword(kit)); if (arena == null) return false;
         queue.leave(a.getUniqueId()); queue.leave(b.getUniqueId());
         if (new Random().nextBoolean()) { Player t = a; a = b; b = t; }
         Match m = new Match(this, arena, a, b, kit, ranked, rounds); running.add(m);

@@ -158,6 +158,9 @@ public final class Kits {
             case 'Z' -> Enchantment.WIND_BURST; case 'J' -> Enchantment.LUNGE; default -> throw new IllegalArgumentException("enchantment " + c);
         };
     }
+    /** Gamemodes fought with swords and axes: they play on the small arenas. */
+    static final java.util.Set<String> SWORD_KITS = java.util.Set.of("Sword", "Axe", "NethPot", "Diamond Pot", "UHC", "SMP", "Diamond SMP", "Money SMP", "OGV", "Diamond Vanilla", "Speed");
+    static boolean sword(String kit) { return SWORD_KITS.contains(kit); }
     static ItemStack item(Material m, int amount) { return new ItemStack(m, amount); }
     private static ItemStack potion(Material m, PotionType type) { ItemStack i = new ItemStack(m); i.editMeta(PotionMeta.class, x -> x.setBasePotionType(type)); return i; }
     private static ItemStack head() {

@@ -9,8 +9,8 @@ tiers:
 combat:
   # Lunge swaps, breach swaps and spear dashes, as in the normal game. Paper blocks them unless this is on.
   attribute-swapping: true
-  # Lunge spears can jab again straight away instead of waiting for the attack bar.
-  instant-lunge: true
+  # Off = spears have their normal cooldown and only swapping lunges instantly. On = no cooldown at all.
+  no-spear-cooldown: false
 
 # The plugin makes this world itself.
 world: tiernation_pvp

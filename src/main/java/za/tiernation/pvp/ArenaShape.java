@@ -7,11 +7,13 @@ package za.tiernation.pvp;
  */
 public final class ArenaShape {
     public enum Theme {
-        COLOSSEUM("Sunfall Colosseum"), FROST("Frosthold"), FORGE("Ember Forge"), GROVE("Verdant Ruins"), SKY("Skybreak Citadel"),
+        COLOSSEUM("Sunfall Colosseum"), FROST("Frosthold"), FORGE("Ember Forge"), GROVE("Verdant Ruins"), SKY("Skybreak Citadel"), MEADOW("Rolling Meadow"), DOWNS("Windy Downs"),
         DOJO("Training Dojo"), LOBBY("Lobby");
         public final String title;
         Theme(String title) { this.title = title; }
-        public static final int RANKED_COUNT = 5;
+        public static final int RANKED_COUNT = 7;
+        /** Open, slightly bumpy grass: where the mace gamemodes are played. */
+        public boolean grass() { return this == MEADOW || this == DOWNS; }
     }
 
     /** Playable radius of the big arenas (about 200 blocks across). */
@@ -49,6 +51,8 @@ public final class ArenaShape {
             case FORGE -> forge(x, y, z, d);
             case GROVE -> grove(x, y, z, d);
             case SKY -> sky(x, y, z, d);
+            case MEADOW -> meadow(x, y, z, d, 81);
+            case DOWNS -> meadow(x, y, z, d, 181);
             case DOJO -> dojo(x, y, z, d);
             case LOBBY -> lobby(x, y, z, d);
         };
@@ -65,7 +69,7 @@ public final class ArenaShape {
             case COLOSSEUM -> new String[]{"CUT_SANDSTONE", "SMOOTH_SANDSTONE"};
             case FROST -> new String[]{"PACKED_ICE", "SNOW_BLOCK"};
             case FORGE -> new String[]{"POLISHED_BLACKSTONE_BRICKS", "GILDED_BLACKSTONE"};
-            case GROVE -> new String[]{"MOSSY_STONE_BRICKS", "OAK_LOG"};
+            case GROVE, MEADOW, DOWNS -> new String[]{"MOSSY_STONE_BRICKS", "OAK_LOG"};
             default -> new String[]{"QUARTZ_BRICKS", "DARK_PRISMARINE"};
         };
         // Four chains hold the room up from a ring above it.
@@ -219,6 +223,31 @@ public final class ArenaShape {
         }
         return null;
     }
+
+    /** Small bumps everywhere, one block at a time, with hills only at the very edge. */
+    private static int bumps(int x, int z, double d, int seed) {
+        double k = Math.max(0, (d - 82) / (RADIUS - 82));
+        return (int) (noise(x, z, 11, seed) * 2.6 + noise(x, z, 5, seed + 1) * 1.5) + (int) (k * k * 12 + k * noise(x, z, 6, seed + 2) * 4);
+    }
+    private static String meadow(int x, int y, int z, double d, int seed) {
+        if (y < -5 || d > RADIUS + 1) return null;
+        int h = bumps(x, z, d, seed);
+        if (y < h - 3) return "STONE"; if (y < h) return "DIRT";
+        if (y == h) return seed > 100 && noise(x, z, 15, seed + 3) > 0.66 ? "MOSS_BLOCK" : "GRASS_BLOCK";
+        if (y == h + 1) { double r = hash(x * 7919 ^ z * 104729, seed + 4); return r > 0.90 ? "SHORT_GRASS" : r < 0.012 ? "POPPY" : r < 0.024 ? "DANDELION" : r < 0.034 ? "OXEYE_DAISY" : null; }
+        if (d < 84) return null; // nothing to get stuck on where people fight
+        for (double[] p : TREES) {
+            if (Math.hypot(p[0], p[1]) < 86) continue;
+            double q = Math.hypot(x - p[0], z - p[1]); if (q > 6) continue;
+            int tx = (int) p[0], tz = (int) p[1], top = bumps(tx, tz, Math.hypot(tx, tz), seed) + 7 + (int) (p[2] * 5);
+            if (q < 0.8 && y <= top) return "OAK_LOG"; double ly = (y - top) / 0.8;
+            if (Math.sqrt(q * q + ly * ly) < 4.2) return "OAK_LEAVES";
+        }
+        return null;
+    }
+    /** Height of the ground at a spot, so nobody is ever put inside a bump. */
+    public static int ground(Theme t, int x, int z) { for (int y = 25; y > 0; y--) { String b = block(t, x, y, z); if (b != null && !b.endsWith("LEAVES") && !SOFT.contains(b)) return y; } return 0; }
+    static final java.util.Set<String> SOFT = java.util.Set.of("SHORT_GRASS", "POPPY", "DANDELION", "OXEYE_DAISY");
 
     private static String sky(int x, int y, int z, double d) {
         double a = angle(x, z);

@@ -80,9 +80,9 @@ final class Events implements Listener {
         Session s = plugin.session(p);
         if (s != null) { if (!s.active(p)) { e.setUseItemInHand(Event.Result.DENY); e.setUseInteractedBlock(Event.Result.DENY); } return; }
         e.setCancelled(true);
-        if (e.getAction().isRightClick() && e.getItem() != null) { if (e.getItem().getType() == Material.DIAMOND_SWORD) Ui.play(plugin, p); else if (e.getItem().getType() == Material.TARGET) Ui.train(plugin, p); }
+        if (e.getAction().isRightClick() && e.getItem() != null) { switch (e.getItem().getType()) { case DIAMOND_SWORD -> Ui.play(plugin, p); case NETHERITE_AXE -> Ui.duelPlayers(plugin, p); case TARGET -> Ui.train(plugin, p); case GOLD_INGOT -> Ui.top(plugin, p); case COMPARATOR -> Ui.settings(plugin, p); default -> {} } }
     }
-    @EventHandler(ignoreCancelled = true) public void npc(PlayerInteractEntityEvent e) { if (e.getHand() == org.bukkit.inventory.EquipmentSlot.HAND && ours(e.getPlayer().getWorld()) && plugin.session(e.getPlayer()) == null && plugin.lobby.use(e.getPlayer(), e.getRightClicked())) e.setCancelled(true); }
+    @EventHandler(ignoreCancelled = true) public void npc(PlayerInteractEntityEvent e) { if (e.getHand() == org.bukkit.inventory.EquipmentSlot.HAND && ours(e.getPlayer().getWorld()) && plugin.session(e.getPlayer()) == null && plugin.lobby.use(e.getPlayer(), e.getRightClicked())) e.setCancelled(true); else if (e.getHand() == org.bukkit.inventory.EquipmentSlot.HAND && ours(e.getPlayer().getWorld()) && e.getRightClicked() instanceof Player t && plugin.session(e.getPlayer()) == null && plugin.session(t) == null && e.getPlayer().getInventory().getItemInMainHand().getType() == Material.NETHERITE_AXE) Ui.duelKit(plugin, e.getPlayer(), t); }
     @EventHandler public void click(InventoryClickEvent e) {
         if (e.getInventory().getHolder() instanceof Ui.Menu m) { e.setCancelled(true); var run = e.getClickedInventory() == m.inv ? m.clicks.get(e.getSlot()) : null; if (run != null) Bukkit.getScheduler().runTask(plugin, () -> run.accept(e.getClick())); return; }
         if (e.getWhoClicked() instanceof Player p && ours(p.getWorld()) && plugin.session(p) == null && !staff(p)) e.setCancelled(true);

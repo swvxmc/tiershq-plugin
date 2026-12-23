@@ -1,5 +1,5 @@
 name: TierNationPvP
-version: 1.2.0
+version: 1.3.0
 main: za.tiernation.pvp.TierNationPvP
 api-version: '1.21.11'
 description: Website tiers in game, ranked 1v1s with a drop start, bots and drills.
@@ -8,7 +8,9 @@ commands:
   play: { description: "Queue for a 1v1", usage: "/play [kit] [casual]", aliases: [queue, ranked] }
   train: { description: "Bots and drills", aliases: [training, practice] }
   leave: { description: "Leave a queue, match or drill", aliases: [lobby] }
-  duel: { description: "Challenge a player", usage: "/duel <player> <kit>" }
+  duel: { description: "Challenge a player", usage: "/duel [player] [kit] [first to]" }
+  settings: { description: "Your settings" }
+  usage: { description: "CPU, memory and TPS", permission: tiernation.admin, aliases: [cpu] }
   accept: { description: "Accept a duel" }
   stats: { description: "Ratings", usage: "/stats [player]" }
   top: { description: "Leaderboard", usage: "/top [kit]" }

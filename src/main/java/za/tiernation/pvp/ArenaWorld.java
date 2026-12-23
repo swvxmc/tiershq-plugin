@@ -11,12 +11,12 @@ import za.tiernation.pvp.ArenaShape.Theme;
 
 /** The world that holds the lobby and every arena. Slot 0 is the lobby; each other slot is one arena, 384 blocks apart. */
 public final class ArenaWorld {
-    static final int SPACING = 384, FLOOR = 64, RANKED_SLOTS = 30, DOJO_SLOTS = 30;
+    static final int SPACING = 384, FLOOR = 64, RANKED_SLOTS = 35, DOJO_SLOTS = 30;
     public final World world;
     private final BitSet used = new BitSet(); private final Random random = new Random();
 
     /** Raise this whenever the shapes change, so old saved chunks are never mixed with new maps. */
-    private static final int MAPS = 2;
+    private static final int MAPS = 3;
 
     public ArenaWorld(String name) {
         world = new WorldCreator(name + "_v" + MAPS).generator(new Generator()).generateStructures(false).createWorld();
@@ -35,9 +35,11 @@ public final class ArenaWorld {
 
     public Location lobby() { return new Location(world, 0.5, FLOOR + 1, -24.5, 0, 0); }
     /** A free arena, picked at random so matches move between maps. Null when everything is busy. */
-    public Arena take(boolean dojo) {
+    public Arena take(boolean dojo) { return take(dojo, null, false); }
+    /** want: this map only. grass: any grass map. */
+    public Arena take(boolean dojo, Theme want, boolean grass) {
         List<Integer> free = new ArrayList<>();
-        for (int s = dojo ? RANKED_SLOTS + 1 : 1, end = dojo ? RANKED_SLOTS + DOJO_SLOTS : RANKED_SLOTS; s <= end; s++) if (!used.get(s)) free.add(s);
+        for (int s = dojo ? RANKED_SLOTS + 1 : 1, end = dojo ? RANKED_SLOTS + DOJO_SLOTS : RANKED_SLOTS; s <= end; s++) if (!used.get(s) && (dojo || (want != null ? theme(s) == want : theme(s).grass() == grass))) free.add(s);
         if (free.isEmpty()) return null;
         int slot = dojo ? free.get(0) : free.get(random.nextInt(free.size()));
         used.set(slot); return new Arena(slot);

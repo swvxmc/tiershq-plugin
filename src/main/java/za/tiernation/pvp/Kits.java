@@ -59,7 +59,7 @@ public final class Kits {
     }
 
     /** Spears can jab, and so lunge, without waiting for the attack bar. */
-    boolean instantLunge = true;
+    boolean instantLunge;
     private final File file; private final YamlConfiguration yaml;
     private final Map<String, ItemStack[]> kits = new HashMap<>();
 

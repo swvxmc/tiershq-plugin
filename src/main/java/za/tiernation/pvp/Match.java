@@ -16,10 +16,10 @@ public final class Match implements Session {
     private final Player[] players; private final int[] score = new int[2]; private final double[] dealt = new double[2]; private final boolean[] landed = new boolean[2];
     private State state = State.LOADING; private int clock, round, lastWinner = -1; private final int toWin, roundTicks;
 
-    Match(TierNationPvP plugin, ArenaWorld.Arena arena, Player red, Player blue, String kit, boolean ranked) {
+    Match(TierNationPvP plugin, ArenaWorld.Arena arena, Player red, Player blue, String kit, boolean ranked, int firstTo) {
         this.plugin = plugin; this.arena = arena; this.kit = kit; this.ranked = ranked; players = new Player[]{red, blue};
-        toWin = Math.max(1, plugin.getConfig().getInt("match.rounds-to-win", 2)); roundTicks = 20 * Math.max(30, plugin.getConfig().getInt("match.round-seconds", 480)); arena.terrain = Kits.MODES.get(kit).terrain();
-        for (Player p : players) p.sendMessage(Ui.line(ranked ? "Ranked " + kit : kit, NamedTextColor.GOLD).append(Component.text(" vs " + other(p).getName() + " on " + arena.theme.title, NamedTextColor.GRAY)));
+        toWin = firstTo; roundTicks = 20 * Math.max(30, plugin.getConfig().getInt("match.round-seconds", 480)); arena.terrain = Kits.MODES.get(kit).terrain();
+        for (Player p : players) p.sendMessage(Ui.line(ranked ? "Ranked " + kit : kit, NamedTextColor.GOLD).append(Component.text(" vs " + other(p).getName() + " on " + arena.theme.title + ", first to " + toWin, NamedTextColor.GRAY)));
         arena.load().whenComplete((ok, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (state != State.LOADING) return;
             if (error != null) { plugin.getLogger().log(java.util.logging.Level.WARNING, "Arena did not load", error); for (Player p : players) p.sendMessage(Ui.bad("That arena did not load, so the match was cancelled.")); close(); return; }
@@ -29,6 +29,7 @@ public final class Match implements Session {
     private int index(Player p) { return p.equals(players[0]) ? 0 : 1; }
     private Player other(Player p) { return players[1 - index(p)]; }
     Player[] players() { return players; }
+    boolean open(TierNationPvP plugin) { return plugin.settings(players[0]).spectators && plugin.settings(players[1]).spectators; }
     @Override public ArenaWorld.Arena arena() { return arena; }
     @Override public String kit() { return kit; }
     @Override public boolean active(Player p) { return state == State.FIGHT && landed[index(p)]; }
@@ -47,7 +48,7 @@ public final class Match implements Session {
         if (state == State.LOADING || state == State.OVER) { if (state == State.OVER && --clock <= 0) close(); return; }
         clock--;
         if (state == State.COUNTDOWN) {
-            if (clock > 0 && clock % 20 == 0) { int s = clock / 20; for (Player p : players) { Ui.title(p, Component.text(s, s <= 2 ? NamedTextColor.RED : NamedTextColor.YELLOW), Component.text("Round " + round + "  |  " + score[index(p)] + " - " + score[1 - index(p)], NamedTextColor.GRAY), 0, 22, 4); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 1, 1); } }
+            if (clock > 0 && clock % 20 == 0) { int s = clock / 20; for (Player p : players) { Ui.title(p, Component.text(s, s <= 2 ? NamedTextColor.RED : NamedTextColor.YELLOW), Component.text("First to " + toWin + "  |  " + score[index(p)] + " - " + score[1 - index(p)], NamedTextColor.GRAY), 0, 22, 4); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 1, 1); } }
             if (clock <= 0) {
                 state = State.FIGHT; clock = roundTicks; arena.dropFloor(true);
                 for (Player p : players) { p.setFallDistance(0); Ui.title(p, Component.text("DROP!", NamedTextColor.GREEN), Component.empty(), 0, 15, 8); p.playSound(p, Sound.BLOCK_PISTON_CONTRACT, 1, 0.8f); }
@@ -59,7 +60,7 @@ public final class Match implements Session {
         for (int i = 0; i < 2; i++) {
             Player p = players[i];
             if (!landed[i] && gone > 5 && (gone > DROP_LIMIT || (p.getLocation().getY() < ArenaWorld.FLOOR + 20 && (p.isOnGround() || p.isInWater())))) landed[i] = true;
-            if (!arena.inside(p.getLocation())) { p.setFallDistance(0); p.teleport(arena.at(i == 0 ? -10 : 10, 1, 0.5, i == 0 ? -90 : 90)); }
+            if (!arena.inside(p.getLocation())) { p.setFallDistance(0); int x = i == 0 ? -10 : 10; p.teleport(arena.at(x + 0.5, ArenaShape.ground(arena.theme, x, 0) + 1, 0.5, i == 0 ? -90 : 90)); }
         }
         if (clock % 20 == 0) {
             Component line = Component.text(players[0].getName() + " " + score[0], NamedTextColor.RED).append(Component.text("  " + clock / 1200 + ":" + String.format("%02d", clock / 20 % 60) + "  ", NamedTextColor.WHITE)).append(Component.text(score[1] + " " + players[1].getName(), NamedTextColor.BLUE));
@@ -98,7 +99,7 @@ public final class Match implements Session {
         Ui.title(a, Component.text("VICTORY", NamedTextColor.GOLD), Component.text(kit + "  " + result, NamedTextColor.GRAY), 2, 40, 8);
         if (b.isOnline()) Ui.title(b, Component.text("DEFEAT", NamedTextColor.RED), Component.text(kit + "  " + result, NamedTextColor.GRAY), 2, 40, 8);
         a.playSound(a, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1, 1);
-        if (ranked) plugin.rate(a, b, kit);
+        if (ranked) { plugin.rate(a, b, kit); for (Player p : players) if (!(forfeit && p.equals(b))) plugin.requeue(p, kit); }
     }
     private void close() {
         state = State.OVER; clock = Integer.MAX_VALUE;
@@ -108,7 +109,7 @@ public final class Match implements Session {
 
     @Override public void left(Player p) {
         if (state == State.LOADING) { other(p).sendMessage(Ui.bad(p.getName() + " left before the match began. No rating changed.")); close(); return; }
-        if (state != State.OVER) finish(1 - index(p), true);
+        plugin.noRequeue(p); if (state != State.OVER) finish(1 - index(p), true);
         plugin.toLobby(p);
     }
     @Override public void abort() { arena.reset(); state = State.OVER; clock = Integer.MAX_VALUE; }

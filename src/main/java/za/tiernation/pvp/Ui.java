@@ -60,4 +60,56 @@ final class Ui {
         }
         p.openInventory(m.inv);
     }
+
+    /* ---------- settings ---------- */
+    static final long[] TIMES = {6000, 12500, 18000}; private static final String[] TIME = {"Day", "Sunset", "Night"}, SPEED = {"Normal", "Fast", "Very fast"};
+    private static ItemStack toggle(Material m, String name, String about, boolean on) { return icon(m, Component.text(name, NamedTextColor.GOLD), about, "", on ? "ON" : "OFF", "Click to change"); }
+    static void settings(TierNationPvP plugin, Player p) {
+        var s = plugin.profiles.of(p.getUniqueId(), p.getName()).settings(); Menu m = new Menu("Settings", 3);
+        Consumer<Runnable> set = r -> { r.run(); plugin.profiles.touch(); plugin.applySettings(p); p.playSound(p, Sound.UI_BUTTON_CLICK, 0.5f, 1.3f); settings(plugin, p); };
+        m.put(10, toggle(Material.IRON_SWORD, "Duel requests", "Let players send you duels", s.duels), c -> set.accept(() -> s.duels = !s.duels));
+        m.put(11, toggle(Material.ENDER_EYE, "Spectators", "Let players watch your matches", s.spectators), c -> set.accept(() -> s.spectators = !s.spectators));
+        m.put(12, toggle(Material.HOPPER, "Auto queue", "Search again after a ranked match", s.requeue), c -> set.accept(() -> s.requeue = !s.requeue));
+        m.put(13, toggle(Material.PLAYER_HEAD, "Players in spawn", "See others while you're in spawn", s.lobbyPlayers), c -> set.accept(() -> s.lobbyPlayers = !s.lobbyPlayers));
+        m.put(14, toggle(Material.NAME_TAG, "My tier tag", "Show your website tier to others", s.tag), c -> set.accept(() -> s.tag = !s.tag));
+        m.put(15, icon(Material.CLOCK, Component.text("Sky", NamedTextColor.GOLD), "What time it looks like to you", "", TIME[s.time], "Click to change"), c -> set.accept(() -> s.time = (s.time + 1) % 3));
+        m.put(16, icon(Material.SUGAR, Component.text("Spawn speed", NamedTextColor.GOLD), "How fast you walk in spawn", "", SPEED[s.speed], "Click to change"), c -> set.accept(() -> s.speed = (s.speed + 1) % 3));
+        p.openInventory(m.inv);
+    }
+
+    /* ---------- duels ---------- */
+    static void duelPlayers(TierNationPvP plugin, Player p) {
+        Menu m = new Menu("Duel who?", 4); int slot = 0;
+        for (Player t : Bukkit.getOnlinePlayers()) {
+            if (t.equals(p) || plugin.session(t) != null || slot >= 36) continue;
+            ItemStack head = icon(Material.PLAYER_HEAD, Component.text(t.getName(), NamedTextColor.GOLD), "Click to choose a gamemode"); head.editMeta(org.bukkit.inventory.meta.SkullMeta.class, x -> x.setPlayerProfile(t.getPlayerProfile()));
+            m.put(slot++, head, c -> duelKit(plugin, p, t));
+        }
+        if (slot == 0) m.put(13, icon(Material.BARRIER, Component.text("Nobody is free right now", NamedTextColor.RED)), null);
+        p.openInventory(m.inv);
+    }
+    static void duelKit(TierNationPvP plugin, Player p, Player t) {
+        Menu m = new Menu("Duel " + t.getName(), 3); int slot = 0;
+        for (Kits.Mode k : Kits.MODES.values()) m.put(slot++, icon(k.icon(), Component.text(k.name(), NamedTextColor.GOLD), "Click to choose"), c -> duelSetup(plugin, p, t, k.name(), null, 3));
+        p.openInventory(m.inv);
+    }
+    static final Map<ArenaShape.Theme, Material> MAPS = new LinkedHashMap<>();
+    static { MAPS.put(ArenaShape.Theme.COLOSSEUM, Material.CHISELED_SANDSTONE); MAPS.put(ArenaShape.Theme.FROST, Material.BLUE_ICE); MAPS.put(ArenaShape.Theme.FORGE, Material.GILDED_BLACKSTONE); MAPS.put(ArenaShape.Theme.GROVE, Material.MOSSY_STONE_BRICKS); MAPS.put(ArenaShape.Theme.SKY, Material.QUARTZ_BRICKS); MAPS.put(ArenaShape.Theme.MEADOW, Material.GRASS_BLOCK); MAPS.put(ArenaShape.Theme.DOWNS, Material.MOSS_BLOCK); }
+    static void duelSetup(TierNationPvP plugin, Player p, Player t, String kit, ArenaShape.Theme map, int rounds) {
+        Menu m = new Menu(kit + " vs " + t.getName(), 5); int slot = 0;
+        java.util.function.BiConsumer<ArenaShape.Theme, Integer> go = (x, r) -> { p.playSound(p, Sound.UI_BUTTON_CLICK, 0.5f, 1.3f); duelSetup(plugin, p, t, kit, x, Math.clamp(r, 1, 100)); };
+        m.put(slot++, icon(Material.COMPASS, Component.text("Random map", map == null ? NamedTextColor.GREEN : NamedTextColor.GOLD), map == null ? "SELECTED" : "Click to choose"), c -> go.accept(null, rounds));
+        for (var e : MAPS.entrySet()) { ItemStack i = icon(e.getValue(), Component.text(e.getKey().title, map == e.getKey() ? NamedTextColor.GREEN : NamedTextColor.GOLD), map == e.getKey() ? "SELECTED" : "Click to choose"); if (map == e.getKey()) i.editMeta(x -> x.setEnchantmentGlintOverride(true)); m.put(slot++, i, c -> go.accept(e.getKey(), rounds)); }
+        int[] step = {-10, -5, -1}; for (int i = 0; i < 3; i++) { int s = step[i]; m.put(19 + i, icon(Material.RED_DYE, Component.text(s, NamedTextColor.RED)), c -> go.accept(map, rounds + s)); m.put(25 - i, icon(Material.LIME_DYE, Component.text("+" + -s, NamedTextColor.GREEN)), c -> go.accept(map, rounds - s)); }
+        ItemStack count = icon(Material.PAPER, Component.text("First to " + rounds, NamedTextColor.AQUA), "Rounds needed to win, 1 to 100"); count.setAmount(Math.min(64, rounds)); m.put(22, count, null);
+        int[] quick = {1, 3, 5, 10, 25, 50, 100}; for (int i = 0; i < quick.length; i++) { int q = quick[i]; m.put(28 + i, icon(Material.CLOCK, Component.text("First to " + q, q == rounds ? NamedTextColor.GREEN : NamedTextColor.GOLD)), c -> go.accept(map, q)); }
+        m.put(40, icon(Material.LIME_CONCRETE, Component.text("Send duel", NamedTextColor.GREEN), kit, map == null ? "Random map" : map.title, "First to " + rounds), c -> { p.closeInventory(); plugin.sendDuel(p, t, kit, map, rounds); });
+        m.put(36, icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> duelKit(plugin, p, t));
+        p.openInventory(m.inv);
+    }
+    static void top(TierNationPvP plugin, Player p) {
+        Menu m = new Menu("Leaderboards", 3); int slot = 0;
+        for (Kits.Mode k : Kits.MODES.values()) { List<String> l = new ArrayList<>(); int n = 0; for (var x : plugin.profiles.top(k.name(), 10)) l.add(++n + ". " + x.name + "  " + x.ratings.get(k.name()).elo); if (l.isEmpty()) l.add("Nobody yet"); m.put(slot++, icon(k.icon(), Component.text(k.name(), NamedTextColor.GOLD), l.toArray(String[]::new)), null); }
+        p.openInventory(m.inv);
+    }
 }

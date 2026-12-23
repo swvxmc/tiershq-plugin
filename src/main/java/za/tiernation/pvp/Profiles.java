@@ -11,7 +11,9 @@ import java.util.*;
 public final class Profiles {
     public static final class Rating { public int elo = Elo.START, wins, losses, streak; public int played() { return wins + losses; } }
     public static final class Best { public double all, day; public String on = ""; }
-    public static final class Profile { public String name = "?"; public Map<String, Rating> ratings = new HashMap<>(); public Map<String, Best> drills = new HashMap<>(); }
+    public static final class Profile { public String name = "?"; public Map<String, Rating> ratings = new HashMap<>(); public Map<String, Best> drills = new HashMap<>(); public Settings settings = new Settings(); public Settings settings() { return settings == null ? settings = new Settings() : settings; } }
+    /** What a player picked in the settings menu. */
+    public static final class Settings { public boolean duels = true, spectators = true, requeue = false, lobbyPlayers = true, tag = true; public int time = 0, speed = 0; }
     private static final class Data { Map<UUID, Profile> players = new HashMap<>(); Map<UUID, String> allowed = new LinkedHashMap<>(); }
     private static final ZoneId ZA = ZoneId.of("Africa/Johannesburg");
     private final Gson gson = new GsonBuilder().setPrettyPrinting().create();

@@ -49,6 +49,19 @@ final class Events implements Listener {
         if (e instanceof AreaEffectCloud c && c.getSource() instanceof Entity s) return s;
         return e;
     }
+    /** Crystal optimiser: the crystal you hit disappears on your screen straight away instead of after the server's next update. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void crystal(PrePlayerAttackEntityEvent e) {
+        if (e.getAttacked() instanceof org.bukkit.entity.EnderCrystal c && plugin.settings(e.getPlayer()).crystalFast && plugin.session(e.getPlayer()) != null) e.getPlayer().hideEntity(plugin, c);
+    }
+    /** Wind charge optimiser: when your own wind charge bursts next to you, you get the full boost however far off-centre it was or how laggy it is. */
+    @EventHandler(ignoreCancelled = true) public void windBoost(org.bukkit.event.entity.ProjectileHitEvent e) {
+        if (!(e.getEntity() instanceof org.bukkit.entity.WindCharge w) || !(w.getShooter() instanceof Player p) || !plugin.settings(p).windBoost || plugin.session(p) == null) return;
+        Location hit = w.getLocation(); org.bukkit.util.Vector dir = p.getLocation().add(0, 0.9, 0).toVector().subtract(hit.toVector()); double d = dir.length();
+        if (d > 2.6 || d < 1e-3) return;
+        org.bukkit.util.Vector push = dir.normalize().multiply(1.15);
+        Bukkit.getScheduler().runTask(plugin, () -> { if (!p.isOnline()) return; org.bukkit.util.Vector v = p.getVelocity();
+            p.setVelocity(new org.bukkit.util.Vector(Math.abs(v.getX()) > Math.abs(push.getX()) ? v.getX() : push.getX(), Math.max(v.getY(), push.getY()), Math.abs(v.getZ()) > Math.abs(push.getZ()) ? v.getZ() : push.getZ())); });
+    }
     @EventHandler public void attack(PrePlayerAttackEntityEvent e) {
         if (!ours(e.getPlayer().getWorld())) return;
         Session s = plugin.session(e.getPlayer());

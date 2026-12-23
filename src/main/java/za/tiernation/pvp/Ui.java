@@ -96,7 +96,9 @@ final class Ui {
         m.put(14, toggle(Material.NAME_TAG, "My tier tag", "Show your website tier to others", s.tag), c -> set.accept(() -> s.tag = !s.tag));
         m.put(15, icon(Material.CLOCK, Component.text("Sky", NamedTextColor.GOLD), "What time it looks like to you", "", TIME[s.time], "Click to change"), c -> set.accept(() -> s.time = (s.time + 1) % 3));
         m.put(16, icon(Material.SUGAR, Component.text("Spawn speed", NamedTextColor.GOLD), "How fast you walk in spawn", "", SPEED[s.speed], "Click to change"), c -> set.accept(() -> s.speed = (s.speed + 1) % 3));
+        m.put(20, toggle(Material.END_CRYSTAL, "Crystal optimiser", "Crystals you hit vanish for you at once", s.crystalFast), c -> set.accept(() -> s.crystalFast = !s.crystalFast));
         m.put(22, toggle(Material.PAINTING, "Side panel", "Show the panel on the right", s.sidebar), c -> set.accept(() -> s.sidebar = !s.sidebar));
+        m.put(24, toggle(Material.WIND_CHARGE, "Wind charge optimiser", "Your own wind charges always give the full boost", s.windBoost), c -> set.accept(() -> s.windBoost = !s.windBoost));
         p.openInventory(m.inv);
     }
 

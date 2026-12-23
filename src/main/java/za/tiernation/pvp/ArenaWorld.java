@@ -28,6 +28,7 @@ public final class ArenaWorld {
         world.setSpawnLocation(lobby());
         used.set(0);
     }
+    private static org.bukkit.plugin.Plugin plugin() { return org.bukkit.plugin.java.JavaPlugin.getProvidingPlugin(ArenaWorld.class); }
     static Theme theme(int slot) { return slot == 0 ? Theme.LOBBY : slot <= RANKED_SLOTS ? Theme.values()[(slot - 1) % Theme.RANKED_COUNT] : Theme.DOJO; }
     static int centreX(int slot) { return (slot % 8) * SPACING; }
     static int centreZ(int slot) { return (slot / 8) * SPACING; }
@@ -61,18 +62,46 @@ public final class ArenaWorld {
         /** Call before a block changes. */
         public void remember(Block b, BlockData before, boolean byPlayer) { changed.putIfAbsent(key(b), before); if (byPlayer) placed.add(key(b)); }
         public boolean wasPlaced(Block b) { return placed.contains(key(b)); }
+        private final List<org.bukkit.entity.BlockDisplay> doors = new ArrayList<>();
+        /** Puts the solid floor back (or takes it away) under both drop rooms. */
         public void dropFloor(boolean open) {
             if (theme.ordinal() >= Theme.RANKED_COUNT) return;
+            if (!open) { for (var d : doors) d.remove(); doors.clear(); }
+            Material m = open ? Material.AIR : Material.valueOf(ArenaShape.FLOOR_BLOCK);
             for (int side = -1; side <= 1; side += 2) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
-                world.getBlockAt(x + side * ArenaShape.POD_X + dx, FLOOR + ArenaShape.POD_Y, z + dz).setBlockData(Bukkit.createBlockData("minecraft:" + ArenaShape.trapdoor(dx, dz, open).toLowerCase(java.util.Locale.ROOT)), false);
+                world.getBlockAt(x + side * ArenaShape.POD_X + dx, FLOOR + ArenaShape.POD_Y, z + dz).setType(m, false);
         }
-        /** The drop-room floors flash white on the last beats of the countdown. */
         public void flashFloor(boolean last) {}
-        /** Ring 0 swings the trapdoor floor open under both players. */
+        /**
+         * Ring 0: the floor splits down the middle and both halves swing down and away under you, like a pair of trapdoors.
+         * The halves are display blocks rotating on hinges at the two sides; the real floor is gone at once so you drop.
+         */
         public void shatter(int ring) {
-            if (ring != 0) return; dropFloor(true);
-            for (int side = -1; side <= 1; side += 2) { Location c = new Location(world, x + side * ArenaShape.POD_X + 0.5, FLOOR + ArenaShape.POD_Y, z + 0.5);
-                world.playSound(c, Sound.BLOCK_WOODEN_TRAPDOOR_OPEN, 1.2f, 0.7f); world.playSound(c, Sound.BLOCK_IRON_TRAPDOOR_OPEN, 0.8f, 0.6f); world.spawnParticle(Particle.CLOUD, c, 10, 0.8, 0.1, 0.8, 0.02); }
+            if (ring != 0 || theme.ordinal() >= Theme.RANKED_COUNT) return;
+            var data = Bukkit.createBlockData(Material.valueOf(ArenaShape.FLOOR_BLOCK));
+            for (int side = -1; side <= 1; side += 2) {
+                double cx = x + side * ArenaShape.POD_X - 1, cz = z, top = FLOOR + ArenaShape.POD_Y + 1;
+                for (int half = 0; half < 2; half++) {
+                    boolean a = half == 0; // a: the half towards -z, hinged on its -z edge
+                    Location hinge = new Location(world, cx, top, a ? cz - 1 : cz + 2);
+                    var h = new org.joml.Vector3f(0, 1, a ? 0 : 1.5f);
+                    float sign = a ? 1 : -1;
+                    var d = world.spawn(hinge, org.bukkit.entity.BlockDisplay.class, b -> { b.setBlock(data); b.setPersistent(false); b.setTransformation(door(h, 0)); b.setInterpolationDuration(0); b.setTeleportDuration(0); });
+                    doors.add(d);
+                    Bukkit.getScheduler().runTaskLater(plugin(), () -> { if (d.isValid()) { d.setInterpolationDelay(0); d.setInterpolationDuration(4); d.setTransformation(door(h, sign * 50)); } }, 2);
+                    Bukkit.getScheduler().runTaskLater(plugin(), () -> { if (d.isValid()) { d.setInterpolationDelay(0); d.setInterpolationDuration(4); d.setTransformation(door(h, sign * 92)); } }, 6);
+                }
+                Location c = new Location(world, cx + 0.5, top, cz + 0.5);
+                world.playSound(c, Sound.BLOCK_IRON_TRAPDOOR_OPEN, 1.3f, 0.6f); world.playSound(c, Sound.BLOCK_PISTON_CONTRACT, 0.8f, 0.7f);
+            }
+            dropFloor(true);
+            Bukkit.getScheduler().runTaskLater(plugin(), () -> { for (var d : doors) d.remove(); doors.clear(); }, 50);
+        }
+        /** A 3 x 1 x 1.5 floor half turned by this many degrees about its hinge edge (which sits at the entity). */
+        private static org.bukkit.util.Transformation door(org.joml.Vector3f hinge, float degrees) {
+            var rot = new org.joml.Quaternionf().rotateX((float) Math.toRadians(degrees));
+            var t = rot.transform(new org.joml.Vector3f(hinge)).negate();
+            return new org.bukkit.util.Transformation(t, rot, new org.joml.Vector3f(3, 1, 1.5f), new org.joml.Quaternionf());
         }
         private void forFloor(java.util.function.BiConsumer<Block, Integer> run) { for (int side = -1; side <= 1; side += 2) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) run.accept(world.getBlockAt(x + side * ArenaShape.POD_X + dx, FLOOR + ArenaShape.POD_Y, z + dz), side); }
         public void reset() {

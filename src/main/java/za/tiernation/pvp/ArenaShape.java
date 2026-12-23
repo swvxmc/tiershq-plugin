@@ -74,12 +74,14 @@ public final class ArenaShape {
         boolean corner = ax == 2 && az == 2, ring = ax == 2 || az == 2;
         if (dy > 4) return corner ? "IRON_CHAIN" : null; // the chains it hangs from
         if (dy == -1) return corner ? "CHISELED_DEEPSLATE" : null;
-        if (dy == 0) return ring ? "POLISHED_DEEPSLATE" : trapdoor(dx, z, false);
+        if (dy == 0) return ring ? "POLISHED_DEEPSLATE" : FLOOR_BLOCK;
         if (dy == 4) return ring || (ax == 0 && az == 0) ? "POLISHED_DEEPSLATE" : "BARRIER";
         if (corner) return "POLISHED_DEEPSLATE";
         if (ring) return dy == 2 ? "BARRIER" : az == 2 ? "IRON_CHAIN[axis=x]" : "IRON_CHAIN[axis=z]";
         return dy == 3 && ax == 0 && az == 0 ? "LANTERN[hanging=true]" : null;
     }
+    /** The drop room floor. When the round starts it swings down from both sides like a pair of trapdoors. */
+    public static final String FLOOR_BLOCK = "DEEPSLATE_TILES";
     /** A floor trapdoor. Left of the middle swings down to the left, right of it to the right, the middle row to the front and back. */
     public static String trapdoor(int dx, int dz, boolean open) {
         String facing = dx < 0 ? "east" : dx > 0 ? "west" : dz < 0 ? "south" : dz > 0 ? "north" : "east";

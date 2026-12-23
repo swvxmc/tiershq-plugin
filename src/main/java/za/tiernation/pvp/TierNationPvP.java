@@ -37,7 +37,7 @@ public final class TierNationPvP extends JavaPlugin {
         var timer = getServer().getScheduler();
         timer.runTaskTimer(this, () -> { for (Session s : List.copyOf(running)) try { s.tick(); } catch (RuntimeException e) { getLogger().log(java.util.logging.Level.SEVERE, "A match or drill hit an error and was closed", e); crash(s); } }, 1, 1);
         timer.runTaskTimer(this, this::matchmake, 20, 20); timer.runTaskTimer(this, lobby::tick, 20, 4); timer.runTaskTimer(this, boards::healthTick, 20, 2); timer.runTaskTimer(this, boards::panels, 20, 20);
-        timer.runTaskTimer(this, () -> save(false), 1200, 1200);
+        timer.runTaskTimer(this, () -> save(false), 1200, 1200); timer.runTaskTimer(this, this::updateWaiting, 1200, 1200);
         long every = 20L * Math.max(15, getConfig().getInt("tier-refresh-seconds", 60));
         timer.runTaskTimerAsynchronously(this, () -> { if (feed.refresh()) timer.runTask(this, () -> Bukkit.getOnlinePlayers().forEach(this::tag)); }, 20, every);
         getLogger().info(Kits.MODES.size() + " kits ready: " + String.join(", ", Kits.MODES.keySet().stream().map(k -> k + " " + kits.count(k)).toList()));
@@ -49,6 +49,13 @@ public final class TierNationPvP extends JavaPlugin {
     private void save(boolean now) { Runnable r = profiles.save(); if (r == null) return; if (now) r.run(); else getServer().getScheduler().runTaskAsynchronously(this, r); }
     private void crash(Session s) { running.remove(s); s.abort(); for (Player p : Bukkit.getOnlinePlayers()) if (session(p) == s) { p.sendMessage(Ui.bad("Something went wrong and this was stopped. No rating changed.")); toLobby(p); } s.arena().release(); }
 
+    /** A new version waiting in plugins/update is put in by restarting, as soon as nobody is online. */
+    private void updateWaiting() {
+        java.io.File[] waiting = new java.io.File(getDataFolder().getParentFile(), "update").listFiles((d, n) -> n.endsWith(".jar")); if (waiting == null || waiting.length == 0) return;
+        if (!Bukkit.getOnlinePlayers().isEmpty()) return; getLogger().info("A new version is waiting and nobody is online, so the server restarts now to put it in."); restart();
+    }
+    /** START.bat starts the server again when it finds restart.flag. */
+    void restart() { try { java.nio.file.Files.writeString(java.nio.file.Path.of("restart.flag"), "update"); } catch (java.io.IOException e) { getLogger().warning("Could not write restart.flag: " + e); } for (Player p : Bukkit.getOnlinePlayers()) p.kick(Component.text("Restarting for an update. Join again in a minute.", NamedTextColor.YELLOW)); Bukkit.shutdown(); }
     /** Paper blocks lunge swaps, breach swaps and spear dashes by default. This is its own setting for allowing them, as in the normal game. */
     private void allowSwapping() {
         try {
@@ -218,6 +225,7 @@ public final class TierNationPvP extends JavaPlugin {
                 RankShow s = switch (a.length == 0 ? "" : a[0].toLowerCase(Locale.ROOT)) { case "placed" -> new RankShow(RankShow.Kind.PLACED, "LT5", "MT4", 1000, 1248); case "rankup" -> new RankShow(RankShow.Kind.RANK_UP, "HT4", "LT3", 1334, 1351); case "demoted" -> new RankShow(RankShow.Kind.DEMOTED, "HT4", "MT4", 1283, 1271); default -> null; };
                 if (s == null) p.sendMessage(Ui.bad("/animation <placed|rankup|demoted>")); else if (session(p) != null) p.sendMessage(Ui.bad("Try it in spawn.")); else s.play(this, p, null);
             }
+            case "restart" -> { if (!p.hasPermission("tiernation.admin")) p.sendMessage(Ui.bad("Only admins can do that.")); else restart(); }
             case "usage" -> p.sendMessage(Ui.line(usage(), NamedTextColor.AQUA));
             case "duel" -> duel(p, a);
             case "accept" -> accept(p, a);

@@ -10,6 +10,7 @@ commands:
   leave: { description: "Leave a queue, match or drill", aliases: [lobby] }
   duel: { description: "Challenge a player", usage: "/duel [player] [kit] [first to]" }
   settings: { description: "Your settings" }
+  restart: { description: "Restart the server and put in any waiting update", permission: tiernation.admin }
   usage: { description: "CPU, memory and TPS", permission: tiernation.admin, aliases: [cpu] }
   animation: { description: "Preview a rank animation", usage: "/animation <placed|rankup|demoted>", permission: tiernation.admin }
   ffa: { description: "Free for all", usage: "/ffa [sword|axe|mace|spear_mace]" }

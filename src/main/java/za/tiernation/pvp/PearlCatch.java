@@ -33,11 +33,12 @@ final class PearlCatch {
                 Vector gap = pearl.getLocation().toVector().subtract(charge.getLocation().toVector()); double d = gap.length();
                 if (d < 1.6 && pearl.getLocation().distance(p.getLocation()) >= MIN_DISTANCE) {
                     // Caught: you go to the pearl right where it is, mid-air, as if it had landed there, and the wind charge bursts on the spot.
-                    Location at = pearl.getLocation(); at.setYaw(p.getLocation().getYaw()); at.setPitch(p.getLocation().getPitch());
+                    Location at = pearl.getLocation(); at.setYaw(0); at.setPitch(0); // look stays as it is: the turn is relative
                     Vector carry = pearl.getVelocity().clone(); if (carry.length() > 1.4) carry.normalize().multiply(1.4);
                     pearl.remove();
                     charge.remove();
-                    if (p.isOnline() && p.teleport(at, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.ENDER_PEARL)) {
+                    Vector early = carry.clone().setY(Math.max(carry.getY(), 0) + LIFT); p.setVelocity(early);
+                    if (p.isOnline() && p.teleport(at, org.bukkit.event.player.PlayerTeleportEvent.TeleportCause.ENDER_PEARL, io.papermc.paper.entity.TeleportFlag.Relative.VELOCITY_X, io.papermc.paper.entity.TeleportFlag.Relative.VELOCITY_Y, io.papermc.paper.entity.TeleportFlag.Relative.VELOCITY_Z, io.papermc.paper.entity.TeleportFlag.Relative.YAW, io.papermc.paper.entity.TeleportFlag.Relative.PITCH)) {
                         // You keep the pearl's speed and get the wind burst's lift on top. Sent now and again next tick, so the teleport can't wipe it.
                         Vector go = carry.clone().setY(Math.max(carry.getY(), 0) + LIFT);
                         p.setVelocity(go); p.setFallDistance(0); p.setCooldown(Material.ENDER_PEARL, 20); p.setCooldown(Material.WIND_CHARGE, 10);

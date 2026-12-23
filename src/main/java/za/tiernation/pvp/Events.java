@@ -140,6 +140,9 @@ final class Events implements Listener {
     /** Punching in the drop cage: both players ready skips the countdown. */
     @EventHandler public void punch(PlayerAnimationEvent e) { if (e.getAnimationType() != PlayerAnimationType.ARM_SWING) return; Session s = plugin.session(e.getPlayer()); if (s instanceof Match m) m.punch(e.getPlayer()); else if (s instanceof Training t) t.swing(); }
     @EventHandler public void slotChange(PlayerItemHeldEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t) t.slot(); }
+    /** F in a drill: reset. Right-click a floating drill button. */
+    @EventHandler public void resetKey(PlayerSwapHandItemsEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t && t.mode.streak() || plugin.session(e.getPlayer()) instanceof Training t2 && t2.mode == Training.Mode.RACE) { e.setCancelled(true); ((Training) plugin.session(e.getPlayer())).resetKey(); } }
+    @EventHandler(priority = EventPriority.LOW) public void drillButton(PlayerInteractEntityEvent e) { if (e.getRightClicked() instanceof Interaction && plugin.session(e.getPlayer()) instanceof Training t && t.button(e.getPlayer(), e.getRightClicked())) e.setCancelled(true); }
 
     /* ---------- hands and menus ---------- */
     @EventHandler public void interact(PlayerInteractEvent e) {

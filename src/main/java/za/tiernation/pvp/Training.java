@@ -30,6 +30,10 @@ public final class Training implements Session {
         BACKSTAB("Mace backstab", Material.SHIELD, "Hit the bot to launch up, get behind it and mace its back. Don't land or get blocked");
         final String title, about; final Material icon;
         Mode(String title, Material icon, String about) { this.title = title; this.icon = icon; this.about = about; }
+        static final List<String> CATEGORIES = List.of("Sword", "Axe", "Mace", "Spear Mace", "Utility");
+        /** The gamemode this drill trains for, for the training menu. */
+        String category() { return switch (this) { case AIM -> "Sword"; case CRITS -> "Sword"; case TRACK -> "Sword"; case MACE -> "Mace"; case TOTEM -> "Utility"; case STUN -> "Mace"; case SHIELD -> "Axe"; case LUNGE -> "Spear Mace"; case HOTBAR -> "Utility"; case POT -> "Utility"; case RACE -> "Spear Mace"; case LUNGE_MACE -> "Spear Mace"; case DTAP -> "Spear Mace"; case BACKSTAB -> "Mace"; }; }
+        boolean streak() { return this == LUNGE_MACE || this == DTAP || this == BACKSTAB; }
     }
     static final String[] LEVELS = {"Easy", "Medium", "Hard"};
     private static final int DRILL_TICKS = 30 * 20;
@@ -50,11 +54,58 @@ public final class Training implements Session {
     }
     @Override public ArenaWorld.Arena arena() { return arena; }
     @Override public String kit() { return mode == Mode.MACE || mode == Mode.STUN || mode == Mode.BACKSTAB ? "Mace" : mode == Mode.LUNGE || mode == Mode.RACE || mode == Mode.LUNGE_MACE || mode == Mode.DTAP ? "Spear Mace" : "Sword"; }
+    /* ---------- Minemen-style drill UI: streak sign, buttons, how-to and daily board ---------- */
+    private TextDisplay streakSign, boardSign; private final List<Entity> props = new ArrayList<>(); private Interaction tutorial, difficulty, exit; private int signHold;
+    private String key() { return mode.name() + ":" + level; }
+    private void props() {
+        Location s = start(); Vector fwd = s.getDirection().setY(0).normalize(), side = new Vector(-fwd.getZ(), 0, fwd.getX());
+        Location base = s.clone().add(fwd.clone().multiply(4)).add(0, 2.4, 0);
+        tutorial = button(base.clone().add(side.clone().multiply(-3)), Material.BOOK, "Tutorial"); difficulty = button(base.clone(), Material.COMPARATOR, "Difficulty"); exit = button(base.clone().add(side.clone().multiply(3)), Material.BARRIER, "Exit");
+        props.add(sign(base.clone().add(side.clone().multiply(6)).add(0, -0.4, 0), Component.text("How do I play?", NamedTextColor.GOLD).append(Component.text("\n" + mode.about, NamedTextColor.WHITE)), 0.9f));
+        boardSign = sign(base.clone().add(side.clone().multiply(-6)).add(0, -0.4, 0), board(), 0.9f); props.add(boardSign);
+        if (target != null) { streakSign = sign(target.getLocation().add(0, 2.9, 0), Component.empty(), 1.6f); props.add(streakSign); showStreak(null); }
+    }
+    private Interaction button(Location at, Material icon, String name) {
+        ItemDisplay d = at.getWorld().spawn(at.clone().add(0, 0.5, 0), ItemDisplay.class, x -> { x.setItemStack(new ItemStack(icon)); x.setPersistent(false); x.setBillboard(Display.Billboard.VERTICAL); var t = x.getTransformation(); t.getScale().set(0.8f, 0.8f, 0.8f); x.setTransformation(t); }); props.add(d);
+        props.add(sign(at.clone().add(0, 1.25, 0), Component.text(name, NamedTextColor.WHITE), 0.8f));
+        Interaction i = at.getWorld().spawn(at, Interaction.class, x -> { x.setPersistent(false); x.setInteractionWidth(1.1f); x.setInteractionHeight(1.1f); x.setResponsive(true); }); props.add(i); return i;
+    }
+    private TextDisplay sign(Location at, Component text, float size) { return at.getWorld().spawn(at, TextDisplay.class, d -> { d.setPersistent(false); d.setBillboard(Display.Billboard.CENTER); d.text(text); d.setShadowed(true); d.setBackgroundColor(Color.fromARGB(80, 0, 0, 0)); var t = d.getTransformation(); t.getScale().set(size, size, size); d.setTransformation(t); }); }
+    /** Today's top five streaks in this drill and level. */
+    private Component board() {
+        String today = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg")).toString(); List<Map.Entry<String, Double>> rows = new ArrayList<>();
+        for (var p : plugin.profiles.all().values()) { var b = p.drills.get(key()); if (b != null && today.equals(b.on) && b.day > 0) rows.add(Map.entry(p.name, b.day)); }
+        rows.sort((a, b) -> Double.compare(b.getValue(), a.getValue()));
+        Component c = Component.text("Daily " + mode.title + " (" + levelName() + ")", NamedTextColor.GOLD); int n = 0;
+        for (var r : rows) { if (n == 5) break; c = c.append(Component.text("\n" + ++n + ". " + r.getKey() + " - " + fmt(r.getValue()), NamedTextColor.WHITE)); }
+        if (n == 0) c = c.append(Component.text("\nNobody yet today", NamedTextColor.GRAY));
+        return c;
+    }
+    private String fmt(double v) { return mode == Mode.RACE ? String.format(Locale.ROOT, "%.2f/s", v / 100) : "" + (int) v; }
+    private String levelName() { return LEVELS[Math.min(level, LEVELS.length - 1)]; }
+    private void showStreak(String ended) { if (streakSign == null) return; streakSign.text(Component.text("Streak: ", NamedTextColor.WHITE).append(Component.text(streak, NamedTextColor.AQUA)).append(ended == null ? Component.empty() : Component.text(" (" + ended + ")", NamedTextColor.GRAY))); signHold = ended == null ? 0 : 50; }
+    /** A streak ends: keep the best, tell them, and start again from zero. */
+    private void endStreak(String why) {
+        if (streak > 0) { int best = plugin.profiles.drill(player.getUniqueId(), player.getName(), key(), streak); player.sendActionBar(Component.text("Streak " + streak + " ended: " + why, NamedTextColor.RED));
+            if (best > 0) { player.sendMessage(Component.text("★ Goal reached! " + (best == 2 ? "New personal best: " : "New daily best: ") + streak, NamedTextColor.YELLOW)); player.playSound(player, Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.6f, 1.4f); }
+            showStreak(why); if (boardSign != null) boardSign.text(board()); }
+        streak = 0; popAt = -1000; airborne = false;
+    }
+    /** A click on one of the floating buttons. */
+    boolean button(Player p, Entity e) {
+        if (e.equals(exit)) { close(); return true; }
+        if (e.equals(tutorial)) { p.sendMessage(Ui.line(mode.title + ": " + mode.about, NamedTextColor.GOLD)); p.sendMessage(Component.text(" Your streak shows above the bot. F (swap hands) resets. Difficulty changes how far away it is" + (mode == Mode.LUNGE_MACE ? " and whether it has a shield." : "."), NamedTextColor.GRAY)); return true; }
+        if (e.equals(difficulty)) { Ui.Menu m = new Ui.Menu(mode.title + " Difficulty", 3); for (int lv = 0; lv < 3; lv++) { int l = lv; m.put(11 + lv * 2, Ui.icon(new Material[]{Material.LIME_DYE, Material.YELLOW_DYE, Material.RED_DYE}[lv], Component.text(LEVELS[lv], lv == level ? NamedTextColor.GREEN : NamedTextColor.GOLD), mode == Mode.LUNGE_MACE ? new String[]{"The bot spawns one lunge away.", "The bot spawns two lunges away.", "Three lunges away, with a shield."}[lv] : lv == 0 ? "More time to react" : lv == 1 ? "Less time" : "Very little time"), c -> { p.closeInventory(); close(); plugin.train(p, mode, l); }); } p.openInventory(m.inv); return true; }
+        return false;
+    }
+    void resetKey() { if (!active(player)) return; endStreak("Reset"); player.teleport(start()); if (mode == Mode.LUNGE_MACE && target != null) lunges(level + 1); }
+    private void cleanup() { for (Entity e : props) e.remove(); props.clear(); }
+
     /** The four Minemen-style drills don't count down: the first hit (or the start line) begins them. */
     private boolean hitToStart() { return mode == Mode.RACE || mode == Mode.LUNGE_MACE || mode == Mode.DTAP || mode == Mode.BACKSTAB; }
     @Override public boolean active(Player p) { return ready && !over && clock >= 0; }
     @Override public boolean building() { return false; }
-    @Override public List<String[]> info(Player p) { return List.of(new String[]{"drill", mode.title}, new String[]{"level", LEVELS[level]}, new String[]{"score", "" + score}, new String[]{"missed", "" + misses}, new String[]{"time", Math.max(0, (DRILL_TICKS - Math.max(0, clock)) / 20) + "s"}); }
+    @Override public List<String[]> info(Player p) { if (hitToStart()) { var b = plugin.profiles.of(player.getUniqueId(), player.getName()).drills.get(key()); String today = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg")).toString(); return List.of(new String[]{"drill", mode.title}, new String[]{"difficulty", levelName()}, new String[]{mode == Mode.RACE ? "lunges" : "streak", "" + (mode == Mode.RACE ? lunges : streak)}, new String[]{"daily best", b == null || !today.equals(b.on) ? "0" : fmt(b.day)}, new String[]{"best overall", b == null ? "0" : fmt(b.all)}); } return List.of(new String[]{"drill", mode.title}, new String[]{"level", LEVELS[level]}, new String[]{"score", "" + score}, new String[]{"missed", "" + misses}, new String[]{"time", Math.max(0, (DRILL_TICKS - Math.max(0, clock)) / 20) + "s"}); }
 
     private void setup() {
         TierNationPvP.fresh(player, GameMode.SURVIVAL);
@@ -73,12 +124,12 @@ public final class Training implements Session {
             case BACKSTAB -> { inv.setItem(0, Kits.item("mace:Y5,U3")); inv.setItem(1, lungeSpear()); effects(); }
             default -> inv.setItem(0, Kits.item(Material.DIAMOND_SWORD, 1));
         }
-        inv.setHeldItemSlot(0); spawn();
+        inv.setHeldItemSlot(0); spawn(); if (hitToStart()) props();
     }
     private Location start() { return mode == Mode.RACE ? arena.at(-19.5, 1, 0.5, -90) : arena.at(0.5, 1, -7.5, 0); }
     private void begin() { if (!waiting) return; waiting = false; clock = 0; Ui.title(player, Component.text("GO!", NamedTextColor.GREEN), Component.empty(), 0, 12, 6); player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 1, 2); }
     /** Fell in the lava: back to the start island, streak over. */
-    private void lava() { player.setFireTicks(0); if (player.getLocation().getBlock().getType() == Material.LAVA || player.getLocation().getY() < arena.at(0, 0.6, 0, 0).getY()) { player.teleport(start()); player.setFireTicks(0); if (streak > 0) miss("In the lava: streak over"); streak = 0; } }
+    private void lava() { player.setFireTicks(0); if (player.getLocation().getBlock().getType() == Material.LAVA || player.getLocation().getY() < arena.at(0, 0.6, 0, 0).getY()) { player.teleport(start()); player.setFireTicks(0); endStreak("Lava"); } }
     private ItemStack lungeSpear() { ItemStack s = Kits.item("netherite_spear:S5,J3,U3"); s.setData(io.papermc.paper.datacomponent.DataComponentTypes.MINIMUM_ATTACK_CHARGE, 0f); return s; }
     private void effects() { player.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.SPEED, DRILL_TICKS + 200, 1, false, false, true)); player.addPotionEffect(new org.bukkit.potion.PotionEffect(org.bukkit.potion.PotionEffectType.STRENGTH, DRILL_TICKS + 200, 1, false, false, true)); }
     private void spawn() {
@@ -96,7 +147,7 @@ public final class Training implements Session {
             if (mode == Mode.BACKSTAB || mode == Mode.LUNGE_MACE || mode == Mode.DTAP) m.customName(Component.text(mode == Mode.BACKSTAB ? "Backstab Bot" : mode == Mode.DTAP ? "D-Tap Bot" : "Lunge Mace Bot", NamedTextColor.LIGHT_PURPLE));
         });
         if (mode == Mode.STUN || mode == Mode.BACKSTAB || mode == Mode.LUNGE_MACE && level == 2) guard(true);
-        if (mode == Mode.LUNGE_MACE) lunges(new int[]{2, 3, 4}[level]); // so many lunges away
+        if (mode == Mode.LUNGE_MACE) lunges(level + 1); // so many lunges away
     }
     /** Puts the aim target at a new spot within reach. */
     private void jump() {
@@ -106,6 +157,7 @@ public final class Training implements Session {
 
     @Override public void tick() {
         if (!ready || over) return;
+        if (streakSign != null && target != null && target.isValid()) streakSign.teleport(target.getLocation().add(0, 2.9, 0));
         if (waiting) { // nothing counts until the first hit
             if (++idle % 20 == 1) player.sendActionBar(Component.text(mode == Mode.RACE ? "Cross the start line to begin  |  /leave to stop" : "Hit the bot to begin  |  /leave to stop", NamedTextColor.YELLOW));
             if (mode == Mode.RACE) { if (clock % 10 == 0 || true) raceLines(); if (player.getLocation().getX() - arena.x > -16) begin(); }
@@ -121,6 +173,8 @@ public final class Training implements Session {
         if (mode == Mode.TRACK) strafeTarget();
         switch (mode) { case TOTEM -> totem(); case HOTBAR -> hotbar(); case POT -> potion(); case STUN, SHIELD -> shield(); case RACE -> race(); case BACKSTAB -> backstab(); case LUNGE_MACE -> { if (level == 2) shield(); else face(); } case DTAP -> dtap(); default -> {} }
         lungeCheck();
+        if (streakSign != null && target != null && target.isValid()) { streakSign.teleport(target.getLocation().add(0, 2.9, 0)); if (signHold > 0 && --signHold == 0) showStreak(null); }
+        if (hitToStart()) { if (clock % 4 == 0) bar.name(Component.text(mode.title + " (" + levelName() + ")   " + (mode == Mode.RACE ? "Lunges " + lunges : "Streak " + streak))); bar.progress(1); return; } // endless: streaks, not a timer
         bar.progress(Math.max(0, 1 - clock / (float) DRILL_TICKS));
         if (clock % 4 == 0) bar.name(Component.text(mode.title + " (" + LEVELS[level] + ")   Score " + score));
         if (clock >= DRILL_TICKS) finishDrill();
@@ -179,12 +233,15 @@ public final class Training implements Session {
         if (clock % 10 == 0) raceLines();
         if (!finished && x >= 18) { finished = true; double secs = Math.max(0.5, clock / 20.0); score = (int) Math.round(lunges / secs * 100);
             player.sendMessage(Ui.line(String.format(Locale.ROOT, "Lunge speed: %.2f/s (%.2fs, %d/%d swapped)", lunges / secs, secs, swapped, lunges), NamedTextColor.AQUA));
-            Ui.title(player, Component.text(String.format(Locale.ROOT, "%.2f/s", lunges / secs), NamedTextColor.AQUA), Component.text(swapped + "/" + lunges + " swapped", NamedTextColor.WHITE), 0, 40, 10); clock = DRILL_TICKS; }
+            Ui.title(player, Component.text(String.format(Locale.ROOT, "%.2f/s", lunges / secs), NamedTextColor.AQUA), Component.text(swapped + "/" + lunges + " swapped", NamedTextColor.WHITE), 0, 40, 10);
+            int best = plugin.profiles.drill(player.getUniqueId(), player.getName(), key(), score); if (best > 0) { player.sendMessage(Component.text("★ Goal reached! " + (best == 2 ? "New personal best!" : "New daily best!"), NamedTextColor.YELLOW)); player.playSound(player, Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.6f, 1.4f); }
+            if (boardSign != null) boardSign.text(board());
+            Bukkit.getScheduler().runTaskLater(plugin, () -> { if (over) return; player.teleport(start()); lunges = 0; swapped = 0; finished = false; waiting = true; clock = 0; }, 30); } // run it again
     }
     private void raceLines() { if (idle % 10 != 0 && waiting) return; for (int z = -4; z <= 4; z++) { player.spawnParticle(Particle.END_ROD, arena.at(-15.5, 1.3, z + 0.5, 0), 1, 0, 0, 0, 0); } }
     /** The bot stands on the floating island closest to so many lunges away from you. */
     private void lunges(int n) {
-        if (!islands.isEmpty()) { Location you = player.getLocation(); double want = 5.5 * n; Location best = null; double gap = 1e9;
+        if (!islands.isEmpty()) { Location you = player.getLocation(); double want = 6.5 * n; Location best = null; double gap = 1e9;
             for (Location l : islands) { double g = Math.abs(l.distance(you) - want) + ThreadLocalRandom.current().nextDouble(2); if (g < gap && l.distance(you) > 5) { gap = g; best = l; } }
             if (best != null) { target.teleport(best.clone().add(0, 1, 0)); return; } }
         Location you = player.getLocation(); double a = random.nextDouble(Math.PI * 2), d = Math.min(20, 5.5 * n);
@@ -193,9 +250,12 @@ public final class Training implements Session {
     }
     private void face() { if (target == null || !target.isValid()) return; Vector to = player.getLocation().toVector().subtract(target.getLocation().toVector()); float yaw = (float) Math.toDegrees(Math.atan2(-to.getX(), to.getZ())); target.setRotation(yaw, 0); if (target instanceof Mannequin m) m.setBodyYaw(yaw); }
     /** The bot always faces you with its shield up; land and the streak is over. */
-    private void backstab() { face(); if (target != null && !target.isHandRaised()) target.startUsingItem(EquipmentSlot.OFF_HAND); if (airborne && player.isOnGround() && clock - lastLunge > 6 && clock - broke > 6) { airborne = false; if (streak > 0) { player.sendActionBar(Component.text("Landed. Streak " + streak, NamedTextColor.RED)); } streak = 0; } }
+    private void backstab() { face(); if (target != null && !target.isHandRaised()) target.startUsingItem(EquipmentSlot.OFF_HAND); if (airborne && player.isOnGround() && clock - broke > 6) endStreak("Landed"); }
     /** The totem: popped by the first hit, back after a moment if you don't follow up. */
-    private void dtap() { face(); int window = new int[]{16, 10, 6}[level]; if (popAt > 0 && clock - popAt > window) { popAt = -1000; streak = 0; miss("Too slow: the totem is back"); if (target instanceof Mannequin m) m.getEquipment().setItemInMainHand(new ItemStack(Material.TOTEM_OF_UNDYING)); } }
+    private void dtap() { face(); int window = new int[]{16, 10, 6}[level];
+        if (popAt > 0 && player.isOnGround() && clock - popAt > 3) { endStreak("Landed"); totemBack(); }
+        else if (popAt > 0 && clock - popAt > window) { endStreak("Too slow"); totemBack(); } }
+    private void totemBack() { if (target instanceof Mannequin m) m.getEquipment().setItemInMainHand(new ItemStack(Material.TOTEM_OF_UNDYING)); }
     private void strafeTarget() {
         if (target == null || !target.isValid()) return;
         if (--strafeFor <= 0) { strafe = -strafe; strafeFor = random.nextInt(18 - level * 4, 40 - level * 8); }
@@ -249,6 +309,7 @@ public final class Training implements Session {
     private void away() { Location you = player.getLocation(), to; int tries = 0; do { double a = random.nextDouble(Math.PI * 2), d = random.nextDouble(4, 15); to = arena.at(0.5 + Math.cos(a) * d, 1, 0.5 + Math.sin(a) * d, 0); } while (to.distance(you) < 8 + level * 2 && ++tries < 40); target.teleport(to); }
     /** The player swung at one of our targets. Runs before vanilla damage; returns true to cancel it. */
     @Override public boolean attacked(Player p, Entity e) {
+        if (e instanceof Interaction && button(p, e)) return true;
         if (e.equals(target) && waiting && ready && !over) return false; // the first hit starts the drill
         if (!e.equals(target) || !active(player)) return true;
         if (mode != Mode.AIM) return false;
@@ -256,7 +317,7 @@ public final class Training implements Session {
     }
     /** Vanilla worked out a hit on our target. */
     @Override public void hit(Player p, EntityDamageByEntityEvent e) {
-        if (waiting && e.getEntity().equals(target) && e.getDamager().equals(player)) { begin(); if (mode == Mode.LUNGE_MACE) { e.setDamage(0); e.setCancelled(true); Bukkit.getScheduler().runTask(plugin, () -> { if (!over && target != null) lunges(new int[]{2, 3, 4}[level]); }); return; } }
+        if (waiting && e.getEntity().equals(target) && e.getDamager().equals(player)) { begin(); if (mode == Mode.LUNGE_MACE) { e.setDamage(0); e.setCancelled(true); Bukkit.getScheduler().runTask(plugin, () -> { if (!over && target != null) lunges(level + 1); }); return; } }
         if (!e.getEntity().equals(target) || !e.getDamager().equals(player) || !active(player)) { e.setCancelled(true); return; }
         float charge = player.getAttackCooldown(); double fall = player.getFallDistance();
         e.setDamage(0); target.setHealth(20); target.setNoDamageTicks(0);
@@ -267,13 +328,13 @@ public final class Training implements Session {
                 if (level == 2 && guard) { if (with.name().endsWith("_AXE")) { guard(false); broke = clock; target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BREAK, 1, 1); player.sendActionBar(Component.text("Shield down. Mace now!", NamedTextColor.YELLOW)); } else { e.setCancelled(true); target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1, 1); miss("Shielded: axe it first"); } return; }
                 if (with != Material.MACE) { miss("Finish with the mace"); return; }
                 if (clock - lastLunge > 50) { miss("Lunge in first"); return; }
-                point(1); streak++; bestStreak = Math.max(bestStreak, streak); player.sendActionBar(Component.text("Streak " + streak, NamedTextColor.GREEN));
-                Bukkit.getScheduler().runTask(plugin, () -> { if (!over && target != null) { lunges(new int[]{2, 3, 4}[level]); if (level == 2) guard(true); } });
+                point(1); streak++; bestStreak = Math.max(bestStreak, streak); showStreak(null); player.sendActionBar(Component.text("Streak " + streak, NamedTextColor.GREEN));
+                Bukkit.getScheduler().runTask(plugin, () -> { if (!over && target != null) { lunges(level + 1); if (level == 2) guard(true); } });
             }
             case DTAP -> {
                 if (player.getInventory().getItemInMainHand().getType() != Material.NETHERITE_SPEAR && popAt < 0) { miss("Pop the totem with the spear"); return; }
                 if (popAt < 0) { popAt = clock; target.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, target.getLocation().add(0, 1, 0), 40, 0.4, 0.6, 0.4, 0.4); target.getWorld().playSound(target.getLocation(), Sound.ITEM_TOTEM_USE, 0.8f, 1.2f); if (target instanceof Mannequin m) m.getEquipment().setItemInMainHand(null); player.sendActionBar(Component.text("Totem popped! Hit again!", NamedTextColor.YELLOW)); return; }
-                int gap = clock - popAt; popAt = -1000; point(1); streak++; bestStreak = Math.max(bestStreak, streak); Match.burst(target.getLocation());
+                int gap = clock - popAt; popAt = -1000; point(1); streak++; bestStreak = Math.max(bestStreak, streak); showStreak(null); Match.burst(target.getLocation());
                 player.sendActionBar(Component.text("D-TAP  " + gap * 50 + " ms · streak " + streak, NamedTextColor.GREEN));
                 Bukkit.getScheduler().runTask(plugin, () -> { if (!over && target != null) { away(); if (target instanceof Mannequin m) m.getEquipment().setItemInMainHand(new ItemStack(Material.TOTEM_OF_UNDYING)); } });
             }
@@ -282,9 +343,9 @@ public final class Training implements Session {
                 if (!airborne) { airborne = true; streak = 0; broke = clock; player.setVelocity(player.getVelocity().setY(1.25)); player.playSound(player, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 0.8f, 1.2f); return; }
                 Vector facing = target.getLocation().getDirection().setY(0), toYou = player.getLocation().toVector().subtract(target.getLocation().toVector()).setY(0);
                 boolean behind = facing.lengthSquared() > 0 && toYou.lengthSquared() > 0 && facing.normalize().dot(toYou.normalize()) < -0.2;
-                if (!behind) { target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1, 1); miss("Blocked: get behind it"); airborne = false; streak = 0; return; }
+                if (!behind) { target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1, 1); endStreak("Blocked"); return; }
                 if (player.getInventory().getItemInMainHand().getType() != Material.MACE) { miss("Backstab with the mace"); return; }
-                point(1); streak++; bestStreak = Math.max(bestStreak, streak); broke = clock; player.setVelocity(player.getVelocity().setY(1.25)); player.setFallDistance(0);
+                point(1); streak++; bestStreak = Math.max(bestStreak, streak); showStreak(null); broke = clock; player.setVelocity(player.getVelocity().setY(1.25)); player.setFallDistance(0);
                 target.getWorld().playSound(target.getLocation(), Sound.ITEM_MACE_SMASH_GROUND, 1, 1); player.sendActionBar(Component.text("BACKSTAB · streak " + streak, NamedTextColor.GREEN));
             }
             case LUNGE -> { if (player.getInventory().getItemInMainHand().getType() == Material.NETHERITE_SPEAR) { point(1); Bukkit.getScheduler().runTask(plugin, () -> { if (!over && target != null) away(); }); } else miss("Use the spear"); }
@@ -321,6 +382,6 @@ public final class Training implements Session {
     @Override public boolean damage(Player victim, EntityDamageEvent e, Entity attacker) { return false; }
     @Override public void died(Player p) { player.setHealth(20); }
     @Override public void left(Player p) { close(); }
-    @Override public void abort() { over = true; if (target != null) target.remove(); player.hideBossBar(bar); }
-    private void close() { if (over) return; over = true; if (target != null) target.remove(); player.hideBossBar(bar); plugin.toLobby(player); plugin.ended(this); arena.release(); }
+    @Override public void abort() { over = true; if (target != null) target.remove(); cleanup(); player.hideBossBar(bar); }
+    private void close() { if (over) return; over = true; if (target != null) target.remove(); if (streak > 0) endStreak("Left"); cleanup(); player.hideBossBar(bar); plugin.toLobby(player); plugin.ended(this); arena.release(); }
 }

@@ -83,9 +83,10 @@ public final class ArenaWorld {
             if (theme.ordinal() >= Theme.RANKED_COUNT) return; int px = ArenaShape.podX(theme);
             for (int side = -1; side <= 1; side += 2) {
                 for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) for (int dy = -3; dy <= 12; dy++) {
-                    int lx = side * px + dx, ly = ArenaShape.POD_Y + dy; if (!ArenaShape.isPod(theme, lx, ly, dz)) continue;
-                    Block b = world.getBlockAt(x + lx, FLOOR + ly, z + dz);
-                    if (on) b.setBlockData(data(ArenaShape.block(theme, lx, ly, dz)), false); else if (!b.getType().isAir()) b.setType(Material.AIR, false);
+                    int lx = side * px + dx, ly = ArenaShape.POD_Y + dy; Block b = world.getBlockAt(x + lx, FLOOR + ly, z + dz);
+                    // Taking the cage away clears its whole space up in the sky, so nothing of an older cage design is ever left behind.
+                    if (!on) { if (dy >= -1 && !b.getType().isAir()) b.setType(Material.AIR, false); continue; }
+                    if (ArenaShape.isPod(theme, lx, ly, dz)) b.setBlockData(data(ArenaShape.block(theme, lx, ly, dz)), false);
                 }
                 if (!on) { Location c = new Location(world, x + side * px + 0.5, FLOOR + ArenaShape.POD_Y + 3, z + 0.5);
                     world.spawnParticle(Particle.LARGE_SMOKE, c, 40, 1.6, 2.5, 1.6, 0.02); world.spawnParticle(Particle.ASH, c, 60, 2, 3, 2, 0); world.playSound(c, Sound.BLOCK_CHAIN_BREAK, 1.2f, 0.7f); world.playSound(c, Sound.ENTITY_ILLUSIONER_MIRROR_MOVE, 0.8f, 0.8f); }

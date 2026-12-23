@@ -328,7 +328,11 @@ public final class TierNationPvP extends JavaPlugin {
         if (!(sender instanceof Player p)) { sender.sendMessage("Players only."); return true; }
         switch (command.getName()) {
             case "play" -> { if (a.length == 0) { if (session(p) == null) Ui.play(this, p); else p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); } else { boolean casual = a[a.length - 1].equalsIgnoreCase("casual"); String kit = Kits.find(String.join("", casual ? Arrays.copyOf(a, a.length - 1) : a)); if (kit == null) return kitHelp(p); join(p, kit, !casual); } }
-            case "train" -> { if (session(p) == null) Ui.train(this, p); else p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); }
+            case "train" -> { if (session(p) != null) { p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); break; }
+                if (a.length == 0) { Ui.train(this, p); break; } // /train <drill> [easy|medium|hard]
+                String want = a[0].toLowerCase(Locale.ROOT).replace("_", ""); Training.Mode mode = Arrays.stream(Training.Mode.values()).filter(x -> x.name().toLowerCase(Locale.ROOT).replace("_", "").equals(want) || x.title.toLowerCase(Locale.ROOT).replace(" ", "").equals(want)).findFirst().orElse(null);
+                if (mode == null) { p.sendMessage(Ui.bad("Drills: " + String.join(", ", Arrays.stream(Training.Mode.values()).map(x -> x.name().toLowerCase(Locale.ROOT)).toList()))); break; }
+                int lv = a.length > 1 ? Math.max(0, List.of("easy", "medium", "hard").indexOf(a[1].toLowerCase(Locale.ROOT))) : 0; train(p, mode, lv); }
             case "ffa" -> { if (a.length == 0) { if (!busy(p)) Ui.ffa(this, p); } else { String kit = Kits.find(String.join("", a)); if (kit == null || !Ffa.KITS.contains(kit)) p.sendMessage(Ui.bad("FFA has " + String.join(", ", Ffa.KITS) + ".")); else ffa(p, kit); } }
             case "bot" -> { if (a.length == 0) { if (!busy(p)) Ui.bot(this, p, 3); break; } int level = Math.max(0, List.of(Bot.LEVELS).stream().map(x -> x.toLowerCase(Locale.ROOT)).toList().indexOf(a.length > 1 ? a[1].toLowerCase(Locale.ROOT) : "easy")); String kit = Kits.find(a[0]); if (kit == null || !Ffa.KITS.contains(kit)) p.sendMessage(Ui.bad("/bot <sword|axe|mace|spear_mace> [easy|medium|hard|expert]")); else bot(p, kit, level, 3); }
             case "kits" -> { if (!busy(p)) editor.list(p); }
@@ -463,6 +467,7 @@ public final class TierNationPvP extends JavaPlugin {
                 : n == 3 && first.equals("duel") ? duelKits : List.of();
             case "customkit" -> n == 1 ? List.of("create", "edit", "save", "cancel", "delete", "list") : n == 2 && (first.equals("edit") || first.equals("delete")) && s instanceof Player p ? customKits.mine(p) : List.of();
             case "topbar" -> n == 1 ? List.of("off", "reset") : List.of();
+            case "train" -> n == 1 ? Arrays.stream(Training.Mode.values()).map(x -> x.name().toLowerCase(Locale.ROOT)).toList() : n == 2 ? List.of("easy", "medium", "hard") : List.of();
             case "tiertest" -> n == 1 ? null : n == 2 ? kits : n == 3 ? List.of("eval", "high") : List.of();
             case "role2" -> List.of();
             default -> List.of();

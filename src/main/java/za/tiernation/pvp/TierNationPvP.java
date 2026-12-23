@@ -18,7 +18,7 @@ public final class TierNationPvP extends JavaPlugin {
     record Request(UUID from, String kit, long until, ArenaShape.Theme map, int rounds) {}
     private final Map<UUID, String> requeue = new HashMap<>();
     final Matchmaker queue = new Matchmaker();
-    Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby; Boards boards; KitEditor editor; PearlCatch catcher; Auth auth; Nicks nicks; Skins skins; private final Map<String, Ffa> ffas = new HashMap<>();
+    Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby; Boards boards; KitEditor editor; PearlCatch catcher; Auth auth; Nicks nicks; Skins skins; AntiCheat ac; private final Map<String, Ffa> ffas = new HashMap<>();
     private final Map<UUID, Session> sessions = new HashMap<>(); private final Set<Session> running = new LinkedHashSet<>();
     private final Map<UUID, Request> requests = new HashMap<>(); private final Map<String, List<Long>> ratedPairs = new HashMap<>();
     private boolean waitingForArena;
@@ -31,13 +31,13 @@ public final class TierNationPvP extends JavaPlugin {
         feed = new TierFeed(getConfig().getString("website", "https://mctiernation.duckdns.org"), getDataFolder().toPath().resolve("tiers-cache.json")); feed.loadCache();
         arenas = new ArenaWorld(getConfig().getString("world", "tiernation_pvp"));
         kits.instantLunge = getConfig().getBoolean("combat.no-spear-cooldown", false); if (getConfig().getBoolean("combat.attribute-swapping", true)) allowSwapping();
-        lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this);
+        lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this); ac = new AntiCheat(this);
 
-        getServer().getPluginManager().registerEvents(new Events(this), this); getServer().getPluginManager().registerEvents(auth, this);
+        getServer().getPluginManager().registerEvents(new Events(this), this); getServer().getPluginManager().registerEvents(auth, this); getServer().getPluginManager().registerEvents(ac, this);
         var timer = getServer().getScheduler();
         timer.runTaskTimer(this, () -> { for (Session s : List.copyOf(running)) try { s.tick(); } catch (RuntimeException e) { getLogger().log(java.util.logging.Level.SEVERE, "A match or drill hit an error and was closed", e); crash(s); } }, 1, 1);
         timer.runTaskTimer(this, this::matchmake, 20, 10); timer.runTaskTimer(this, lobby::tick, 20, 4); timer.runTaskTimer(this, boards::healthTick, 20, 2); timer.runTaskTimer(this, boards::panels, 20, 20); timer.runTaskTimer(this, () -> { for (World w : Bukkit.getWorlds()) if (w.hasStorm() || w.isThundering()) { w.setStorm(false); w.setThundering(false); w.setClearWeatherDuration(Integer.MAX_VALUE); } }, 20, 100);
-        timer.runTaskTimer(this, () -> save(false), 1200, 1200); timer.runTaskTimer(this, this::updateWaiting, 1200, 1200); timer.runTaskTimer(this, auth::tick, 20, 20); timer.runTaskTimer(this, () -> Bukkit.getOnlinePlayers().forEach(editor::strip), 20, 10);
+        timer.runTaskTimer(this, () -> save(false), 1200, 1200); timer.runTaskTimer(this, this::updateWaiting, 1200, 1200); timer.runTaskTimer(this, auth::tick, 20, 20); timer.runTaskTimer(this, ac::tick, 20, 20); timer.runTaskTimer(this, ac::decay, 400, 400); timer.runTaskTimer(this, () -> Bukkit.getOnlinePlayers().forEach(editor::strip), 20, 10);
         long every = 20L * Math.max(15, getConfig().getInt("tier-refresh-seconds", 60));
         timer.runTaskTimerAsynchronously(this, () -> { if (feed.refresh()) timer.runTask(this, () -> Bukkit.getOnlinePlayers().forEach(this::tag)); }, 20, every);
         getLogger().info(Kits.MODES.size() + " kits ready: " + String.join(", ", Kits.MODES.keySet().stream().map(k -> k + " " + kits.count(k)).toList()));
@@ -122,7 +122,7 @@ public final class TierNationPvP extends JavaPlugin {
     Map<String, String> shownTiers(Player p) {
         Map<String, String> out = new LinkedHashMap<>(); var e = tiers(p); if (e != null) out.putAll(e.tiers());
         for (var r : profiles.of(p.getUniqueId(), null).ratings.entrySet()) {
-            if (r.getValue().played() < Elo.PLACEMENTS) continue; String mine = Elo.rank(r.getValue().elo), web = out.get(r.getKey());
+            if (r.getValue().counted() < Elo.PLACEMENTS) continue; String mine = Elo.rank(r.getValue().elo), web = out.get(r.getKey());
             if (web == null || Elo.RANKS.indexOf(mine) > Elo.RANKS.indexOf(web)) out.put(r.getKey(), mine);
         }
         return out;
@@ -130,6 +130,7 @@ public final class TierNationPvP extends JavaPlugin {
     /** The best shown tier, or the one for this gamemode. */
     Map.Entry<String, String> shownTier(Player p, String kit) {
         var m = shownTiers(p); if (kit != null && m.containsKey(kit) && Kits.MODES.containsKey(kit)) return Map.entry(kit, m.get(kit));
+        String pick = settings(p).tagKit; if (kit == null && pick != null && m.containsKey(pick)) return Map.entry(pick, m.get(pick));
         return m.entrySet().stream().filter(x -> Kits.MODES.containsKey(x.getKey())).max(Comparator.comparingInt(x -> Elo.RANKS.indexOf(x.getValue()))).orElse(null);
     }
     private Component tierBadge(Player p) {
@@ -204,9 +205,9 @@ public final class TierNationPvP extends JavaPlugin {
         if (times.size() >= getConfig().getInt("ranked.same-opponent-per-hour", 5)) { for (Player p : List.of(winner, loser)) p.sendMessage(Ui.line("You two have played a lot this hour, so this one didn't change Elo.", NamedTextColor.YELLOW)); return; }
         times.add(now);
         var w = rating(winner, kit); var l = rating(loser, kit); int we = w.elo, le = l.elo;
-        w.elo = Elo.after(we, le, true, w.played()); l.elo = Elo.after(le, we, false, l.played());
+        w.elo = Elo.after(we, le, true, w.counted()); l.elo = Elo.after(le, we, false, l.counted());
         w.wins++; w.streak = Math.max(1, w.streak + 1); l.losses++; l.streak = 0; profiles.touch(); save(false);
-        show(winner, RankShow.of(we, w.elo, w.played())); show(loser, RankShow.of(le, l.elo, l.played())); tag(winner); tag(loser); // a new rank shows on the name tag straight away
+        show(winner, RankShow.of(we, w.elo, w.counted())); show(loser, RankShow.of(le, l.elo, l.counted())); tag(winner); tag(loser); // a new rank shows on the name tag straight away
         winner.sendMessage(Ui.line(kit + " " + we + " -> " + w.elo + "  (+" + (w.elo - we) + ")  " + standing(w), NamedTextColor.GREEN));
         loser.sendMessage(Ui.line(kit + " " + le + " -> " + l.elo + "  (" + (l.elo - le) + ")  " + standing(l), NamedTextColor.RED));
         for (var x : List.of(Map.entry(winner, w), Map.entry(loser, l))) getServer().getScheduler().runTaskLater(this, () -> { if (x.getKey().isOnline()) { tag(x.getKey()); Guide.progress(this, x.getKey(), kit, x.getValue()); Guide.tierTest(this, x.getKey(), kit, x.getValue()); } }, 160);
@@ -214,7 +215,7 @@ public final class TierNationPvP extends JavaPlugin {
     /** Kept until the player is back in spawn, so it never covers the end of the match. */
     /** Right after the VICTORY or DEFEAT title, still in the arena. */
     private void show(Player p, RankShow s) { if (s == null) return; Session during = session(p); getServer().getScheduler().runTaskLater(this, () -> { if (p.isOnline()) s.play(this, p, during); }, 40); }
-    private static String standing(Profiles.Rating r) { return r.played() < Elo.PLACEMENTS ? "Placement " + r.played() + " of " + Elo.PLACEMENTS : Elo.rank(r.elo); }
+    private static String standing(Profiles.Rating r) { return r.counted() < Elo.PLACEMENTS ? "Placement " + r.played() + " of " + Elo.PLACEMENTS : Elo.rank(r.elo); }
     void leave(Player p) {
         requests.remove(p.getUniqueId()); boolean queued = queue.leave(p.getUniqueId()); Session s = session(p);
         if (s != null) s.left(p); else if (p.isOnline() && p.getGameMode() == GameMode.SPECTATOR) toLobby(p); else if (queued) p.sendMessage(Ui.line("Left the queue.", NamedTextColor.YELLOW)); 
@@ -245,6 +246,37 @@ public final class TierNationPvP extends JavaPlugin {
             case "staffcode" -> { sender.sendMessage(auth.enabled() ? Ui.line("Staff code: " + auth.staffCode() + "  (staff use /register <password> <password> " + auth.staffCode() + ")", NamedTextColor.GOLD) : Ui.bad("Only used on the cracked server.")); return true; }
             case "ranks", "rankup" -> { if (sender instanceof Player p) Guide.show(this, p, a.length == 0 ? null : Kits.find(String.join("", a))); return true; }
             case "tiertest" -> { if (sender instanceof Player p) Guide.tests(this, p); return true; }
+            case "scan", "freeze", "jail", "unjail", "alerts" -> {
+                if (!AntiCheat.staff(this, sender)) { sender.sendMessage(Ui.bad("That's for Staff and above.")); return true; }
+                if (command.getName().equals("alerts")) { if (sender instanceof Player p) p.sendMessage(Ui.line(ac.toggleAlerts(p) ? "Anticheat alerts on." : "Anticheat alerts off.", NamedTextColor.YELLOW)); return true; }
+                if (a.length == 0) return false;
+                Player t = null; for (Player o : Bukkit.getOnlinePlayers()) if (o.getName().equalsIgnoreCase(a[0]) || auth.realName(o).equalsIgnoreCase(a[0])) t = o;
+                if (t == null) { sender.sendMessage(Ui.bad(a[0] + " isn't online.")); return true; }
+                switch (command.getName()) {
+                    case "scan" -> ac.scan(sender, t);
+                    case "freeze" -> ac.freeze(sender, t);
+                    case "unjail" -> ac.unjail(sender, t);
+                    default -> { long ms = a.length > 1 ? AntiCheat.duration(a[1]) : -1; if (ms == 0) { sender.sendMessage(Ui.bad("Time like 30m, 2h, 1d or perm.")); return true; }
+                        ac.jail(sender, t, ms, a.length > 2 ? String.join(" ", Arrays.copyOfRange(a, 2, a.length)) : ""); }
+                }
+                return true; }
+            case "setrank" -> {
+                if (a.length < 3) return false;
+                String who = a[0], to = a[a.length - 1].toUpperCase(Locale.ROOT), kit = Kits.find(String.join("", Arrays.copyOfRange(a, 1, a.length - 1)));
+                if (kit == null) return kitHelp(sender);
+                Player on = Bukkit.getPlayerExact(who); UUID id = on != null ? on.getUniqueId() : profiles.find(who);
+                if (id == null) { sender.sendMessage(Ui.bad(who + " hasn't played here yet.")); return true; }
+                String name = on != null ? auth.realName(on) : profiles.of(id, null).name;
+                if (to.equals("WEBSITE")) { var e = on != null ? tiers(on) : feed.named(name); to = e == null ? null : e.tiers().get(kit); if (to == null) { sender.sendMessage(Ui.bad(name + " has no " + kit + " tier on the website.")); return true; } }
+                if (!Elo.RANKS.contains(to)) { sender.sendMessage(Ui.bad("Tier must be one of " + String.join(", ", Elo.RANKS) + " or website.")); return true; }
+                var r = profiles.rating(id, name, kit, null); r.elo = to.equals("LT5") ? Elo.START : Elo.floor(to) + 20; r.placed = true; profiles.touch(); save(false);
+                if (on != null) { tag(on); on.sendMessage(Ui.line("Your ranked " + kit + " rank is now " + to + " (" + r.elo + " Elo).", NamedTextColor.GREEN)); }
+                sender.sendMessage(Ui.line(name + "'s ranked " + kit + " rank is now " + to + " (" + r.elo + " Elo, placements done).", NamedTextColor.GREEN)); return true; }
+            case "tiertag" -> { if (!(sender instanceof Player p)) return true; var s = settings(p);
+                if (a.length == 0 || a[0].equalsIgnoreCase("auto") || a[0].equalsIgnoreCase("best")) { s.tagKit = null; profiles.touch(); tag(p); p.sendMessage(Ui.line("Your tag shows your best tier.", NamedTextColor.GREEN)); return true; }
+                String kit = Kits.find(String.join("", a)); if (kit == null) return kitHelp(sender);
+                if (!shownTiers(p).containsKey(kit)) { p.sendMessage(Ui.bad("You don't have a " + kit + " tier yet (website or ranked).")); return true; }
+                s.tagKit = kit; profiles.touch(); tag(p); p.sendMessage(Ui.line("Your tag now shows your " + kit + " tier: " + shownTiers(p).get(kit) + ". /tiertag auto to show your best.", NamedTextColor.GREEN)); return true; }
             case "skin" -> { if (sender instanceof Player p) skins.command(p, a); return true; }
             case "nick" -> { if (sender instanceof Player p) nicks.command(p, a); return true; }
             case "role" -> { roleCommand(sender, a); return true; }

@@ -27,7 +27,7 @@ final class Guide {
     static Component line(String kit, Profiles.Rating r) {
         String now = Elo.rank(r.elo), next = Elo.next(now);
         Component c = Component.text(kit + ": ", NamedTextColor.GRAY).append(tier(now)).append(Component.text(" · " + r.elo + " Elo", NamedTextColor.WHITE));
-        if (r.played() < Elo.PLACEMENTS) return c.append(Component.text(" · " + (Elo.PLACEMENTS - r.played()) + " placement games left", NamedTextColor.YELLOW));
+        if (r.counted() < Elo.PLACEMENTS) return c.append(Component.text(" · " + (Elo.PLACEMENTS - r.counted()) + " placement games left", NamedTextColor.YELLOW));
         if (next == null) return c.append(Component.text(" · top rank!", NamedTextColor.GOLD));
         int need = Elo.floor(next) - r.elo, wins = (int) Math.ceil(need / (double) perWin(r));
         return c.append(Component.text(" · next ", NamedTextColor.GRAY)).append(tier(next)).append(Component.text(" at " + Elo.floor(next) + " (" + need + " to go, about " + wins + (wins == 1 ? " win)" : " wins)"), NamedTextColor.GRAY));

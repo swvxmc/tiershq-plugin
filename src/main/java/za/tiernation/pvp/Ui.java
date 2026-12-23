@@ -47,7 +47,7 @@ final class Ui {
             int slot = mode.sub() ? 38 + sub++ + (sub > 2 ? 1 : 0) : 9 + main % 8 + main++ / 8 * 9;
             List<String> lore = new ArrayList<>();
             if (mode.sub()) lore.add("Sub tier"); if (mode.draft()) lore.add("Draft kit: no official kit yet");
-            lore.add(r.played() < Elo.PLACEMENTS ? "Placements " + r.played() + "/" + Elo.PLACEMENTS : Elo.rank(r.elo) + "  " + r.elo + " Elo"); lore.add(r.wins + " wins, " + r.losses + " losses");
+            lore.add(r.counted() < Elo.PLACEMENTS ? "Placements " + r.played() + "/" + Elo.PLACEMENTS : Elo.rank(r.elo) + "  " + r.elo + " Elo"); lore.add(r.wins + " wins, " + r.losses + " losses");
             lore.add("In queue: " + plugin.queue.size(Matchmaker.key(k, true)) + " ranked, " + plugin.queue.size(Matchmaker.key(k, false)) + " casual"); lore.add(""); lore.add("Left click: ranked"); lore.add("Right click: casual");
             m.put(slot, icon(mode.icon(), Component.text(k, NamedTextColor.GOLD), lore.toArray(String[]::new)), c -> { p.closeInventory(); plugin.join(p, k, !c.isRightClick()); });
         }

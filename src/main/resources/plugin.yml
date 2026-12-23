@@ -1,5 +1,5 @@
 name: TierNationPvP
-version: 2.5.1
+version: 2.5.2
 main: za.tiernation.pvp.TierNationPvP
 api-version: '1.21.11'
 description: Website tiers in game, ranked 1v1s with a drop start, bots and drills.
@@ -19,6 +19,13 @@ commands:
   announcement: { description: "Show a big message on everyone's screen", usage: "/announcement <message>", permission: tiernation.admin, aliases: [announce, ann] }
   staffcode: { description: "Show the code staff need to register", permission: tiernation.admin }
   ranks: { description: "How to rank up: every rank, its Elo and what you need next", usage: "/ranks [gamemode]", aliases: [rankup, guide] }
+  scan: { description: "Staff: what the anticheat knows about a player", usage: "/scan <player>", aliases: [acscan] }
+  freeze: { description: "Staff: freeze a player (again to unfreeze); logging out while frozen is a ban", usage: "/freeze <player>", aliases: [ss, unfreeze] }
+  jail: { description: "Staff: jail a player", usage: "/jail <player> [30m|2h|1d|perm] [reason]" }
+  unjail: { description: "Staff: let a player out of jail", usage: "/unjail <player>" }
+  alerts: { description: "Staff: turn anticheat alerts on or off", aliases: [acalerts] }
+  setrank: { description: "Set a player's ranked rank in a gamemode", usage: "/setrank <player> <gamemode> <tier|website>", permission: tiernation.admin }
+  tiertag: { description: "Choose which gamemode's tier your tag shows", usage: "/tiertag <gamemode|auto>", aliases: [tag, showtier] }
   tiertest: { description: "See which gamemodes you can take a tier test in", aliases: [tiertests] }
   skin: { description: "Wear a premium player's skin (cracked server)", usage: "/skin <name|reset>" }
   nick: { description: "Change the name others see (VIP and above)", usage: "/nick <name|off>" }

@@ -25,6 +25,19 @@ auth:
   enabled: true
   # Log in automatically from the same IP for this many hours after the last login.
   session-hours: 12
+# Anticheat. Cheat clients are spotted by the brand and mod channels they report (a client can hide these).
+anticheat:
+  enabled: true
+  # What happens to a cheat client: ban, kick or alert (staff are told, nothing else).
+  client-action: ban
+  # Brand or channel names that mean a cheat client (any part of the name matches, any case).
+  blocked-clients: [wurst, meteor, aristois, liquidbounce, impact, rusherhack, futureclient, inertia, boze, thunderhack, prestige, bleachhack, kamiblue, lambda, coffeeclient, aoba, nursultan, argon, doomsday, vape, novoline, sigma, salhack, phobos, konas, ares, 3arthh4ck, catalyst, lumina, xenon]
+  # Combat checks. Points fade by 15% every 20 seconds. 0 = never ban automatically, just alert staff.
+  combat-ban-vl: 0
+  max-reach: 3.6
+  max-cps: 20
+  # Logging out while frozen bans you.
+  freeze-logout-ban: true
 # Cracked server: give players the skin of the premium account with their name, and allow /skin.
 skins:
   enabled: true

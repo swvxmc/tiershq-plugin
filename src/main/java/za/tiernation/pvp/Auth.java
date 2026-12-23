@@ -28,7 +28,7 @@ import org.bukkit.potion.PotionEffectType;
 /**
  * Accounts for a cracked (offline-mode) server. The first time a name joins it picks a password with /register; after that
  * it has to /login, so nobody can play under someone else's name. Only one player with a name (in any letter case) can be on
- * at a time. Staff names (owners and anyone with a role) also need the one-time code in staff-code.txt to register.
+ * at a time. Staff names (owners, ops and anyone with a role) also need the one-time code in staff-code.txt to register.
  * Off when the server is in online mode, where Mojang already checks every account.
  */
 final class Auth implements Listener {
@@ -57,6 +57,7 @@ final class Auth implements Listener {
 
     private boolean reserved(String name) {
         if (plugin.getConfig().getStringList("owners").stream().anyMatch(name::equalsIgnoreCase)) return true;
+        if (Bukkit.getOperators().stream().anyMatch(o -> name.equalsIgnoreCase(o.getName()))) return true;
         UUID id = plugin.profiles.find(name); return id != null && plugin.profiles.of(id, null).role != null;
     }
     private void newStaffCode() {

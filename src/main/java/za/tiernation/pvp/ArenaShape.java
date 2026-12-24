@@ -290,40 +290,40 @@ public final class ArenaShape {
     }
 
     /* ---------- Royal Arena: a square castle-wall arena on open grass, with hills all round ---------- */
-    private static final int ROYAL_IN = 38, ROYAL_WALL = 3, ROYAL_H = 9;
+    private static final int ROYAL_IN = 38, ROYAL_WALL = 3, ROYAL_H = 7;
     private static String royal(int x, int y, int z, double d) {
         if (y < -6) return null;
-        int ax = Math.abs(x), az = Math.abs(z), m = Math.max(ax, az), out = ROYAL_IN + ROYAL_WALL - 1;
-        if (m < ROYAL_IN) { // the floor: flat grass with a worn, wobbly dirt ring
-            if (y == ROYAL_H - 2 && m == ROYAL_IN - 1 && Math.min(ax, az) < ROYAL_IN - 4 && Math.floorMod((ax >= az ? z : x) - 3, 7) == 0) // banners: red on the north and south walls, blue on east and west
-                return (az > ax ? "RED" : "BLUE") + "_WALL_BANNER[facing=" + (az > ax ? (z < 0 ? "south" : "north") : (x < 0 ? "east" : "west")) + "]";
+        int ax = Math.abs(x), az = Math.abs(z), m = Math.max(ax, az), out = ROYAL_IN + ROYAL_WALL - 1, along = ax >= az ? z : x;
+        if (m < ROYAL_IN) { // the floor: flat grass with a thin, wobbly dark dirt line looping round the middle
+            if (m == ROYAL_IN - 1 && y >= 1 && y <= ROYAL_H - 1 && Math.floorMod(along, 7) == 0 && Math.min(ax, az) < ROYAL_IN - 2) return "DARK_OAK_LOG"; // buttresses stand out from the wall
+            if (y == ROYAL_H - 1 && m == ROYAL_IN - 1 && Math.min(ax, az) < ROYAL_IN - 4 && Math.floorMod(along - 3, 7) == 0 && !(x > 0 && ax >= az && az <= 4)) // a banner over every window: red on the west, blue on the east, alternating on the long sides
+                return (ax >= az ? (x < 0 ? "RED" : "BLUE") : (Math.floorMod(Math.floorDiv(along - 3, 7), 2) == 0 ? "RED" : "BLUE")) + "_WALL_BANNER[facing=" + (az > ax ? (z < 0 ? "south" : "north") : (x < 0 ? "east" : "west")) + "]";
             if (y > 0) return null;
-            if (y == 0) { double ring = 23 + noise(x, z, 14, 611) * 5 - 2.5; if (Math.abs(d - ring) < 0.55) return hash(x * 31 + z * 7, 612) > 0.35 ? "COARSE_DIRT" : "ROOTED_DIRT"; return "GRASS_BLOCK"; }
+            if (y == 0) { double ring = 22 + noise(x, z, 12, 611) * 7 - 3.5; if (Math.abs(d - ring) < 0.5) return hash(x * 31 + z * 7, 612) > 0.4 ? "PACKED_MUD" : "COARSE_DIRT"; return "GRASS_BLOCK"; }
             return y > -4 ? "DIRT" : "STONE";
         }
-        if (m <= out) { // the walls
+        if (m <= out) { // the walls: stone brick with arched sandstone windows, a flat grey walk on top, a barred gate on the east
             if (y < 0) return "STONE_BRICKS"; if (y == 0) return "POLISHED_ANDESITE";
-            boolean corner = ax >= ROYAL_IN - 2 && az >= ROYAL_IN - 2; int along = ax >= az ? z : x, inner = m == ROYAL_IN ? 1 : 0;
-            if (corner) { if (y <= ROYAL_H + 4) return y == ROYAL_H + 4 ? "STONE_BRICK_SLAB" : (y % 4 == 0 ? "CHISELED_STONE_BRICKS" : "STONE_BRICKS"); return null; }
-            boolean pillar = Math.floorMod(along, 7) == 0;
-            if (y > ROYAL_H) return y == ROYAL_H + 1 && m == out && Math.floorMod(along, 2) == 0 ? "STONE_BRICKS" : null; // battlements
+            boolean corner = ax >= ROYAL_IN && az >= ROYAL_IN; int inner = m == ROYAL_IN ? 1 : 0, k = Math.floorMod(along, 7);
+            if (y > ROYAL_H) return y == ROYAL_H + 1 && m == out ? "STONE_BRICK_SLAB" : null; // a low lip on the outer edge
             if (y == ROYAL_H) return m == out ? "STONE_BRICKS" : "POLISHED_ANDESITE";
-            boolean gate = ax >= az && x > 0 && Math.abs(z) <= 2 && y <= 5;
-            if (gate) return inner == 1 ? (y == 5 || Math.abs(z) == 2 ? "CHISELED_STONE_BRICKS" : "DARK_OAK_PLANKS") : "STONE_BRICKS";
+            if (corner) return y % 3 == 0 ? "CHISELED_STONE_BRICKS" : "STONE_BRICKS";
+            boolean gate = ax >= az && x > 0 && az <= 2 && y <= 4;
+            if (gate) return inner == 1 ? (y == 4 || az == 2 ? "CHISELED_STONE_BRICKS" : "IRON_BARS[north=true,south=true]") : (y == 4 || az == 2 ? "STONE_BRICKS" : "POLISHED_DIORITE");
             if (inner == 1) {
-                if (pillar) return y == ROYAL_H - 1 ? "CHISELED_STONE_BRICKS" : "DARK_OAK_LOG";
-                int k = Math.floorMod(along, 7); // arched sandstone windows between the pillars
-                if (y >= 3 && y <= 6 && k >= 2 && k <= 5) return y == 6 && (k == 2 || k == 5) ? "CUT_SANDSTONE" : y == 6 ? "SANDSTONE" : (k == 2 || k == 5) ? "CUT_SANDSTONE" : "SMOOTH_SANDSTONE";
-                return y <= 1 ? "STONE_BRICKS" : hash(x * 17 + y * 5 + z * 3, 613) > 0.85 ? "CRACKED_STONE_BRICKS" : "STONE_BRICKS";
+                if (k == 0) return y == ROYAL_H - 1 ? "CHISELED_STONE_BRICKS" : "STONE_BRICKS";
+                if (y >= 2 && y <= 5 && k >= 2 && k <= 5) { boolean edge = k == 2 || k == 5; if (y == 5) return edge ? "CUT_SANDSTONE" : "SANDSTONE"; return edge ? "CUT_SANDSTONE" : "SMOOTH_SANDSTONE"; } // arched windows
+                if (y == 1) return "STONE_BRICKS";
+                return hash(x * 17 + y * 5 + z * 3, 613) > 0.86 ? "CRACKED_STONE_BRICKS" : hash(x * 23 + y * 3 + z * 11, 617) > 0.8 ? "ANDESITE" : "STONE_BRICKS";
             }
-            return hash(x * 11 + y * 13 + z * 7, 614) > 0.8 ? "MOSSY_STONE_BRICKS" : "STONE_BRICKS";
+            return hash(x * 11 + y * 13 + z * 7, 614) > 0.82 ? "MOSSY_STONE_BRICKS" : "STONE_BRICKS";
         }
-        // outside: rolling hills with the odd spruce
+        // outside: grassy hills that climb up behind the walls, with spruces
         if (d > GRASS_RADIUS + 1) return null;
-        int h = (int) Math.round(Math.min(14, (m - out) * 0.22 + noise(x, z, 18, 615) * 7 - 1)); h = Math.max(0, h);
-        if (y < h - 3) return "STONE"; if (y < h) return "DIRT"; if (y == h) return "GRASS_BLOCK";
-        if (m - out > 6) { int tx = Math.floorDiv(x, 9) * 9 + 4, tz = Math.floorDiv(z, 9) * 9 + 4; if (hash(tx * 7 + tz * 13, 616) > 0.72) { int th = Math.max(0, (int) Math.round(Math.min(14, (Math.max(Math.abs(tx), Math.abs(tz)) - out) * 0.22 + noise(tx, tz, 18, 615) * 7 - 1))) + 1;
-            double q = Math.hypot(x - tx, z - tz), ly = y - th; if (q < 0.6 && ly >= 0 && ly < 7) return "SPRUCE_LOG"; if (ly >= 2 && ly < 9 && q < (9 - ly) * 0.45) return "SPRUCE_LEAVES[persistent=true]"; } }
+        int h = (int) Math.round(Math.min(20, 2 + (m - out) * 0.28 + noise(x, z, 16, 615) * 7)); h = Math.max(0, h);
+        if (y < h - 3) return noise(x + y, z, 6, 618) > 0.7 ? "ANDESITE" : "STONE"; if (y < h) return "DIRT"; if (y == h) return h > 12 && noise(x, z, 5, 619) > 0.72 ? "STONE" : "GRASS_BLOCK";
+        if (m - out > 5) { int tx = Math.floorDiv(x, 8) * 8 + 4, tz = Math.floorDiv(z, 8) * 8 + 4; if (hash(tx * 7 + tz * 13, 616) > 0.62) { int tm = Math.max(Math.abs(tx), Math.abs(tz)); int th = Math.max(0, (int) Math.round(Math.min(20, 2 + (tm - out) * 0.28 + noise(tx, tz, 16, 615) * 7))) + 1;
+            double q = Math.hypot(x - tx, z - tz), ly = y - th; if (q < 0.6 && ly >= 0 && ly < 9) return "SPRUCE_LOG"; if (ly >= 2 && ly < 11 && q < (11 - ly) * 0.42) return "SPRUCE_LEAVES[persistent=true]"; } }
         return null;
     }
 

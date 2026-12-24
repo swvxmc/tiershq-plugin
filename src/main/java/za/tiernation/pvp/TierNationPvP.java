@@ -231,7 +231,7 @@ public final class TierNationPvP extends JavaPlugin {
     }
     private boolean start(Player a, Player b, String kit, boolean ranked, ArenaShape.Theme map, int rounds, Boolean resets, Match.Test test) {
         // Mace gamemodes are played on open, bumpy grass unless a duel picks another map.
-        var arena = arenas.take(false, map, kit.endsWith("Mace"), Kits.sword(kit)); if (arena == null) return false;
+        var arena = arenas.take(false, map, kit); if (arena == null) return false;
         queue.leave(a.getUniqueId()); queue.leave(b.getUniqueId());
         if (new Random().nextBoolean()) { Player t = a; a = b; b = t; }
         Match m = new Match(this, arena, a, b, kit, ranked, rounds, resets != null ? resets : kit.equals("Spear Mace") ? Boolean.valueOf(ranked) : null, test); running.add(m);
@@ -241,7 +241,7 @@ public final class TierNationPvP extends JavaPlugin {
     }
     /** A party fight in a free arena. False when every arena is busy. */
     boolean teamFight(String kit, String name, List<List<Player>> teams) {
-        var arena = arenas.take(false, null, kit.endsWith("Mace"), Kits.sword(kit)); if (arena == null) return false;
+        var arena = arenas.take(false, null, kit); if (arena == null) return false;
         TeamFight f = new TeamFight(this, arena, kit, name, teams); running.add(f);
         for (List<Player> t : teams) for (Player p : t) { queue.leave(p.getUniqueId()); noRequeue(p); requests.remove(p.getUniqueId()); sessions.put(p.getUniqueId(), f); p.closeInventory(); applySettings(p); }
         return true;
@@ -249,11 +249,11 @@ public final class TierNationPvP extends JavaPlugin {
     private boolean busy(Player p) { if (session(p) == null) return false; p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); return true; }
     void ffa(Player p, String kit) {
         if (busy(p)) return; Ffa f = ffas.get(kit);
-        if (f == null || !running.contains(f)) { var arena = arenas.take(false, null, kit.endsWith("Mace")); if (arena == null) { p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment.")); return; } f = new Ffa(this, arena, kit); ffas.put(kit, f); running.add(f); }
+        if (f == null || !running.contains(f)) { var arena = arenas.take(false, null, kit); if (arena == null) { p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment.")); return; } f = new Ffa(this, arena, kit); ffas.put(kit, f); running.add(f); }
         queue.leave(p.getUniqueId()); p.closeInventory(); sessions.put(p.getUniqueId(), f); applySettings(p); f.add(p);
     }
     void bot(Player p, String kit, int level, int toWin) {
-        if (busy(p)) return; var arena = arenas.take(false, null, kit.endsWith("Mace")); if (arena == null) { p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment.")); return; }
+        if (busy(p)) return; var arena = arenas.take(false, null, kit); if (arena == null) { p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment.")); return; }
         queue.leave(p.getUniqueId()); p.closeInventory(); BotFight b = new BotFight(this, arena, p, kit, level, toWin); running.add(b); sessions.put(p.getUniqueId(), b); applySettings(p);
     }
     void stun(Player p, int level) {

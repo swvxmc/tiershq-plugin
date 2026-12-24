@@ -16,7 +16,7 @@ public final class ArenaWorld {
     private final BitSet used = new BitSet(); private final Random random = new Random();
 
     /** Raise this whenever the shapes change, so old saved chunks are never mixed with new maps. */
-    private static final int MAPS = 13;
+    private static final int MAPS = 14;
 
     public ArenaWorld(String name) {
         world = new WorldCreator(name + "_v" + MAPS).generator(new Generator()).generateStructures(false).createWorld();
@@ -38,17 +38,17 @@ public final class ArenaWorld {
 
     public Location lobby() { return new Location(world, 0.5, FLOOR + 1, -24.5, 0, 0); }
     /** A free arena, picked at random so matches move between maps. Null when everything is busy. */
-    public Arena take(boolean dojo) { return take(dojo, null, false); }
-    /** want: this map only. grass: any grass map. */
-    public Arena take(boolean dojo, Theme want, boolean grass) { return take(dojo, want, grass, false); }
-    /** sword: a sword gamemode, which plays on the small arenas whenever one is free. */
-    public Arena take(boolean dojo, Theme want, boolean grass, boolean sword) {
+    public Arena take(boolean dojo) { return take(dojo, null, null); }
+    /** A free arena for this gamemode (null kit: any training room). want: that map, if it allows the gamemode. Maps made for the gamemode come first. */
+    public Arena take(boolean dojo, Theme want, String kit) {
+        if (want != null && kit != null && !want.allows(kit)) want = null;
         List<Integer> free = new ArrayList<>();
-        for (int s = dojo ? RANKED_SLOTS + 1 : 1, end = dojo ? RANKED_SLOTS + DOJO_SLOTS : RANKED_SLOTS; s <= end; s++) if (!used.get(s) && (dojo || (want != null ? theme(s) == want : theme(s).grass() == grass))) free.add(s);
+        for (int s = dojo ? RANKED_SLOTS + 1 : 1, end = dojo ? RANKED_SLOTS + DOJO_SLOTS : RANKED_SLOTS; s <= end; s++) if (!used.get(s) && (dojo || (want != null ? theme(s) == want : kit == null || theme(s).allows(kit)))) free.add(s);
         if (free.isEmpty()) return null;
-        // The mace gamemodes play on Contour Stadium whenever one is free.
-        if (!dojo && !grass && want == null) { List<Integer> pick = free.stream().filter(s -> theme(s).sword() == sword).toList(); if (!pick.isEmpty()) free = new ArrayList<>(pick); }
-        if (!dojo && grass && want == null) { List<Integer> stadium = free.stream().filter(s -> theme(s) == Theme.STADIUM).toList(); if (!stadium.isEmpty()) free = new ArrayList<>(stadium); }
+        if (!dojo && want == null) {
+            List<Integer> own = free.stream().filter(s -> theme(s).dedicated()).toList(); if (!own.isEmpty()) free = new ArrayList<>(own);
+            if (kit != null && kit.endsWith("Mace")) { List<Integer> best = free.stream().filter(s -> theme(s) == Theme.STADIUM || theme(s) == Theme.ROYAL).toList(); if (!best.isEmpty()) free = new ArrayList<>(best); } // the two best mace maps first
+        }
         int slot = dojo ? free.get(0) : free.get(random.nextInt(free.size()));
         used.set(slot); return new Arena(slot);
     }

@@ -33,6 +33,8 @@ final class CustomKits implements Listener {
         for (String owner : yaml.getKeys(false)) { var sec = yaml.getConfigurationSection(owner); if (sec == null) continue; for (String name : sec.getKeys(false)) { List<?> list = sec.getList(name + ".items"); String ownerName = sec.getString(name + ".owner", "?"); if (list != null) Kits.CUSTOM.put(id(ownerName, name), list.stream().map(o -> o instanceof ItemStack i ? i : null).toArray(ItemStack[]::new)); } }
     }
     static String id(String owner, String name) { return owner + "'s " + name; }
+    /** Anything inside the kit room (15x15 glass box at -3000, -2900). */
+    static boolean inRoom(org.bukkit.Location l) { return Math.abs(l.getX() + 3000) < 12 && Math.abs(l.getZ() + 2900) < 12 && Math.abs(l.getY() - (ArenaWorld.FLOOR + 150)) < 14; }
     boolean building(Player p) { return building.containsKey(p.getUniqueId()); }
     /** The kits this player made, by name. */
     List<String> mine(Player p) { var sec = yaml.getConfigurationSection(p.getUniqueId().toString()); return sec == null ? List.of() : new ArrayList<>(sec.getKeys(false)); }

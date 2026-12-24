@@ -52,14 +52,17 @@ final class Ui {
     private static final Map<UUID, Boolean> LAST_RANKED = new HashMap<>(), DUEL_RESETS = new HashMap<>();
     static boolean duelResets(Player p) { return DUEL_RESETS.getOrDefault(p.getUniqueId(), true); }
     /** After a ranked match: the Elo counts from the old number to the new one, ticking as it goes. */
-    static void eloCount(TierNationPvP plugin, Player p, String kit, int from, int to) {
-        int steps = 24, diff = to - from; boolean up = diff >= 0;
+    /** The Elo change counting up or down in the middle of the screen, with ticking beeps. */
+    static void eloCount(TierNationPvP plugin, Player p, String kit, int from, int to, long delay) {
+        int steps = 24, diff = to - from; boolean up = diff >= 0; NamedTextColor c = up ? NamedTextColor.GREEN : NamedTextColor.RED;
+        Component sub = Component.text("\u2726 " + kit + " Elo  ", NamedTextColor.GRAY).append(Component.text((up ? "+" : "") + diff, c, TextDecoration.BOLD)).append(Component.text(" \u2726", NamedTextColor.GRAY));
         for (int i = 0; i <= steps; i++) { int k = i; Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) return; double t = 1 - Math.pow(1 - k / (double) steps, 3); int now = from + (int) Math.round(diff * t);
-            Component bar = Component.text(kit + " Elo  ", NamedTextColor.GRAY).append(Component.text(now, k == steps ? (up ? NamedTextColor.GREEN : NamedTextColor.RED) : NamedTextColor.WHITE, TextDecoration.BOLD)).append(Component.text("  " + (up ? "+" : "") + (int) Math.round(diff * t), up ? NamedTextColor.GREEN : NamedTextColor.RED));
-            p.sendActionBar(bar);
-        }, 20 + i * 2L); }
-        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) p.sendActionBar(Component.text(kit + " Elo  ", NamedTextColor.GRAY).append(Component.text(to, up ? NamedTextColor.GREEN : NamedTextColor.RED, TextDecoration.BOLD)).append(Component.text("  " + (up ? "+" : "") + diff, up ? NamedTextColor.GREEN : NamedTextColor.RED))); }, 20 + steps * 2L + 30);
+            boolean last = k == steps;
+            title(p, Component.text(now, last ? c : NamedTextColor.WHITE, TextDecoration.BOLD), sub, k == 0 ? 6 : 0, last ? 40 : 6, last ? 14 : 0);
+            if (k % 2 == 0 && !last) p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 0.5f, up ? 1.2f + k * 0.03f : 1.4f - k * 0.03f);
+            if (last) p.playSound(p, up ? Sound.ENTITY_PLAYER_LEVELUP : Sound.BLOCK_NOTE_BLOCK_BASS, 0.7f, up ? 1.5f : 0.7f);
+        }, delay + i * 2L); }
     }
     static boolean lastRanked(Player p) { return LAST_RANKED.getOrDefault(p.getUniqueId(), false); }
     static void queue(TierNationPvP plugin, Player p, boolean ranked) { queue(plugin, p, ranked, false); }

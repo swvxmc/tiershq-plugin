@@ -43,7 +43,13 @@ final class KitEditor {
         ItemStack cur = p.getItemOnCursor(); if (cur.getItemMeta() instanceof ArmorMeta m && m.hasTrim()) { m.setTrim(null); cur.setItemMeta(m); p.setItemOnCursor(cur); changed = true; }
         if (changed) p.updateInventory();
     }
-    void trim(Player p, ItemStack[] kit) { if (!mayTrim(p)) return; var set = plugin.profiles.of(p.getUniqueId(), p.getName()).trims; for (int i = 0; i < 4; i++) kit[39 - i] = trimmed(kit[39 - i], set.get(PIECES[i])); }
+    /** The trims for this kit: the shared set, or the kit's own when the player picked "per gamemode". */
+    Map<String, String> trimSet(Player p, String kit, boolean edit) {
+        var pr = plugin.profiles.of(p.getUniqueId(), p.getName()); if (!pr.trimsPerKit || kit == null) return pr.trims;
+        if (pr.kitTrims == null) pr.kitTrims = new HashMap<>();
+        return edit ? pr.kitTrims.computeIfAbsent(kit, k -> new HashMap<>(pr.trims)) : pr.kitTrims.getOrDefault(kit, pr.trims);
+    }
+    void trim(Player p, String kitName, ItemStack[] kit) { if (!mayTrim(p)) return; var set = trimSet(p, kitName, false); for (int i = 0; i < 4; i++) kit[39 - i] = trimmed(kit[39 - i], set.get(PIECES[i])); }
     static ItemStack trimmed(ItemStack armor, String trim) {
         if (armor == null || trim == null || !trim.contains(":")) return armor; String[] t = trim.split(":");
         TrimPattern pattern = RegistryAccess.registryAccess().getRegistry(RegistryKey.TRIM_PATTERN).get(Key.key(t[0])); TrimMaterial material = RegistryAccess.registryAccess().getRegistry(RegistryKey.TRIM_MATERIAL).get(Key.key(t[1]));
@@ -60,7 +66,7 @@ final class KitEditor {
     void open(Player p, String kit) {
         if (plugin.session(p) != null) { p.sendMessage(Ui.bad("Edit kits in spawn.")); return; }
         ItemStack[] items = plugin.kits.copy(kit); for (int i = 0; i < 41; i++) { if (items[i] == null || !movable(i)) continue; int from = i; items[i].editMeta(x -> x.getPersistentDataContainer().set(FROM, PersistentDataType.INTEGER, from)); }
-        items = arrange(items, plugin.profiles.of(p.getUniqueId(), p.getName()).layouts.get(kit)); trim(p, items); ItemStack[] shown = items;
+        items = arrange(items, plugin.profiles.of(p.getUniqueId(), p.getName()).layouts.get(kit)); trim(p, kit, items); ItemStack[] shown = items;
         Ui.Menu m = new Ui.Menu("Layout Editor", 3); m.editor = kit;
         for (int i = 0; i < 4; i++) if (shown[39 - i] != null) { int piece = i; ItemStack a = shown[39 - i].clone(); a.editMeta(x -> { x.lore(List.of(Ui.plain("Always worn", NamedTextColor.GREEN), Ui.plain(mayTrim(p) ? "Click: add an armor trim" : "Trims are for " + String.join(", ", plugin.getConfig().getStringList("trims")), NamedTextColor.GOLD))); }); m.put(1 + i, a, c -> { if (mayTrim(p)) trims(p, piece, kit); }); }
         m.put(6, Ui.icon(Material.SHIELD, Component.text("Off hand", NamedTextColor.GOLD), "Pick up an item, then click here", "to swap it with your off hand", "", "Now: " + name(shown[40])), c -> { ItemStack held = p.getItemOnCursor(); p.setItemOnCursor(p.getInventory().getItemInOffHand()); p.getInventory().setItemInOffHand(held); refreshOff(m, p); });
@@ -75,13 +81,17 @@ final class KitEditor {
     void trims(Player p, int piece, String kit) {
         if (!mayTrim(p)) { p.sendMessage(Ui.line("Armor trims are for these ranks: " + String.join(", ", plugin.getConfig().getStringList("trims")) + ".", NamedTextColor.YELLOW)); return; }
         if (plugin.session(p) != null) { p.sendMessage(Ui.bad("Change trims in spawn.")); return; }
-        var set = plugin.profiles.of(p.getUniqueId(), p.getName()).trims; String now = set.get(PIECES[piece]); String[] t = now == null ? new String[]{null, null} : now.split(":");
+        var pr = plugin.profiles.of(p.getUniqueId(), p.getName()); var set = trimSet(p, kit, true); String now = set.get(PIECES[piece]); String[] t = now == null ? new String[]{null, null} : now.split(":");
         Ui.Menu m = new Ui.Menu("Armor Trimmer", 4); m.editor = kit;
         for (int i = 0; i < 4; i++) { int to = i; ItemStack a = trimmed(new ItemStack(Material.valueOf("NETHERITE_" + PIECES[i].toUpperCase(Locale.ROOT))), set.get(PIECES[i])); a.editMeta(x -> { x.displayName(Ui.plain(PIECES[to].substring(0, 1).toUpperCase(Locale.ROOT) + PIECES[to].substring(1), to == piece ? NamedTextColor.GREEN : NamedTextColor.GOLD)); if (to == piece) x.setEnchantmentGlintOverride(true); }); m.put(1 + i * 2, a, c -> again(p, m, to, kit)); }
         List<String> kinds = List.copyOf(MATERIALS.keySet());
         m.put(20, wheel(t[0] == null ? Material.PAPER : Material.valueOf(t[0].toUpperCase(Locale.ROOT) + "_ARMOR_TRIM_SMITHING_TEMPLATE"), "Pattern", PATTERNS, t[0]), c -> { set.put(PIECES[piece], next(PATTERNS, t[0], c) + ":" + (t[1] == null ? "amethyst" : t[1])); changed(p, m, piece, kit); });
         m.put(22, wheel(t[1] == null ? Material.PAPER : MATERIALS.getOrDefault(t[1], Material.PAPER), "Material", kinds, t[1]), c -> { set.put(PIECES[piece], (t[0] == null ? "bolt" : t[0]) + ":" + next(kinds, t[1], c)); changed(p, m, piece, kit); });
         m.put(24, Ui.icon(Material.ARMOR_STAND, Component.text("Use on every piece", NamedTextColor.AQUA), "Copy this trim to your whole armor"), c -> { for (String x : PIECES) if (now == null) set.remove(x); else set.put(x, now); changed(p, m, piece, kit); });
+        m.put(31, Ui.icon(pr.trimsPerKit ? Material.ITEM_FRAME : Material.GLOW_ITEM_FRAME, Component.text(pr.trimsPerKit ? "Trims: per gamemode" : "Trims: synced to all gamemodes", NamedTextColor.GOLD),
+                pr.trimsPerKit ? (kit == null ? "Editing the default (kits without their own)" : "Editing " + kit + " only") : "The same trims on every kit", "", "Click to switch"), c -> {
+            pr.trimsPerKit = !pr.trimsPerKit; plugin.profiles.touch();
+            p.sendMessage(Ui.line(pr.trimsPerKit ? "Trims are now per gamemode. Open a kit in the Kit Editor to give it its own trims." : "Trims are now synced: every kit uses the same set.", NamedTextColor.LIGHT_PURPLE)); again(p, m, piece, kit); });
         m.put(27, Ui.icon(Material.BARRIER, Component.text("Clear trim", NamedTextColor.RED), "Remove it from this piece"), c -> { set.remove(PIECES[piece]); changed(p, m, piece, kit); });
         m.put(35, Ui.icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> { m.quiet = true; if (kit != null) open(p, kit); else list(p); });
         p.openInventory(m.inv);

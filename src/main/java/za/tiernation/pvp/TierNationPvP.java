@@ -90,6 +90,7 @@ public final class TierNationPvP extends JavaPlugin {
         sessions.remove(p.getUniqueId()); 
         if (!p.isOnline()) return;
         fresh(p, GameMode.ADVENTURE); p.teleport(arenas.lobby()); p.setPlayerWeather(WeatherType.DOWNFALL); // snow falls in spawn
+        showWaiting(p);
         lobbyItems(p);
         p.getInventory().setHeldItemSlot(0); tag(p); applySettings(p);
         String again = requeue.remove(p.getUniqueId()); if (again != null && settings(p).requeue) join(p, again, true);
@@ -247,15 +248,27 @@ public final class TierNationPvP extends JavaPlugin {
         var w = rating(winner, kit); var l = rating(loser, kit); int we = w.elo, le = l.elo;
         w.elo = Elo.after(we, le, true, w.counted()); l.elo = Elo.after(le, we, false, l.counted());
         w.wins++; w.streak = Math.max(1, w.streak + 1); l.losses++; l.streak = 0; profiles.touch(); save(false);
-        show(winner, RankShow.of(we, w.elo, w.counted())); show(loser, RankShow.of(le, l.elo, l.counted())); tag(winner); tag(loser); // a new rank shows on the name tag straight away
-        Ui.eloCount(this, winner, kit, we, w.elo); Ui.eloCount(this, loser, kit, le, l.elo);
+        RankShow ws = RankShow.of(we, w.elo, w.counted()), ls = RankShow.of(le, l.elo, l.counted());
+        tag(winner); tag(loser); // a new rank shows on the name tag straight away
+        // Once VICTORY/DEFEAT is done: the rank animation (if any), then the Elo count in the middle of the screen.
+        // If they're already in another fight by then, it waits and plays once they're back in spawn.
+        afterGame(winner, ws, kit, we, w.elo); afterGame(loser, ls, kit, le, l.elo);
         winner.sendMessage(Ui.line(kit + " " + we + " -> " + w.elo + "  (+" + (w.elo - we) + ")  " + standing(w), NamedTextColor.GREEN));
         loser.sendMessage(Ui.line(kit + " " + le + " -> " + l.elo + "  (" + (l.elo - le) + ")  " + standing(l), NamedTextColor.RED));
         for (var x : List.of(Map.entry(winner, w), Map.entry(loser, l))) getServer().getScheduler().runTaskLater(this, () -> { if (x.getKey().isOnline()) { tag(x.getKey()); Guide.progress(this, x.getKey(), kit, x.getValue()); Guide.tierTest(this, x.getKey(), kit, x.getValue()); } }, 160);
     }
     /** Kept until the player is back in spawn, so it never covers the end of the match. */
     /** Right after the VICTORY or DEFEAT title, still in the arena. */
-    private void show(Player p, RankShow s) { if (s == null) return; Session during = session(p); getServer().getScheduler().runTaskLater(this, () -> { if (p.isOnline()) s.play(this, p, during); }, 40); }
+    private final Map<UUID, List<Runnable>> waiting = new HashMap<>();
+    private boolean fighting(Player p) { Session s = session(p); return s != null && !s.over(); }
+    private void afterGame(Player p, RankShow show, String kit, int from, int to) {
+        Runnable r = () -> { if (!p.isOnline()) return; if (show != null) show.play(this, p, null); Ui.eloCount(this, p, kit, from, to, show != null ? RankShow.LENGTH + 8 : 0); };
+        getServer().getScheduler().runTaskLater(this, () -> { if (!p.isOnline()) return; if (fighting(p)) waiting.computeIfAbsent(p.getUniqueId(), k -> new ArrayList<>()).add(r); else r.run(); }, 62);
+    }
+    private void showWaiting(Player p) {
+        List<Runnable> list = waiting.remove(p.getUniqueId()); if (list == null) return;
+        getServer().getScheduler().runTaskLater(this, () -> { if (!p.isOnline()) return; if (fighting(p)) { waiting.computeIfAbsent(p.getUniqueId(), k -> new ArrayList<>()).addAll(list); return; } long d = 0; for (Runnable r : list) { getServer().getScheduler().runTaskLater(this, r, d); d += RankShow.LENGTH + 60; } }, 20);
+    }
     private static String standing(Profiles.Rating r) { return r.counted() < Elo.PLACEMENTS ? "Placement " + r.played() + " of " + Elo.PLACEMENTS : Elo.rank(r.elo); }
     void leave(Player p) {
         requests.remove(p.getUniqueId()); boolean queued = queue.leave(p.getUniqueId()); Session s = session(p);

@@ -97,7 +97,7 @@ public final class Kits {
     ItemStack[] copy(String kit) { ItemStack[] from = kits.containsKey(kit) ? kits.get(kit) : CUSTOM.getOrDefault(kit, new ItemStack[41]), copy = new ItemStack[41]; for (int i = 0; i < copy.length && i < from.length; i++) copy[i] = from[i] == null ? null : from[i].clone(); return copy; }
     public void give(Player p, String kit) {
         ItemStack[] copy = copy(kit);
-        if (plugin != null) { copy = KitEditor.arrange(copy, plugin.profiles.of(p.getUniqueId(), p.getName()).layouts.get(kit)); plugin.editor.trim(p, copy); }
+        if (plugin != null) { copy = KitEditor.arrange(copy, plugin.profiles.of(p.getUniqueId(), p.getName()).layouts.get(kit)); plugin.editor.trim(p, kit, copy); }
         if (instantLunge) for (ItemStack i : copy) if (i != null && i.containsEnchantment(Enchantment.LUNGE)) i.setData(io.papermc.paper.datacomponent.DataComponentTypes.MINIMUM_ATTACK_CHARGE, 0f);
         p.getInventory().setContents(copy); p.getInventory().setHeldItemSlot(0);
         if (kit.equals("Speed")) p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, PotionEffect.INFINITE_DURATION, 1, false, false, true));

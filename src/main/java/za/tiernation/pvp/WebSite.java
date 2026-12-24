@@ -29,7 +29,7 @@ final class WebSite {
         if (!plugin.getConfig().getBoolean("site.enabled", true)) return;
         int port = plugin.getConfig().getInt("site.port", 8080);
         try {
-            server = HttpServer.create(new InetSocketAddress(port), 0); server.setExecutor(Executors.newFixedThreadPool(4));
+            System.setProperty("java.awt.headless", "true"); server = HttpServer.create(new InetSocketAddress(port), 0); server.setExecutor(Executors.newFixedThreadPool(4));
             server.createContext("/", this::handle); server.start();
             plugin.getLogger().info("Website on port " + port + ": http://localhost:" + port);
         } catch (IOException e) { plugin.getLogger().warning("The website could not start on port " + port + ": " + e.getMessage()); return; }
@@ -138,11 +138,52 @@ final class WebSite {
                 case "/api/player" -> { String name = param(q, "name").toLowerCase(Locale.ROOT); String p = players.get(name); if (p == null) json(x, 404, "{\"error\":\"not found\"}"); else json(x, p); }
                 case "/api/search" -> { String part = param(q, "q").toLowerCase(Locale.ROOT); List<String> hits = new ArrayList<>(); if (part.length() >= 2) for (String n : players.keySet()) if (n.contains(part) && hits.size() < 8) hits.add(gson.fromJson(players.get(n), Map.class).get("name").toString()); json(x, gson.toJson(hits)); }
                 default -> {
+                    if (path.startsWith("/head/")) { head(x, URLDecoder.decode(path.substring(6), StandardCharsets.UTF_8).replace(".png", ""), param(q, "s")); return; }
                     String mode = path.startsWith("/modes/") && path.endsWith(".png") ? URLDecoder.decode(path.substring(7, path.length() - 4), StandardCharsets.UTF_8) : null;
                     if (mode != null && Kits.MODES.containsKey(mode)) { x.getResponseHeaders().set("Cache-Control", "max-age=86400"); send(x, 200, "image/png", resource("web/modes/" + mode + ".png")); } // only real gamemode names: no path tricks
                     else send(x, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8)); }
             }
         } catch (RuntimeException e) { plugin.getLogger().fine("Website: " + e); }
+    }
+    // Player heads drawn from the skin each player wears in game, so they match (cracked players, /skin, everything).
+    private final java.net.http.HttpClient http = java.net.http.HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(5)).followRedirects(java.net.http.HttpClient.Redirect.NORMAL).build();
+    private final Map<String, byte[]> skinPngs = Collections.synchronizedMap(new LinkedHashMap<>(64, 0.75f, true) { protected boolean removeEldestEntry(Map.Entry<String, byte[]> e) { return size() > 400; } });
+    private final Map<String, Object[]> headCache = new java.util.concurrent.ConcurrentHashMap<>(); // name|size -> {png, time}
+    private void head(HttpExchange x, String name, String sizeParam) throws IOException {
+        if (!name.matches("[A-Za-z0-9_]{1,16}")) { send(x, 404, "text/plain", new byte[0]); return; }
+        int size = 32; try { size = Math.max(8, Math.min(256, Integer.parseInt(sizeParam))); } catch (NumberFormatException ignored) {}
+        String key = name.toLowerCase(Locale.ROOT) + "|" + size; Object[] c = headCache.get(key);
+        byte[] png = c != null && System.currentTimeMillis() - (long) c[1] < 600_000 ? (byte[]) c[0] : null;
+        if (png == null) {
+            String url = skinUrl(name);
+            byte[] skin = url == null ? null : skinPngs.get(url);
+            if (url != null && skin == null) try { var r = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create(url)).timeout(java.time.Duration.ofSeconds(6)).build(), java.net.http.HttpResponse.BodyHandlers.ofByteArray()); if (r.statusCode() == 200) { skin = r.body(); skinPngs.put(url, skin); } } catch (Exception e) { plugin.getLogger().fine("Skin fetch: " + e.getMessage()); }
+            png = render(skin, size);
+            if (png == null) { x.getResponseHeaders().set("Location", "https://mc-heads.net/avatar/MHF_Steve/" + size); send(x, 302, "text/plain", new byte[0]); return; }
+            headCache.put(key, new Object[]{png, System.currentTimeMillis()});
+        }
+        x.getResponseHeaders().set("Cache-Control", "max-age=600"); send(x, 200, "image/png", png);
+    }
+    /** Online: the skin they have on right now. Otherwise the one they last wore, then the premium account they picked with /skin or their own name. */
+    private String skinUrl(String name) {
+        try {
+            Player on = Bukkit.getPlayerExact(name);
+            if (on != null) for (var pr : on.getPlayerProfile().getProperties()) if ("textures".equals(pr.getName())) { String u = Skins.url(pr.getValue()); if (u != null) return u; }
+            Profiles.Profile best = null; for (var p : plugin.profiles.all().values()) if (name.equalsIgnoreCase(p.name) && (best == null || p.tex != null)) best = p;
+            if (best != null && best.tex != null) return best.tex;
+            return plugin.skins.urlOf(best != null && best.skin != null && !best.skin.isBlank() ? best.skin : name);
+        } catch (RuntimeException e) { return null; }
+    }
+    private static byte[] render(byte[] skin, int size) {
+        if (skin == null) return null;
+        try {
+            var img = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(skin)); if (img == null || img.getWidth() < 64) return null;
+            int k = img.getWidth() / 64; var out = new java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+            var g = out.createGraphics(); g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.drawImage(img, 0, 0, size, size, 8 * k, 8 * k, 16 * k, 16 * k, null); // face
+            g.drawImage(img, 0, 0, size, size, 40 * k, 8 * k, 48 * k, 16 * k, null); // hat layer
+            g.dispose(); var bo = new java.io.ByteArrayOutputStream(); javax.imageio.ImageIO.write(out, "png", bo); return bo.toByteArray();
+        } catch (Exception e) { return null; }
     }
     private static String param(String q, String key) { for (String kv : q.split("&")) { int i = kv.indexOf('='); if (i > 0 && kv.substring(0, i).equals(key)) return URLDecoder.decode(kv.substring(i + 1), StandardCharsets.UTF_8); } return ""; }
     private byte[] resource(String name) throws IOException { try (InputStream in = plugin.getResource(name)) { return in == null ? new byte[0] : in.readAllBytes(); } }

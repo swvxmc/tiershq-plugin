@@ -61,7 +61,16 @@ final class Skins {
     private void wear(Player p, Skin s) {
         PlayerProfile pp = p.getPlayerProfile(); pp.removeProperty("textures");
         pp.setProperty(new ProfileProperty("textures", s.value, s.signature)); p.setPlayerProfile(pp); plugin.tag(p);
+        String url = url(s.value); var prof = plugin.profiles.of(p.getUniqueId(), null); if (url != null && !url.equals(prof.tex)) { prof.tex = url; plugin.profiles.touch(); }
     }
+    /** The skin picture's address inside a textures value, or null. Only Mojang's own texture server. */
+    static String url(String value) {
+        try { String u = JsonParser.parseString(new String(java.util.Base64.getDecoder().decode(value), java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject()
+                .getAsJsonObject("textures").getAsJsonObject("SKIN").get("url").getAsString();
+            return u.matches("https?://textures\\.minecraft\\.net/texture/[0-9a-f]+") ? u.replace("http://", "https://") : null; } catch (Exception e) { return null; }
+    }
+    /** For the website: the skin picture of a premium name (blocking, cached). */
+    String urlOf(String name) { Skin s = lookup(name); return s == null ? null : url(s.value); }
     private void clear(Player p) { PlayerProfile pp = p.getPlayerProfile(); if (pp.removeProperty("textures")) { p.setPlayerProfile(pp); plugin.tag(p); } }
 
     private Skin lookup(String name) {

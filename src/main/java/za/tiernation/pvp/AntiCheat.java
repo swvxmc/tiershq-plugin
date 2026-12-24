@@ -28,7 +28,7 @@ import org.bukkit.util.Vector;
  *   /jail locks them in a cell for a time or for good.
  */
 final class AntiCheat implements Listener {
-    private static final class Data { double vl, reachBuffer, auraBuffer, aimBuffer, multiBuffer, snapBuffer, critBuffer, velBuffer, totemBuffer; UUID lastTarget; long lastHit; int popTick = -1; float lastYaw, yawDelta; final Deque<Long> clicks = new ArrayDeque<>(), gaps = new ArrayDeque<>(); final Deque<String> flags = new ArrayDeque<>(); double maxReach; long lastAlert, lastSecond; int maxCps, fastSeconds, evenSeconds; }
+    private static final class Data { double vl, reachBuffer, auraBuffer, aimBuffer, multiBuffer, snapBuffer, critBuffer, velBuffer, totemBuffer; UUID lastTarget; long lastHit; int popTick = -1, spearTick = -100; float lastYaw, yawDelta; final Deque<Long> clicks = new ArrayDeque<>(), gaps = new ArrayDeque<>(); final Deque<String> flags = new ArrayDeque<>(); double maxReach; long lastAlert, lastSecond; int maxCps, fastSeconds, evenSeconds; }
     private final TierNationPvP plugin; private final Map<UUID, Data> data = new HashMap<>(); private final Set<UUID> frozen = new HashSet<>(), alertsOff = new HashSet<>();
     private Location jail;
 
@@ -71,7 +71,7 @@ final class AntiCheat implements Listener {
         for (Player p : Bukkit.getOnlinePlayers()) {
             Deque<Vector> q = past.computeIfAbsent(p.getUniqueId(), k -> new ArrayDeque<>()); q.addFirst(p.getLocation().toVector()); while (q.size() > HISTORY) q.removeLast();
             lastEye.put(p.getUniqueId(), p.getEyeLocation().toVector());
-            Data d = data(p); float yaw = p.getLocation().getYaw(); d.yawDelta = Math.abs(((yaw - d.lastYaw) % 360 + 540) % 360 - 180); d.lastYaw = yaw;
+            Data d = data(p); if (p.getInventory().getItemInMainHand().getType().name().contains("SPEAR")) d.spearTick = Bukkit.getCurrentTick(); float yaw = p.getLocation().getYaw(); d.yawDelta = Math.abs(((yaw - d.lastYaw) % 360 + 540) % 360 - 180); d.lastYaw = yaw;
             if (d.popTick >= 0) { int since = Bukkit.getCurrentTick() - d.popTick; // AutoTotem: a fresh totem in the off hand within a tick of the pop
                 if (p.getInventory().getItemInOffHand().getType() == org.bukkit.Material.TOTEM_OF_UNDYING) { d.popTick = -1; if (since <= 1 && p.getOpenInventory().getType() == org.bukkit.event.inventory.InventoryType.CRAFTING) { if (++d.totemBuffer >= 3) { flag(p, "AutoTotem", "re-totemed " + since * 50 + " ms after a pop, " + (int) d.totemBuffer + " times", 1.5); d.totemBuffer = 1; } } else d.totemBuffer = Math.max(0, d.totemBuffer - 0.5); }
                 else if (since > 40) d.popTick = -1; }
@@ -85,11 +85,11 @@ final class AntiCheat implements Listener {
         long now = System.currentTimeMillis(); Data d = data(p);
         if (now - moved.getOrDefault(p.getUniqueId(), 0L) < 3000 || now - moved.getOrDefault(target.getUniqueId(), 0L) < 3000) return;
         String held = p.getInventory().getItemInMainHand().getType().name();
-        if (held.contains("SPEAR") || held.equals("TRIDENT") || held.equals("MACE")) return; // these reach or move in ways the check can't judge fairly
+        if (held.contains("SPEAR") || held.equals("TRIDENT") || held.equals("MACE") || Bukkit.getCurrentTick() - d.spearTick < 30) return; // spears (and swapping off one) reach further, maces move strangely
         if (p.getVelocity().lengthSquared() > 0.6 || p.isGliding() || p.isRiptiding()) return; // flying from a wind charge, a lunge or knockback
         int ping = Math.max(0, p.getPing()); if (ping > 350) return; // too laggy to judge
         // Where could the target have been, as the attacker saw it?
-        int back = Math.min(HISTORY - 1, ping / 50 + 3); List<BoundingBox> boxes = new ArrayList<>(); BoundingBox now0 = target.getBoundingBox();
+        int back = Math.min(HISTORY - 1, ping / 50 + 6); List<BoundingBox> boxes = new ArrayList<>(); BoundingBox now0 = target.getBoundingBox();
         boxes.add(now0); Deque<Vector> q = past.get(target.getUniqueId());
         if (q != null) { int k = 0; Vector cur = target.getLocation().toVector(); for (Vector at : q) { if (k++ > back) break; boxes.add(now0.clone().shift(at.clone().subtract(cur))); } }
         Deque<Vector> q0 = past.get(p.getUniqueId());
@@ -101,18 +101,21 @@ final class AntiCheat implements Listener {
         d.maxReach = Math.max(d.maxReach, reach);
         if (reach > allowed) { d.reachBuffer += 1 + (reach - allowed); if (d.reachBuffer >= 3) { flag(p, "Reach", String.format("%.2f blocks (lag allowed for)", reach), 1 + (reach - allowed)); d.reachBuffer = 2; } }
         else d.reachBuffer = Math.max(0, d.reachBuffer - 0.35);
+        // Knockback throws the target (or the attacker) around faster than anyone can track, so aim isn't judged then.
+        Deque<Vector> tq = past.get(target.getUniqueId()); double tSpeed = 0; if (tq != null && tq.size() >= 3) { Iterator<Vector> it = tq.iterator(); Vector a0 = it.next(); it.next(); Vector a2 = it.next(); tSpeed = a0.distance(a2) / 2; }
+        boolean flung = tSpeed > 0.3 || p.getVelocity().lengthSquared() > 0.09 || target.getNoDamageTicks() > 0 && tSpeed > 0.15;
         Vector to = bestBox.getCenter().subtract(bestEye); double angle = Math.toDegrees(p.getEyeLocation().getDirection().angle(to));
-        if (reach > 2 && angle > 100) { if (++d.auraBuffer >= 4) { flag(p, "KillAura", String.format("hit something %.0f° behind where they look", angle), 1); d.auraBuffer = 1; } }
+        if (reach > 2 && angle > 100 && !flung) { if (++d.auraBuffer >= 4) { flag(p, "KillAura", String.format("hit something %.0f° behind where they look", angle), 1); d.auraBuffer = 1; } }
         else d.auraBuffer = Math.max(0, d.auraBuffer - 0.5);
         // Aim: the line they're looking along should pass through the target (allowing for lag and a generous margin).
-        if (reach > 1.2) { boolean seen = false; Vector look = p.getEyeLocation().getDirection();
-            for (Vector eye : eyes) for (BoundingBox b0 : boxes) if (b0.clone().expand(0.45).rayTrace(eye, look, 6.5) != null) { seen = true; break; }
+        if (reach > 1.2 && !flung) { boolean seen = false; Vector look = p.getEyeLocation().getDirection();
+            for (Vector eye : eyes) for (BoundingBox b0 : boxes) if (b0.clone().expand(0.6).rayTrace(eye, look, 6.5) != null) { seen = true; break; }
             if (!seen) { d.aimBuffer += 1; if (d.aimBuffer >= 5) { flag(p, "KillAura", String.format("hit without aiming at the target (%.0f° off)", angle), 1); d.aimBuffer = 2; } } else d.aimBuffer = Math.max(0, d.aimBuffer - 0.25); }
         // Multi-aura: two different targets inside 150 ms.
         if (d.lastTarget != null && !d.lastTarget.equals(target.getUniqueId()) && now - d.lastHit < 150) { if (++d.multiBuffer >= 3) { flag(p, "KillAura", "switched between targets in under 150 ms", 1.5); d.multiBuffer = 1; } } else d.multiBuffer = Math.max(0, d.multiBuffer - 0.1);
         d.lastTarget = target.getUniqueId(); d.lastHit = now;
         // Aim snap: a huge turn in the tick right before almost every hit.
-        if (d.yawDelta > 50) { if (++d.snapBuffer >= 6) { flag(p, "AimBot", String.format("snapped %.0f° onto the target right before hitting", d.yawDelta), 1); d.snapBuffer = 3; } } else d.snapBuffer = Math.max(0, d.snapBuffer - 0.4);
+        if (d.yawDelta > 50 && !flung) { if (++d.snapBuffer >= 6) { flag(p, "AimBot", String.format("snapped %.0f° onto the target right before hitting", d.yawDelta), 1); d.snapBuffer = 3; } } else d.snapBuffer = Math.max(0, d.snapBuffer - 0.4);
         // Criticals: a crit without having really left the ground (packet crits fake a tiny hop).
         if (e.isCritical() && q0 != null) { double top = -1e9; int k2 = 0; for (Vector at : q0) { if (k2++ > 12) break; top = Math.max(top, at.getY()); }
             double rise = top - p.getLocation().getY(); boolean ledge = !p.getLocation().clone().add(0, -0.6, 0).getBlock().isPassable();

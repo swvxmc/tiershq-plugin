@@ -26,7 +26,7 @@ final class Events implements Listener {
         e.joinMessage(Component.text("[+] ", NamedTextColor.GREEN).append(name)); p.sendMessage(Ui.line("Tip: right-click a player in spawn to duel them.", NamedTextColor.GRAY));
         Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline() && plugin.session(p) == null) Ui.title(p, Component.text("TIERSHQ", net.kyori.adventure.text.format.TextColor.color(0xFF3B3B), net.kyori.adventure.text.format.TextDecoration.BOLD), name, 6, 40, 12); }, 30);
     }
-    @EventHandler public void quit(PlayerQuitEvent e) { plugin.leave(e.getPlayer()); plugin.social.quit(e.getPlayer()); plugin.boards.quit(e.getPlayer()); e.quitMessage(Component.text("[-] ", NamedTextColor.RED).append(Component.text(e.getPlayer().getName(), NamedTextColor.GRAY))); }
+    @EventHandler public void quit(PlayerQuitEvent e) { plugin.leave(e.getPlayer()); plugin.insight.quit(e.getPlayer()); plugin.social.quit(e.getPlayer()); plugin.boards.quit(e.getPlayer()); e.quitMessage(Component.text("[-] ", NamedTextColor.RED).append(Component.text(e.getPlayer().getName(), NamedTextColor.GRAY))); }
     @EventHandler public void respawn(PlayerRespawnEvent e) { e.setRespawnLocation(plugin.arenas.lobby()); Bukkit.getScheduler().runTask(plugin, () -> { if (plugin.session(e.getPlayer()) == null) plugin.toLobby(e.getPlayer()); }); }
     @EventHandler(ignoreCancelled = true) public void chat(AsyncChatEvent e) {
         // Chat runs off the main thread, so use the tab name that was prepared on it.

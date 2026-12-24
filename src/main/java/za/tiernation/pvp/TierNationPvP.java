@@ -39,7 +39,7 @@ public final class TierNationPvP extends JavaPlugin {
         kits.instantLunge = getConfig().getBoolean("combat.no-spear-cooldown", false); if (getConfig().getBoolean("combat.attribute-swapping", true)) allowSwapping();
         lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this); ac = new AntiCheat(this); social = new Social(this); customKits = new CustomKits(this); web = new WebSite(this); web.start(); getServer().getPluginManager().registerEvents(customKits, this); getServer().getScheduler().runTaskTimer(this, ac::track, 1, 1); getServer().getScheduler().runTaskTimer(this, ac::decay, 400, 400); getServer().getScheduler().runTaskLater(this, ac::prepareJail, 200);
 
-        getServer().getPluginManager().registerEvents(new Events(this), this); getServer().getPluginManager().registerEvents(auth, this); getServer().getPluginManager().registerEvents(ac, this); chat = new ChatGuard(this); getServer().getPluginManager().registerEvents(chat, this);
+        getServer().getPluginManager().registerEvents(new Events(this), this); getServer().getPluginManager().registerEvents(auth, this); getServer().getPluginManager().registerEvents(ac, this); chat = new ChatGuard(this); getServer().getPluginManager().registerEvents(chat, this); insight = new Insight(this); getServer().getPluginManager().registerEvents(insight, this);
         var timer = getServer().getScheduler();
         timer.runTaskTimer(this, () -> { for (Session s : List.copyOf(running)) try { s.tick(); } catch (RuntimeException e) { getLogger().log(java.util.logging.Level.SEVERE, "A match or drill hit an error and was closed", e); crash(s); } }, 1, 1);
         timer.runTaskTimer(this, this::matchmake, 20, 10); timer.runTaskTimer(this, lobby::tick, 20, 4); timer.runTaskTimer(this, boards::healthTick, 20, 2); timer.runTaskTimer(this, this::aboveTick, 20, 10); timer.runTaskTimer(this, boards::panels, 20, 20); timer.runTaskTimer(this, () -> { for (World w : Bukkit.getWorlds()) if (w.hasStorm() || w.isThundering()) { w.setStorm(false); w.setThundering(false); w.setClearWeatherDuration(Integer.MAX_VALUE); } }, 20, 100);
@@ -110,7 +110,7 @@ public final class TierNationPvP extends JavaPlugin {
     /** A role given with /role. Accounts under owners in config.yml are owner until they get another one. */
     Role role(Player p) { Role r = Role.of(profiles.of(p.getUniqueId(), p.getName()).role); return r != null ? r : rankedOpen() && getConfig().getStringList("owners").stream().anyMatch(auth.realName(p)::equalsIgnoreCase) ? Role.OWNER : null; }
     /** Owner, Admin and Staff (and anyone with the admin permission). */
-    ChatGuard chat;
+    ChatGuard chat; Insight insight;
     /** The training drill that owns this bot, if any. */
     Training trainingOf(org.bukkit.entity.Entity e) { for (Session s : running) if (s instanceof Training t && t.owns(e)) return t; return null; }
     boolean staffUp(Player p) { Role r = role(p); return p.hasPermission("tiernation.admin") || r == Role.OWNER || r == Role.ADMIN || r == Role.STAFF; }
@@ -276,7 +276,9 @@ public final class TierNationPvP extends JavaPlugin {
         times.add(now);
         var w = rating(winner, kit); var l = rating(loser, kit); int we = w.elo, le = l.elo;
         w.elo = Elo.after(we, le, true, w.counted()); l.elo = Elo.after(le, we, false, l.counted());
-        w.wins++; w.streak = Math.max(1, w.streak + 1); l.losses++; l.streak = 0; profiles.touch(); save(false);
+        w.wins++; w.streak = Math.max(1, w.streak + 1); l.losses++; l.streak = 0;
+        calibrate(winner, w, we, kit); calibrate(loser, l, le, kit);
+        profiles.touch(); save(false);
         RankShow ws = RankShow.of(we, w.elo, w.counted()), ls = RankShow.of(le, l.elo, l.counted());
         tag(winner); tag(loser); // a new rank shows on the name tag straight away
         // Once VICTORY/DEFEAT is done: the rank animation (if any), then the Elo count in the middle of the screen.
@@ -288,6 +290,15 @@ public final class TierNationPvP extends JavaPlugin {
     }
     /** Kept until the player is back in spawn, so it never covers the end of the match. */
     /** Right after the VICTORY or DEFEAT title, still in the arena. */
+    /** Insight: your last placement game puts you at the tier you actually play like (not everyone at LT5);
+     *  after that, if your rank is 2+ tiers off how you play, Elo moves 50% faster toward it. */
+    private void calibrate(Player p, Profiles.Rating r, int before, String kit) {
+        if (r.insight < 0 || r.insightGames == 0 || r.placed) return;
+        if (r.counted() == Elo.PLACEMENTS) { int target = Insight.eloFor(r.insight); r.elo = (int) Math.round(0.65 * target + 0.35 * r.elo);
+            p.sendMessage(Ui.line("Placements done! From how you fight, Insight placed you at ", NamedTextColor.AQUA).append(Ui.tierTag(Elo.rank(r.elo))).append(Component.text(" in " + kit + ".", NamedTextColor.AQUA))); return; }
+        if (r.counted() > Elo.PLACEMENTS && r.insightGames >= 5) { double off = r.insight - Elo.RANKS.indexOf(Elo.rank(r.elo)); int change = r.elo - before;
+            if (off >= 2 && change > 0 || off <= -2 && change < 0) r.elo = Math.max(Elo.FLOOR, before + (int) Math.round(change * 1.5)); }
+    }
     private final Map<UUID, List<Runnable>> waiting = new HashMap<>();
     private boolean fighting(Player p) { Session s = session(p); return s != null && !s.over(); }
     private void afterGame(Player p, RankShow show, String kit, int from, int to) {
@@ -406,6 +417,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "usage" -> p.sendMessage(Ui.line(usage(), NamedTextColor.AQUA));
             case "duel" -> duel(p, a);
             case "accept" -> accept(p, a);
+            case "insight" -> { Player t = a.length == 0 ? p : Bukkit.getPlayerExact(a[0]); if (t == null) { p.sendMessage(Ui.bad("That player isn't online.")); break; } String k = a.length > 1 ? Kits.find(String.join("", Arrays.copyOfRange(a, 1, a.length))) : null; insight.show(p, t, k); }
             case "stats" -> { Player t = a.length == 0 ? p : Bukkit.getPlayerExact(a[0]); if (t == null) { p.sendMessage(Ui.bad("That player isn't online.")); break; } p.sendMessage(Ui.line("", NamedTextColor.WHITE).append(badge(t)).append(Component.text(t.getName(), NamedTextColor.GOLD))); int shown = 0; for (String k : Kits.MODES.keySet()) { var r = rating(t, k); if (r.played() == 0) continue; shown++; p.sendMessage(Component.text(k + ": " + r.elo + " " + Elo.rank(r.elo) + ", " + r.wins + "W " + r.losses + "L", NamedTextColor.GRAY)); } if (shown == 0) p.sendMessage(Component.text("No ranked matches yet.", NamedTextColor.GRAY)); }
             case "spectate" -> { Player t = a.length == 0 ? null : Bukkit.getPlayerExact(a[0]); if (session(p) != null) p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); else if (t == null || !(session(t) instanceof Match)) p.sendMessage(Ui.bad("That player isn't in a match.")); else if (!p.hasPermission("tiernation.admin") && !((Match) session(t)).open(this)) p.sendMessage(Ui.bad("One of those players turned spectators off.")); else { Match m = (Match) session(t); queue.leave(p.getUniqueId()); fresh(p, GameMode.SPECTATOR); p.teleport(t.getLocation()); m.watchers.add(p.getUniqueId()); p.sendMessage(Ui.line("Spectating " + m.watchInfo().get(1)[0] + " vs " + m.watchInfo().get(2)[0] + " (" + m.kit() + ", first to " + m.watchInfo().get(3)[1] + "). /leave to go back.", NamedTextColor.GREEN)); } }
             case "tnkit" -> kitCommand(p, a);
@@ -512,6 +524,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "nick" -> n == 1 ? List.of("off", "reset") : List.of();
             case "msg" -> n == 1 ? null : List.of();
             case "mute", "unmute" -> n == 1 ? null : List.of();
+            case "insight" -> n == 1 ? null : n == 2 ? kits : List.of();
             case "friend" -> n == 1 ? List.of("add", "accept", "deny", "remove", "list") : n == 2 ? first.equals("remove") && s instanceof Player p ? profiles.of(p.getUniqueId(), p.getName()).friends.stream().map(id -> profiles.of(id, null).name).toList() : first.equals("list") ? List.of() : null : List.of();
             case "party" -> n == 1 ? List.of("create", "invite", "join", "leave", "kick", "disband", "public", "private", "list", "leader", "split", "ffa", "duel", "chat")
                 : n == 2 ? switch (first) { case "invite", "join", "kick", "leader", "duel" -> null; case "split", "ffa" -> duelKits; default -> List.of(); }

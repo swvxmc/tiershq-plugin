@@ -39,6 +39,7 @@ public final class Match implements Session {
     Component scoreLine(Player viewer) { int me = viewer != null && (viewer.equals(players[0]) || viewer.equals(players[1])) ? index(viewer) : 0;
         return face(players[me]).append(Component.text(" " + score[me], NamedTextColor.WHITE)).append(Component.text(" - ", NamedTextColor.GRAY)).append(Component.text(score[1 - me] + " ", NamedTextColor.WHITE)).append(face(players[1 - me])); }
     Player opponent(Player p) { return other(p); }
+    boolean fighting() { return state == State.FIGHT; }
     int firstTo() { return toWin; }
     int slot() { return arena.slot; }
     private Player other(Player p) { return players[1 - index(p)]; }
@@ -146,6 +147,7 @@ public final class Match implements Session {
         if (!forfeit) for (Player p : players) if (p.isOnline()) p.sendMessage(Ui.score("Final Score: ", score[index(p)], score[1 - index(p)], null));
         a.playSound(a, Sound.ITEM_GOAT_HORN_SOUND_0, 1, 1); if (b.isOnline()) b.playSound(b, Sound.ITEM_GOAT_HORN_SOUND_3, 1, 1); // winner: ponder, loser: feel
         for (Player p : players) if (p.isOnline() && plugin.session(p) == this) { ghost(p); var i = p.getInventory(); i.setItem(0, Ui.hotbar(Material.PAPER, "Requeue", (ranked ? "Ranked " : "") + kit + " again")); i.setItem(1, Ui.hotbar(Material.BARRIER, "Back to Lobby", "Go to spawn now")); i.setHeldItemSlot(0); }
+        plugin.insight.finish(players, score, kit); // grade both players before Elo is worked out
         if (ranked) { plugin.rate(a, b, kit); if (test == null) for (Player p : players) if (!(forfeit && p.equals(b))) plugin.requeue(p, kit); } // no auto-requeue after a tier test
     }
     /** After dying you stay where you died and can fly around and watch, but can't touch anything. */

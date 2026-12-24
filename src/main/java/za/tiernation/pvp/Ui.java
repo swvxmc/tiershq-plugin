@@ -18,6 +18,7 @@ final class Ui {
     static Component bad(String text) { return line(text, NamedTextColor.RED); }
     static void title(Player p, Component big, Component small, int in, int stay, int out) { p.showTitle(Title.title(big, small, Title.Times.times(Duration.ofMillis(in * 50L), Duration.ofMillis(stay * 50L), Duration.ofMillis(out * 50L)))); }
     /** The same colours as the TierNation Tagger mod. */
+    static Component tierTag(String tier) { return Component.text(tier, tierColor(tier), net.kyori.adventure.text.format.TextDecoration.BOLD); }
     static TextColor tierColor(String tier) { if (tier.startsWith("MT")) return RankShow.colour(tier);
         return tierColorOf(tier); }
     private static TextColor tierColorOf(String tier) { return TextColor.color(switch (tier) { case "HT1" -> 0xFFD700; case "LT1" -> 0xFFA928; case "HT2" -> 0xFF5C5C; case "LT2" -> 0xE0707A; case "HT3" -> 0xB07CFF; case "LT3" -> 0x8F9DFF; case "HT4" -> 0x55C7FF; case "LT4" -> 0x5ED6C2; case "HT5" -> 0xB5BCC4; default -> 0x8A9099; }); }

@@ -56,6 +56,8 @@ final class Insight implements Listener {
             default -> List.of(p("acc", "Accuracy", .20), p("combo", "Combos", .15), p("sprint", "W/S-taps", .10), p("trade", "Trades", .35), p("rounds", "Rounds", .20));
         };
     }
+    /** Starting scale until real tested games exist: most players grade around 0.4-0.5, tier 1s near 0.8. (score, rank index) */
+    private static final List<double[]> PRIOR = List.of(new double[]{0.22, 0}, new double[]{0.30, 2}, new double[]{0.36, 3}, new double[]{0.42, 5}, new double[]{0.48, 6}, new double[]{0.54, 8}, new double[]{0.60, 9}, new double[]{0.67, 11}, new double[]{0.74, 12}, new double[]{0.82, 14});
     private final TierNationPvP plugin; private final Map<UUID, Fight> live = new HashMap<>();
     /** Calibration: per gamemode, (score, tested tier index) samples from players with a website tier. */
     private final Map<String, List<double[]>> samples = new HashMap<>(); private final File file;
@@ -138,13 +140,19 @@ final class Insight implements Listener {
     static double score(Map<String, Double> g, String kit) { double s = 0, w = 0; for (Part p : partsFor(kit)) { s += p.weight() * g.getOrDefault(p.key(), 0.5); w += p.weight(); } return clamp(s / w); }
     /** Score (0..1) to rank index (LT5 = 0 .. HT1 = 14): a straight line at first, then fitted to tested players' games. */
     double index(String kit, double score) {
-        double plain = score * (Elo.RANKS.size() - 1); List<double[]> l = samples.get(kit);
-        if (l == null || l.size() < 8 || l.stream().mapToDouble(d -> d[1]).distinct().count() < 3) return plain;
+        double plain = score * (Elo.RANKS.size() - 1); List<double[]> real = samples.getOrDefault(kit, List.of()), l = new ArrayList<>(real);
+        int priors = Math.max(0, 3 - real.size() / 10); for (int k = 0; k < priors; k++) l.addAll(PRIOR); // fades out as tested games come in
+        if (l.size() < 8 || l.stream().mapToDouble(d -> d[1]).distinct().count() < 3) return plain;
         double mx = l.stream().mapToDouble(d -> d[0]).average().orElse(0), my = l.stream().mapToDouble(d -> d[1]).average().orElse(0), sxy = 0, sxx = 0;
         for (double[] d : l) { sxy += (d[0] - mx) * (d[1] - my); sxx += (d[0] - mx) * (d[0] - mx); }
         if (sxx < 1e-6 || sxy <= 0) return plain;
-        double fit = my + sxy / sxx * (score - mx), trust = Math.min(1, (l.size() - 7) / 20.0);
+        double fit = my + sxy / sxx * (score - mx), trust = priors > 0 && real.size() < 8 ? 0.7 : Math.min(1, (l.size() - 7) / 20.0);
         return Math.max(0, Math.min(Elo.RANKS.size() - 1, plain * (1 - trust) + fit * trust));
+    }
+    /** The opponent's tier as a rank index: their tested website tier first, else their placed ranked rank, else -1. */
+    private int knownIndex(Player p, String kit, Profiles.Rating r) {
+        var t = plugin.tiers(p); String w = t == null ? null : t.tiers().get(kit); if (w != null && Elo.RANKS.contains(w)) return Elo.RANKS.indexOf(w);
+        return r.counted() >= Elo.PLACEMENTS ? Elo.RANKS.indexOf(Elo.rank(r.elo)) : -1;
     }
     static String tierFor(double index) { return Elo.RANKS.get((int) Math.round(Math.max(0, Math.min(Elo.RANKS.size() - 1, index)))); }
     static int eloFor(double index) { String r = tierFor(index); int i = Elo.RANKS.indexOf(r); return i == 0 ? Elo.START : Elo.floor(r) + 30; }
@@ -163,7 +171,9 @@ final class Insight implements Listener {
         if (learned) { samples.values().forEach(l -> { while (l.size() > 300) l.removeFirst(); }); save(); }
         for (int i = 0; i < 2; i++) {
             Player p = players[i]; var r = plugin.rating(p, kit); var o = plugin.rating(players[1 - i], kit); double mine = perf[i];
-            if (o.counted() >= Elo.PLACEMENTS) { double theirs = Elo.RANKS.indexOf(Elo.rank(o.elo)) + (rounds[i] > rounds[1 - i] ? 1.2 : -1.2) + (perf[i] - perf[1 - i]) / 6; mine = 0.6 * mine + 0.4 * Math.max(0, Math.min(14, theirs)); }
+            // Like a tier test: the score against someone of a known tier says the most. Winning 4-2 against a tier is worth a step up (as bridge tests work), a close loss keeps you near it.
+            int known = knownIndex(players[1 - i], kit, o);
+            if (known >= 0) { double share = rounds[i] / (double) total, theirs = known + Math.max(-3, Math.min(3, (share - 0.5) * 6)) + (perf[i] - perf[1 - i]) / 8; mine = 0.55 * mine + 0.45 * Math.max(0, Math.min(14, theirs)); }
             double w = r.insightGames < 5 ? 0.5 : 0.25; r.insight = r.insight < 0 ? mine : r.insight * (1 - w) + mine * w; r.insightGames++;
             if (r.insightStats == null) r.insightStats = new HashMap<>();
             for (var e : grades.get(i).entrySet()) r.insightStats.merge(e.getKey(), e.getValue(), (old, now) -> old * (1 - w) + now * w);

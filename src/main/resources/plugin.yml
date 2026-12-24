@@ -1,5 +1,5 @@
 name: TierNationPvP
-version: 3.6.0
+version: 3.6.1
 main: za.tiernation.pvp.TierNationPvP
 api-version: '1.21.11'
 description: Website tiers in game, ranked 1v1s with a drop start, bots and drills.
@@ -49,6 +49,7 @@ commands:
   role: { description: "Give a rank badge", usage: "/role <player> <rank|none>", permission: tiernation.admin }
   accept: { description: "Accept a duel" }
   stats: { description: "Ratings", usage: "/stats [player]" }
+  resetranks: { description: "Admins: reset ranked Elo for everyone or one player", usage: "/resetranks <player|all> [gamemode] confirm", permission: tiernation.admin }
   insight: { description: "How you fight, graded, and the tier you play like", usage: "/insight [player] [gamemode]" }
   leaderboards: { description: "Leaderboard menu", aliases: [lb, leaderboard] }
   top: { description: "Leaderboard", usage: "/top [kit]" }

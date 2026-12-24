@@ -25,6 +25,7 @@ final class Boards {
     }
     void quit(Player p) { boards.remove(p.getUniqueId()); shown.remove(p.getUniqueId()); health.remove(p.getUniqueId()); for (Scoreboard b : boards.values()) { Team t = b.getTeam(id(p)); if (t != null) t.unregister(); b.resetScores(p.getName()); } }
     void renamed(Player p, String old) { for (Scoreboard b : boards.values()) { Team t = b.getTeam(id(p)); if (t != null) t.removeEntry(old); b.resetScores(old); Objective o = b.getObjective("tn_health"); if (o != null) o.getScore(p.getName()).setScore(points(p)); } health.remove(p.getUniqueId()); }
+    void tagFor(Player viewer, Player p, Component badge) { Scoreboard b = boards.get(viewer.getUniqueId()); if (b != null) team(b, p, badge); }
     void tag(Player p, Component badge) { for (Scoreboard b : boards.values()) team(b, p, badge); }
     private static String id(Player p) { return "tn" + p.getUniqueId().toString().replace("-", "").substring(0, 12); }
     private static void team(Scoreboard b, Player p, Component badge) { Team t = b.getTeam(id(p)); if (t == null) t = b.registerNewTeam(id(p)); t.prefix(badge); t.setOption(Team.Option.COLLISION_RULE, Team.OptionStatus.ALWAYS); if (!t.hasEntry(p.getName())) t.addEntry(p.getName()); }

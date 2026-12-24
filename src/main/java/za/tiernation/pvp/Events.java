@@ -23,6 +23,7 @@ final class Events implements Listener {
 
     @EventHandler public void join(PlayerJoinEvent e) {
         Player p = e.getPlayer(); plugin.profiles.of(p.getUniqueId(), p.getName()); plugin.boards.join(p); plugin.showTopBar(p); plugin.social.joined(p); plugin.toLobby(p); if (!plugin.auth.enabled()) Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) plugin.nicks.apply(p); }); Component name = plugin.roleBadge(p).append(Component.text(p.getName(), NamedTextColor.WHITE));
+        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) { plugin.tag(p); plugin.retagFor(p); } }, 20); // names as this player likes to see them
         e.joinMessage(Component.text("[+] ", NamedTextColor.GREEN).append(name)); p.sendMessage(Ui.line("Tip: right-click a player in spawn to duel them.", NamedTextColor.GRAY));
         Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline() && plugin.session(p) == null) Ui.title(p, Component.text("TIERSHQ", net.kyori.adventure.text.format.TextColor.color(0xFF3B3B), net.kyori.adventure.text.format.TextDecoration.BOLD), name, 6, 40, 12); }, 30);
     }

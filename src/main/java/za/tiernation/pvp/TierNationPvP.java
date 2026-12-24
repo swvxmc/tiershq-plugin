@@ -177,20 +177,23 @@ public final class TierNationPvP extends JavaPlugin {
     /** Tab list and the name above the head. */
     void tag(Player p) {
         Component badge = badge(p); p.playerListName(badge.append(Component.text(p.getName(), NamedTextColor.WHITE)));
-        boolean above = settings(p).tag && settings(p).tagAbove;
-        boards.tag(p, above ? roleBadge(p) : badge); // above: the tier floats over the name, the role stays in front
-        if (above) aboveTags.put(p.getUniqueId(), tierBadge(p)); else { aboveTags.remove(p.getUniqueId()); var d = aboveDisplays.remove(p.getUniqueId()); if (d != null) d.remove(); }
+        // Each viewer picks how they see tiers: in front of names, or floating above them (then only the rank badge stays in front).
+        for (Player v : Bukkit.getOnlinePlayers()) boards.tagFor(v, p, settings(v).tagAbove ? roleBadge(p) : badge);
+        Component tier = tierBadge(p); if (settings(p).tag && !net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(tier).isBlank()) aboveTags.put(p.getUniqueId(), tier); else aboveTags.remove(p.getUniqueId());
     }
-    /** Tier tags shown above players' names (a text display riding the player, hidden from themselves). */
+    /** A viewer switched style: redo every name for them. */
+    void retagFor(Player v) { for (Player p : Bukkit.getOnlinePlayers()) boards.tagFor(v, p, settings(v).tagAbove ? roleBadge(p) : badge(p)); aboveTick(); }
+    /** Tier tags above names: a text display riding each player, shown only to viewers who chose "above names" (never to the player themselves). */
     private final Map<UUID, Component> aboveTags = new HashMap<>(); private final Map<UUID, org.bukkit.entity.TextDisplay> aboveDisplays = new HashMap<>();
     private void aboveTick() {
-        aboveDisplays.entrySet().removeIf(e -> { Player p = Bukkit.getPlayer(e.getKey()); if (p == null || !aboveTags.containsKey(e.getKey())) { e.getValue().remove(); return true; } return false; });
+        aboveDisplays.entrySet().removeIf(e -> { Player p = Bukkit.getPlayer(e.getKey()); if (p == null || !aboveTags.containsKey(e.getKey()) || !e.getValue().isValid()) { e.getValue().remove(); return true; } return false; });
         for (var e : aboveTags.entrySet()) { Player p = Bukkit.getPlayer(e.getKey()); if (p == null) continue; var d = aboveDisplays.get(p.getUniqueId());
+            if (d == null) { d = p.getWorld().spawn(p.getLocation(), org.bukkit.entity.TextDisplay.class, t -> { t.setPersistent(false); t.setVisibleByDefault(false); t.setBillboard(org.bukkit.entity.Display.Billboard.CENTER); t.setBackgroundColor(org.bukkit.Color.fromARGB(0, 0, 0, 0)); t.setShadowed(true);
+                t.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(0, 0.62f, 0), new org.joml.AxisAngle4f(), new org.joml.Vector3f(0.9f, 0.9f, 0.9f), new org.joml.AxisAngle4f())); }); aboveDisplays.put(p.getUniqueId(), d); }
             boolean hidden = p.getGameMode() == GameMode.SPECTATOR || p.isInvisible() || p.isSneaking();
-            if (d == null || !d.isValid()) { d = p.getWorld().spawn(p.getLocation(), org.bukkit.entity.TextDisplay.class, t -> { t.setPersistent(false); t.setBillboard(org.bukkit.entity.Display.Billboard.CENTER); t.setBackgroundColor(org.bukkit.Color.fromARGB(0, 0, 0, 0)); t.setShadowed(true);
-                t.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(0, 0.62f, 0), new org.joml.AxisAngle4f(), new org.joml.Vector3f(0.9f, 0.9f, 0.9f), new org.joml.AxisAngle4f())); }); p.hideEntity(this, d); aboveDisplays.put(p.getUniqueId(), d); }
-            Component want = hidden ? Component.empty() : e.getValue(); if (!d.text().equals(want)) d.text(want); // sneaking or invisible: no tag
+            Component want = hidden ? Component.empty() : e.getValue(); if (!d.text().equals(want)) d.text(want);
             if (d.getVehicle() != p) { if (d.getVehicle() != null) d.leaveVehicle(); d.teleport(p.getLocation()); p.addPassenger(d); }
+            for (Player v : Bukkit.getOnlinePlayers()) { boolean see = v != p && settings(v).tagAbove; if (see != v.canSee(d)) { if (see) v.showEntity(this, d); else v.hideEntity(this, d); } }
         }
     }
 
@@ -353,6 +356,20 @@ public final class TierNationPvP extends JavaPlugin {
                     default -> { long ms = a.length > 1 ? AntiCheat.duration(a[1]) : -1; if (ms == 0) { sender.sendMessage(Ui.bad("Time like 30m, 2h, 1d or perm.")); return true; }
                         ac.jail(sender, t, ms, a.length > 2 ? String.join(" ", Arrays.copyOfRange(a, 2, a.length)) : ""); }
                 }
+                return true; }
+            case "resetranks" -> { // admins: wipe ranked Elo (all players or one, one gamemode or all), after a backup
+                if (!sender.hasPermission("tiernation.admin")) { sender.sendMessage(Ui.bad("Only admins can do that.")); return true; }
+                if (a.length < 1) { sender.sendMessage(Ui.bad("/resetranks <player|all> [gamemode] confirm")); return true; }
+                boolean all = a[0].equalsIgnoreCase("all"), confirm = a[a.length - 1].equalsIgnoreCase("confirm"); String kit = a.length > (confirm ? 2 : 1) ? Kits.find(String.join("", Arrays.copyOfRange(a, 1, a.length - (confirm ? 1 : 0)))) : null;
+                if (a.length > (confirm ? 2 : 1) && kit == null) return kitHelp(sender);
+                UUID one = all ? null : Optional.ofNullable(Bukkit.getPlayerExact(a[0])).map(Player::getUniqueId).orElse(profiles.find(a[0]));
+                if (!all && one == null) { sender.sendMessage(Ui.bad("No player called " + a[0] + ".")); return true; }
+                String what = (all ? "EVERYONE's" : a[0] + "'s") + " ranked Elo, wins and losses in " + (kit == null ? "every gamemode" : kit);
+                if (!confirm) { sender.sendMessage(Ui.line("This resets " + what + ". Insight skill data is kept. A backup is made first. Add \"confirm\" to do it.", NamedTextColor.YELLOW)); return true; }
+                try { java.nio.file.Path f = getDataFolder().toPath().resolve("players.json"); if (java.nio.file.Files.exists(f)) java.nio.file.Files.copy(f, getDataFolder().toPath().resolve("players-before-reset-" + System.currentTimeMillis() + ".json")); } catch (java.io.IOException e) { sender.sendMessage(Ui.bad("Backup failed, nothing was reset: " + e.getMessage())); return true; }
+                int n = profiles.resetRatings(one, kit); save(true);
+                for (Player o : Bukkit.getOnlinePlayers()) tag(o);
+                sender.sendMessage(Ui.line("Reset " + what + " (" + n + " ratings). Backup saved in the plugin folder.", NamedTextColor.GREEN)); getLogger().info(sender.getName() + " reset " + what);
                 return true; }
             case "setrank" -> {
                 if (a.length < 3) return false;
@@ -525,6 +542,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "msg" -> n == 1 ? null : List.of();
             case "mute", "unmute" -> n == 1 ? null : List.of();
             case "insight" -> n == 1 ? null : n == 2 ? kits : List.of();
+            case "resetranks" -> n == 1 ? java.util.stream.Stream.concat(java.util.stream.Stream.of("all"), Bukkit.getOnlinePlayers().stream().map(Player::getName)).toList() : n == 2 ? java.util.stream.Stream.concat(kits.stream(), java.util.stream.Stream.of("confirm")).toList() : List.of("confirm");
             case "friend" -> n == 1 ? List.of("add", "accept", "deny", "remove", "list") : n == 2 ? first.equals("remove") && s instanceof Player p ? profiles.of(p.getUniqueId(), p.getName()).friends.stream().map(id -> profiles.of(id, null).name).toList() : first.equals("list") ? List.of() : null : List.of();
             case "party" -> n == 1 ? List.of("create", "invite", "join", "leave", "kick", "disband", "public", "private", "list", "leader", "split", "ffa", "duel", "chat")
                 : n == 2 ? switch (first) { case "invite", "join", "kick", "leader", "duel" -> null; case "split", "ffa" -> duelKits; default -> List.of(); }

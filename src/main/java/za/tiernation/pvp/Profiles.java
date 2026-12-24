@@ -69,6 +69,13 @@ public final class Profiles {
         return result;
     }
     /** Turns the data into text on the main thread; run the returned task anywhere. Null when nothing changed. */
+    /** /resetranks: ranked Elo, wins, losses and placement back to the start (Insight skill data is kept). who = null: everyone; kit = null: every gamemode. */
+    public int resetRatings(UUID who, String kit) {
+        int n = 0;
+        for (var e : data.players.entrySet()) { if (who != null && !who.equals(e.getKey())) continue;
+            for (var r : e.getValue().ratings.entrySet()) { if (kit != null && !kit.equals(r.getKey())) continue; Rating x = r.getValue(); x.elo = Elo.START; x.wins = 0; x.losses = 0; x.streak = 0; x.placed = false; n++; } }
+        if (n > 0) touch(); return n;
+    }
     public Runnable save() {
         if (!dirty) return null;
         dirty = false; String text = gson.toJson(data);

@@ -34,7 +34,7 @@ public final class TierNationPvP extends JavaPlugin {
         try { profiles = new Profiles(getDataFolder().toPath().resolve("players.json")); }
         catch (Exception e) { getLogger().log(java.util.logging.Level.SEVERE, "players.json could not be read, so the plugin is stopping to protect it. players.json.bak is the copy before the last save.", e); getServer().getPluginManager().disablePlugin(this); return; }
         kits = new Kits(new java.io.File(getDataFolder(), "kits.yml"));
-        feed = new TierFeed(getConfig().getString("website", "https://mctiernation.duckdns.org"), getDataFolder().toPath().resolve("tiers-cache.json")); feed.loadCache();
+        feed = new TierFeed(getConfig().isString("website") ? getConfig().getString("website") : "https://mctiernation.duckdns.org", getDataFolder().toPath().resolve("tiers-cache.json")); feed.loadCache();
         arenas = new ArenaWorld(getConfig().getString("world", "tiernation_pvp"));
         kits.instantLunge = getConfig().getBoolean("combat.no-spear-cooldown", false); if (getConfig().getBoolean("combat.attribute-swapping", true)) allowSwapping();
         lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this); ac = new AntiCheat(this); social = new Social(this); customKits = new CustomKits(this); web = new WebSite(this); web.start(); getServer().getPluginManager().registerEvents(customKits, this); getServer().getScheduler().runTaskTimer(this, ac::track, 1, 1); getServer().getScheduler().runTaskTimer(this, ac::decay, 400, 400); getServer().getScheduler().runTaskLater(this, ac::prepareJail, 200);

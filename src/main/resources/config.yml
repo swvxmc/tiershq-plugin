@@ -69,7 +69,7 @@ trims: [owner, admin, staff, media]
 
 
 # The TiersHQ website, served by the plugin: open http://localhost:8080 on this PC.
-website:
+site:
   enabled: true
   port: 8080
   discord: ""

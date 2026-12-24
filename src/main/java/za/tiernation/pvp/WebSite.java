@@ -26,8 +26,8 @@ final class WebSite {
     WebSite(TierNationPvP plugin) { this.plugin = plugin; }
 
     void start() {
-        if (!plugin.getConfig().getBoolean("website.enabled", true)) return;
-        int port = plugin.getConfig().getInt("website.port", 8080);
+        if (!plugin.getConfig().getBoolean("site.enabled", true)) return;
+        int port = plugin.getConfig().getInt("site.port", 8080);
         try {
             server = HttpServer.create(new InetSocketAddress(port), 0); server.setExecutor(Executors.newFixedThreadPool(4));
             server.createContext("/", this::handle); server.start();
@@ -43,7 +43,7 @@ final class WebSite {
         List<String> online = new ArrayList<>(); for (Player p : Bukkit.getOnlinePlayers()) if (!p.hasMetadata("NPC")) online.add(plugin.auth.realName(p));
         s.put("online", online.size()); s.put("max", Bukkit.getMaxPlayers()); s.put("players", online);
         s.put("address", plugin.getConfig().getString("address", "tiershq.duckdns.org"));
-        s.put("discord", plugin.getConfig().getString("website.discord", ""));
+        s.put("discord", plugin.getConfig().getString("site.discord", ""));
         List<Map<String, Object>> modes = new ArrayList<>();
         for (Kits.Mode m : Kits.MODES.values()) modes.add(Map.of("name", m.name(), "icon", m.icon().getKey().getKey(), "sub", m.sub() || m.draft()));
         s.put("modes", modes); s.put("ranks", Elo.RANKS);

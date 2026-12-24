@@ -27,12 +27,20 @@ public final class Training implements Session {
         RACE("Lunge swap race", Material.NETHERITE_SPEAR, "Lunge-swap to the finish line as fast as you can. Score = lunges a second"),
         LUNGE_MACE("Lunge mace bot", Material.MACE, "Punch the bot to fly up, lunge to it and mace it. Medium and hard: it has a shield, so stun it with the axe first (stun slam)"),
         DTAP("Spear D-tap", Material.TOTEM_OF_UNDYING, "Spear the bot to pop its totem, then hit again fast to finish it"),
-        BACKSTAB("Mace backstab", Material.SHIELD, "Hit the bot to launch up, get behind it and mace its back. Don't land or get blocked");
+        BACKSTAB("Mace backstab", Material.SHIELD, "Hit the bot to launch up, get behind it and mace its back. Don't land or get blocked"),
+        // Sword technique: a sparring bot that chases you and swings back.
+        WTAP("W-tapping", Material.IRON_SWORD, "Let go of W and press it again between hits, so every hit is a full sprint hit"),
+        STAP("S-tapping", Material.IRON_BOOTS, "Tap S right after each hit to reset your sprint and keep your spacing, then hit again sprinting"),
+        STRAFE("Strafing", Material.FEATHER, "Hold A or D while you fight. The bot only lands hits when you stand still in front of it"),
+        BLOCKHIT("Block-hitting", Material.GOLDEN_SWORD, "Hold right-click to block with your sword as the bot swings, then let go and hit straight back"),
+        COMBO("Combos", Material.BLAZE_ROD, "Keep hitting the bot without letting it hit you back. Score = your longest combo"),
+        HITSELECT("Hit selecting", Material.TARGET, "Don't spam: let the bot swing first, then hit back at once with a full charge"),
+        JUMPRESET("Jump resetting", Material.SLIME_BALL, "Jump the moment the bot's hit lands to cancel the knockback (perfect = within 100 ms)");
         final String title, about; final Material icon;
         Mode(String title, Material icon, String about) { this.title = title; this.icon = icon; this.about = about; }
         static final List<String> CATEGORIES = List.of("Sword", "Axe", "Mace", "Spear Mace", "Utility");
         /** The gamemode this drill trains for, for the training menu. */
-        String category() { return switch (this) { case AIM -> "Sword"; case CRITS -> "Sword"; case TRACK -> "Sword"; case MACE -> "Mace"; case TOTEM -> "Utility"; case STUN -> "Mace"; case SHIELD -> "Axe"; case LUNGE -> "Spear Mace"; case HOTBAR -> "Utility"; case POT -> "Utility"; case RACE -> "Spear Mace"; case LUNGE_MACE -> "Spear Mace"; case DTAP -> "Spear Mace"; case BACKSTAB -> "Mace"; }; }
+        String category() { return switch (this) { case AIM -> "Sword"; case CRITS -> "Sword"; case TRACK -> "Sword"; case MACE -> "Mace"; case TOTEM -> "Utility"; case STUN -> "Mace"; case SHIELD -> "Axe"; case LUNGE -> "Spear Mace"; case HOTBAR -> "Utility"; case POT -> "Utility"; case RACE -> "Spear Mace"; case LUNGE_MACE -> "Spear Mace"; case DTAP -> "Spear Mace"; case BACKSTAB -> "Mace"; case WTAP, STAP, STRAFE, BLOCKHIT, COMBO, HITSELECT, JUMPRESET -> "Sword"; }; }
         boolean streak() { return this == LUNGE_MACE || this == DTAP || this == BACKSTAB; }
     }
     static final String[] LEVELS = {"Easy", "Medium", "Hard"};
@@ -42,6 +50,59 @@ public final class Training implements Session {
     private final BossBar bar = BossBar.bossBar(Component.empty(), 1, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
     private LivingEntity target; private boolean ready, over; private int clock = -60, score, misses, idle;
     private int kill = -1000, lunges, swapped, lastLunge = -1000, lastSwap = -1000, swingAt = -1000, streak, bestStreak, popAt = -1000; private double swingSpeed; private boolean airborne, finished, waiting, inAir; private final List<Location> islands = new ArrayList<>();
+    /* sparring bot (sword technique drills) */
+    private int nextSwing = 40, warned = -1, botHit = -1000, blockAt = -1000, combo, bestCombo; private long botHitNs, jumpNs; private boolean wOff = true, sTap = true, jumpWait; private org.bukkit.Input in;
+    boolean fighter() { return switch (mode) { case WTAP, STAP, STRAFE, BLOCKHIT, COMBO, HITSELECT, JUMPRESET -> true; default -> false; }; }
+    private boolean strafing() { return in != null && (in.isLeft() || in.isRight()) && !(in.isLeft() && in.isRight()); }
+    /** Movement keys, straight from the client (W-tap, S-tap, strafing). */
+    void input(org.bukkit.Input i) { if (in != null) { if (in.isForward() && !i.isForward()) wOff = true; if (!in.isBackward() && i.isBackward()) sTap = true; } in = i; }
+    /** Jump resetting: how long after the bot's hit landed you jumped. */
+    void jumped() {
+        jumpNs = System.nanoTime(); if (mode != Mode.JUMPRESET || !active(player) || !jumpWait) return; jumpWait = false;
+        long ms = (jumpNs - botHitNs) / 1_000_000; int limit = new int[]{250, 180, 120}[level];
+        if (ms <= 100) { point(2); player.sendActionBar(Component.text("Perfect jump reset  " + ms + " ms", NamedTextColor.GREEN)); }
+        else if (ms <= limit) { point(1); player.sendActionBar(Component.text("Good jump reset  " + ms + " ms", NamedTextColor.YELLOW)); }
+        else miss("Too late (" + ms + " ms): jump as the hit lands");
+    }
+    private static ItemStack blockSword() {
+        ItemStack s = Kits.item(Material.DIAMOND_SWORD, 1);
+        s.setData(io.papermc.paper.datacomponent.DataComponentTypes.BLOCKS_ATTACKS, io.papermc.paper.datacomponent.item.BlocksAttacks.blocksAttacks().blockDelaySeconds(0f)
+            .addDamageReduction(io.papermc.paper.datacomponent.item.blocksattacks.DamageReduction.damageReduction().base(0f).factor(0.5f).horizontalBlockingAngle(90f).build()).build());
+        s.editMeta(m -> m.lore(List.of(Component.text("Hold right-click to block (half damage)", NamedTextColor.GRAY).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false)))); return s;
+    }
+    /** The sparring bot walks up to you, faces you and swings on a rhythm (faster on harder levels), with a click just before each swing. */
+    private void spar() {
+        if (target == null || !target.isValid()) return; face(); if (target.getHealth() < 20) target.setHealth(20); if (player.getHealth() < 20 && clock - botHit > 2) player.setHealth(20);
+        Vector to = player.getLocation().toVector().subtract(target.getLocation().toVector()).setY(0); double d = to.length();
+        if (d > 2.3 && target.isOnGround()) { Vector v = to.normalize().multiply(new double[]{0.17, 0.21, 0.25}[level]); target.setVelocity(new Vector(v.getX(), target.getVelocity().getY(), v.getZ())); }
+        int warn = new int[]{8, 6, 4}[level];
+        if (warned != nextSwing && clock >= nextSwing - warn && (mode == Mode.BLOCKHIT || mode == Mode.JUMPRESET || mode == Mode.HITSELECT)) { warned = nextSwing; player.playSound(target.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f, 1.8f); target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, 1.6, 0), 6, 0.2, 0.2, 0.2, 0.05); }
+        if (clock >= nextSwing) { nextSwing = clock + new int[]{30, 22, 16}[level] + random.nextInt(6); if (d < 3.3) botSwing(); }
+        if (jumpWait && clock - botHit > 8) { jumpWait = false; miss("Jump when the hit lands!"); }
+    }
+    private void botSwing() {
+        target.swingMainHand();
+        if (mode == Mode.STRAFE && strafing() && horizontal() > 0.08) { player.sendActionBar(Component.text("Dodged by strafing", NamedTextColor.AQUA)); target.getWorld().playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_NODAMAGE, 0.8f, 1f); return; }
+        if (mode == Mode.BLOCKHIT) { if (player.isBlocking()) { blockAt = clock; player.sendActionBar(Component.text("Blocked! Let go and hit back now", NamedTextColor.AQUA)); } else miss("Block as it swings: hold right-click"); }
+        if (mode == Mode.STRAFE) miss("Hit: keep strafing (A/D)");
+        if (mode == Mode.COMBO && combo > 0) { player.sendActionBar(Component.text("Combo broken at " + combo, NamedTextColor.RED)); combo = 0; }
+        botHit = clock; botHitNs = System.nanoTime();
+        if (mode == Mode.JUMPRESET) { if (player.isOnGround() && botHitNs - jumpNs < 60_000_000L) { point(1); player.sendActionBar(Component.text("Good jump reset (just before)", NamedTextColor.YELLOW)); } else jumpWait = player.isOnGround(); }
+        player.damage(1.0, target); // a real hit: real knockback
+    }
+    /** Your hit on the sparring bot. */
+    private void sparHit(EntityDamageByEntityEvent e, float charge) {
+        e.setDamage(0.01); boolean full = charge >= 0.9f;
+        switch (mode) {
+            case WTAP -> { if (!full) miss("Wait for a full charge"); else if (!wOff) miss("Let go of W between hits"); else if (!player.isSprinting()) miss("Sprint into the hit"); else { point(1); player.sendActionBar(Component.text("W-tap! Sprint hit", NamedTextColor.GREEN)); } wOff = false; }
+            case STAP -> { if (!full) miss("Wait for a full charge"); else if (!sTap) miss("Tap S after each hit"); else if (!player.isSprinting()) miss("Sprint into the hit"); else { point(1); player.sendActionBar(Component.text("S-tap! Sprint hit", NamedTextColor.GREEN)); } sTap = false; }
+            case STRAFE -> { if (!full) miss("Wait for a full charge"); else if (!strafing()) miss("Hold A or D while you hit"); else { point(1); player.sendActionBar(Component.text("Strafe hit", NamedTextColor.GREEN)); } }
+            case BLOCKHIT -> { if (clock - blockAt > 15) miss("Block its swing first"); else if (!full) miss("Let go fully: wait for the charge"); else { point(1); blockAt = -1000; player.sendActionBar(Component.text("Block-hit!", NamedTextColor.GREEN)); } }
+            case COMBO -> { if (charge < 0.85f) { miss("Too early: that hit was weak"); return; } combo++; bestCombo = Math.max(bestCombo, combo); score = bestCombo; player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 0.5f, 1f + Math.min(combo, 12) * 0.08f); player.sendActionBar(Component.text("Combo " + combo + "  (best " + bestCombo + ")", NamedTextColor.GREEN)); }
+            case HITSELECT -> { if (!full) miss("Don't spam: full charge only"); else if (clock - botHit > 10) miss("Too early: let it swing first"); else { point(1); botHit = -1000; player.sendActionBar(Component.text("Hit selected!", NamedTextColor.GREEN)); } }
+            default -> {}
+        }
+    }
     private int strafe = 1, strafeFor; private int totemWait, want = -1, flip = 40, broke = -100; private boolean guard; private long popped; private double totemTotal;
 
     Training(TierNationPvP plugin, ArenaWorld.Arena arena, Player player, Mode mode, int level) {
@@ -122,6 +183,7 @@ public final class Training implements Session {
             case LUNGE_MACE -> { inv.setItem(0, lungeSpear()); inv.setItem(1, Kits.item("mace:N5,Z2,U3")); if (level >= 1) inv.setItem(2, stunAxe()); effects(); }
             case DTAP -> { inv.setItem(0, lungeSpear()); inv.setItem(1, Kits.item("mace:N5,U3")); effects(); }
             case BACKSTAB -> { inv.setItem(0, Kits.item("mace:N5,U3")); inv.setItem(1, lungeSpear()); effects(); }
+            case BLOCKHIT -> inv.setItem(0, blockSword());
             default -> inv.setItem(0, Kits.item(Material.DIAMOND_SWORD, 1));
         }
         inv.setHeldItemSlot(0); spawn(); if (hitToStart()) props();
@@ -151,7 +213,7 @@ public final class Training implements Session {
             jump(); return;
         }
         target = arena.world().spawn(arena.at(0.5, 1, 4.5, 180), Mannequin.class, m -> {
-            m.setImmovable(mode != Mode.TRACK); m.setPersistent(false); m.setDescription(null); m.customName(Component.text("Target", NamedTextColor.RED)); m.setCustomNameVisible(true);
+            m.setImmovable(mode != Mode.TRACK && !fighter()); if (fighter()) { m.getEquipment().setItemInMainHand(new ItemStack(Material.DIAMOND_SWORD)); m.getEquipment().setChestplate(new ItemStack(Material.IRON_CHESTPLATE)); } m.setPersistent(false); m.setDescription(null); m.customName(Component.text(fighter() ? "Sparring Bot" : "Target", NamedTextColor.RED)); m.setCustomNameVisible(true);
             if (mode == Mode.STUN || mode == Mode.SHIELD || mode == Mode.BACKSTAB || mode == Mode.LUNGE_MACE && level >= 1) m.getEquipment().setItemInOffHand(new ItemStack(Material.SHIELD));
             if (mode == Mode.DTAP) { m.getEquipment().setItemInMainHand(new ItemStack(Material.MACE)); m.getEquipment().setItemInOffHand(new ItemStack(Material.SHIELD)); }
             if (mode == Mode.LUNGE_MACE) m.setGravity(false);
@@ -182,6 +244,7 @@ public final class Training implements Session {
         if (clock < 0) { if (clock % 20 == 0) Ui.title(player, Component.text(-clock / 20, NamedTextColor.YELLOW), Component.text(mode.about, NamedTextColor.GRAY), 0, 22, 4); return; }
         if (clock == 0) { Ui.title(player, Component.text("GO!", NamedTextColor.GREEN), Component.empty(), 0, 12, 6); if (mode == Mode.TOTEM) totemWait = 20; }
         if (mode == Mode.TRACK) strafeTarget();
+        if (fighter()) spar();
         switch (mode) { case TOTEM -> totem(); case HOTBAR -> hotbar(); case POT -> potion(); case STUN, SHIELD -> shield(); case RACE -> race(); case BACKSTAB -> backstab(); case LUNGE_MACE -> { if (level >= 1) { shield(); if (!guard && clock - broke >= 10) guard(true); /* the axe only stuns the shield for half a second */ } else face(); if (airborne && player.isOnGround() && clock - kill > 8) { endStreak("Landed"); again(); } } case DTAP -> dtap(); default -> {} }
         lungeCheck();
         if (streakSign != null && target != null && target.isValid()) { streakSign.teleport(target.getLocation().add(0, 2.9, 0)); if (signHold > 0 && --signHold == 0) showStreak(null); }
@@ -365,6 +428,7 @@ public final class Training implements Session {
         if (!e.getEntity().equals(target) || !e.getDamager().equals(player) || !active(player) || mode == Mode.LUNGE_MACE && clock < 5) { e.setCancelled(true); return; }
         float charge = player.getAttackCooldown(); double fall = player.getFallDistance();
         e.setDamage(0); target.setHealth(20); target.setNoDamageTicks(0);
+        if (fighter()) { sparHit(e, charge); return; }
         switch (mode) {
             case STUN, SHIELD -> armed(e, player.getInventory().getItemInMainHand().getType(), charge, fall);
             case LUNGE_MACE -> {
@@ -430,7 +494,7 @@ public final class Training implements Session {
         if (best > 0) Ui.title(player, Component.text(best == 2 ? "NEW BEST" : "BEST TODAY", NamedTextColor.GOLD), Component.text(score, NamedTextColor.WHITE), 2, 35, 8);
         close();
     }
-    @Override public boolean damage(Player victim, EntityDamageEvent e, Entity attacker) { return false; }
+    @Override public boolean damage(Player victim, EntityDamageEvent e, Entity attacker) { return fighter() && attacker != null && attacker.equals(target); } // only the sparring bot can hit you
     @Override public void died(Player p) { player.setHealth(20); }
     @Override public void left(Player p) { close(); }
     @Override public void abort() { over = true; if (target != null) target.remove(); cleanup(); player.hideBossBar(bar); }

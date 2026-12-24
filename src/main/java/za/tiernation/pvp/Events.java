@@ -138,6 +138,9 @@ final class Events implements Listener {
     }
 
     /** Punching in the drop cage: both players ready skips the countdown. */
+    /** Training: W/S/A/D straight from the client, and real jumps. */
+    @EventHandler public void input(org.bukkit.event.player.PlayerInputEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t) t.input(e.getInput()); }
+    @EventHandler public void jumped(com.destroystokyo.paper.event.player.PlayerJumpEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t) t.jumped(); }
     @EventHandler public void punch(PlayerAnimationEvent e) { if (e.getAnimationType() != PlayerAnimationType.ARM_SWING) return; Session s = plugin.session(e.getPlayer()); if (s instanceof Match m) m.punch(e.getPlayer()); else if (s instanceof Training t) t.swing(); }
     @EventHandler public void slotChange(PlayerItemHeldEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t) t.slot(); }
     /** F in a drill: reset. Right-click a floating drill button. */

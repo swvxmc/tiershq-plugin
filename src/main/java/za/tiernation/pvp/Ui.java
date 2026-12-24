@@ -130,9 +130,9 @@ final class Ui {
         m.put(31, icon(Material.ZOMBIE_HEAD, Component.text("Bot fights", NamedTextColor.GREEN), "A full match against a bot"), c -> bot(plugin, p, 3)); p.openInventory(m.inv);
     }
     static void trainCategory(TierNationPvP plugin, Player p, String cat) {
-        Menu m = new Menu(cat + " Training", 3); int n = 0;
-        for (Training.Mode mode : Training.Mode.values()) if (mode.category().equals(cat)) m.put(10 + n++, icon(mode.icon, Component.text(mode.title, NamedTextColor.GOLD), mode.about, "", mode.streak() ? "Endless: go for your best streak" : mode == Training.Mode.RACE ? "Run it as often as you like" : "30 second drill", "Click to pick a level"), c -> drill(plugin, p, mode));
-        m.put(22, icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> train(plugin, p)); p.openInventory(m.inv);
+        Menu m = new Menu(cat + " Training", 5); int n = 0;
+        for (Training.Mode mode : Training.Mode.values()) if (mode.category().equals(cat)) m.put(10 + n % 7 + n++ / 7 * 9, icon(mode.icon, Component.text(mode.title, NamedTextColor.GOLD), mode.about, "", mode.streak() ? "Endless: go for your best streak" : mode == Training.Mode.RACE ? "Run it as often as you like" : "30 second drill", "Click to pick a level"), c -> drill(plugin, p, mode));
+        m.put(40, icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> train(plugin, p)); p.openInventory(m.inv);
     }
     private static final Material[] DYE = {Material.LIME_DYE, Material.YELLOW_DYE, Material.RED_DYE, Material.PURPLE_DYE}; private static final NamedTextColor[] LEVEL = {NamedTextColor.GREEN, NamedTextColor.YELLOW, NamedTextColor.RED, NamedTextColor.LIGHT_PURPLE};
     static void drill(TierNationPvP plugin, Player p, Training.Mode mode) {

@@ -44,6 +44,7 @@ public final class Match implements Session {
     int slot() { return arena.slot; }
     private Player other(Player p) { return players[1 - index(p)]; }
     Player[] players() { return players; }
+    int[] scores() { return score.clone(); }
     /** People watching with /spectate: they see the score, and go back to spawn when it ends. */
     final Set<UUID> watchers = new HashSet<>();
     /** Watchers looking through a player's eyes: watcher to the player whose screen they see. Sneaking flies free again. */

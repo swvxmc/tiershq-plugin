@@ -26,6 +26,8 @@ public final class TierNationPvP extends JavaPlugin {
     final Matchmaker queue = new Matchmaker();
     Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby; Boards boards; KitEditor editor; PearlCatch catcher; Auth auth; Nicks nicks; Skins skins; AntiCheat ac; Social social; CustomKits customKits; WebSite web; private final Map<String, Ffa> ffas = new HashMap<>();
     private final Map<UUID, Session> sessions = new HashMap<>(); private final Set<Session> running = new LinkedHashSet<>();
+    /** Live 1v1 matches, oldest first, for the spectate menu. */
+    List<Match> liveMatches() { List<Match> l = new ArrayList<>(); for (Session s : running) if (s instanceof Match m && m.players()[0].isOnline() && m.players()[1].isOnline()) l.add(m); return l; }
     private final Map<UUID, Request> requests = new HashMap<>(); private final Map<String, List<Long>> ratedPairs = new HashMap<>();
     private boolean waitingForArena;
 
@@ -442,9 +444,11 @@ public final class TierNationPvP extends JavaPlugin {
             case "spectate" -> {
                 if (a.length > 0 && a[0].equalsIgnoreCase("inv")) { Match wm = watching(p); Player t = wm == null ? null : wm.povOf(p); if (t == null && wm != null && a.length > 1) { Player o = Bukkit.getPlayerExact(a[1]); if (o != null && session(o) == wm) t = o; }
                     if (t == null) p.sendMessage(Ui.bad("Watch someone's screen first: /spectate <player>")); else if (wm.pov.containsKey(p.getUniqueId())) p.sendMessage(Ui.line("Press E: your inventory is a live copy of theirs.", NamedTextColor.GRAY)); else p.openInventory(t.getInventory()); return true; }
-                Player t = a.length == 0 ? null : Bukkit.getPlayerExact(a[0]); Match was = watching(p);
-                if (was != null && t != null && session(t) == was) { was.watchScreen(p, t); p.sendMessage(spectateHelp(t)); return true; }
-                if (session(p) != null) p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); else if (t == null || !(session(t) instanceof Match)) p.sendMessage(Ui.bad("That player isn't in a match.")); else if (!p.hasPermission("tiernation.admin") && !((Match) session(t)).open(this)) p.sendMessage(Ui.bad("One of those players turned spectators off.")); else { if (was != null) { was.watchers.remove(p.getUniqueId()); UUID ot = was.pov.remove(p.getUniqueId()); if (ot != null) Match.unwatch(this, p, ot, false); } Match m = (Match) session(t); queue.leave(p.getUniqueId()); fresh(p, GameMode.SPECTATOR); p.teleport(t.getLocation()); m.watchers.add(p.getUniqueId()); p.sendMessage(Ui.line("Spectating " + m.watchInfo().get(1)[0] + " vs " + m.watchInfo().get(2)[0] + " (" + m.kit() + ", first to " + m.watchInfo().get(3)[1] + "). /leave to go back.", NamedTextColor.GREEN)); m.watchScreen(p, t); p.sendMessage(spectateHelp(t)); } }
+                if (a.length == 0) { if (session(p) != null) p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); else Ui.spectate(this, p); return true; }
+                boolean free = a.length > 1 && a[1].equalsIgnoreCase("free");
+                Player t = Bukkit.getPlayerExact(a[0]); Match was = watching(p);
+                if (was != null && t != null && session(t) == was) { if (free) { UUID ot = was.pov.remove(p.getUniqueId()); if (ot != null) Match.unwatch(this, p, ot, true); } else { was.watchScreen(p, t); p.sendMessage(spectateHelp(t)); } return true; }
+                if (session(p) != null) p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); else if (t == null || !(session(t) instanceof Match)) p.sendMessage(Ui.bad("That player isn't in a match.")); else if (!p.hasPermission("tiernation.admin") && !((Match) session(t)).open(this)) p.sendMessage(Ui.bad("One of those players turned spectators off.")); else { if (was != null) { was.watchers.remove(p.getUniqueId()); UUID ot = was.pov.remove(p.getUniqueId()); if (ot != null) Match.unwatch(this, p, ot, false); } Match m = (Match) session(t); queue.leave(p.getUniqueId()); fresh(p, GameMode.SPECTATOR); p.teleport(t.getLocation()); m.watchers.add(p.getUniqueId()); p.sendMessage(Ui.line("Spectating " + m.watchInfo().get(1)[0] + " vs " + m.watchInfo().get(2)[0] + " (" + m.kit() + ", first to " + m.watchInfo().get(3)[1] + "). /leave to go back.", NamedTextColor.GREEN)); if (free) p.sendMessage(Ui.line("Free camera. Click a player to see their screen.", NamedTextColor.GRAY)); else { m.watchScreen(p, t); p.sendMessage(spectateHelp(t)); } } }
             case "tnkit" -> kitCommand(p, a);
             default -> { return false; }
         }

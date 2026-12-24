@@ -34,13 +34,55 @@ final class Ui {
 
     static final class Menu implements InventoryHolder {
         /** Set while the player is moving a kit around: closing saves it. quiet: another editor page opens next. */
-        String editor; boolean quiet; final Inventory inv; final Map<Integer, Consumer<ClickType>> clicks = new HashMap<>();
+        String editor; boolean quiet; String tag; final Inventory inv; final Map<Integer, Consumer<ClickType>> clicks = new HashMap<>();
         Menu(String title, int rows) { inv = Bukkit.createInventory(this, rows * 9, Component.text(Glyphs.caps(title))); }
         Menu(String title, int rows, TextColor color) { inv = Bukkit.createInventory(this, rows * 9, Component.text(title, color)); }
         void put(int slot, ItemStack item, Consumer<ClickType> click) { inv.setItem(slot, item); if (click != null) clicks.put(slot, click); }
         @Override public Inventory getInventory() { return inv; }
     }
 
+    /** /spectate: every live match as a head. Left-click sees the first player's screen, right-click the other's, shift-click a free camera. Refreshes itself. */
+    static void spectate(TierNationPvP plugin, Player p) { Menu m = spectateMenu(plugin, p); p.openInventory(m.inv); refreshSpectate(plugin, p, m); }
+    private static void refreshSpectate(TierNationPvP plugin, Player p, Menu m) {
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            if (!p.isOnline() || !(p.getOpenInventory().getTopInventory().getHolder() instanceof Menu open) || open != m) return;
+            Menu n = spectateMenu(plugin, p);
+            if (n.inv.getSize() != m.inv.getSize()) { spectate(plugin, p); return; }
+            m.inv.setContents(n.inv.getContents()); m.clicks.clear(); m.clicks.putAll(n.clicks); refreshSpectate(plugin, p, m);
+        }, 40);
+    }
+    /** Redraw whatever spectate menu this player has open, in place. */
+    private static void redrawSpectate(TierNationPvP plugin, Player p) {
+        if (!(p.getOpenInventory().getTopInventory().getHolder() instanceof Menu cur) || !"spectate".equals(cur.tag)) return;
+        Menu n = spectateMenu(plugin, p); if (n.inv.getSize() != cur.inv.getSize()) { spectate(plugin, p); return; }
+        cur.inv.setContents(n.inv.getContents()); cur.clicks.clear(); cur.clicks.putAll(n.clicks);
+    }
+    private static Menu spectateMenu(TierNationPvP plugin, Player p) {
+        List<Match> live = plugin.liveMatches(); int rows = Math.clamp(2 + (live.size() + 6) / 7, 3, 6);
+        Menu m = new Menu("Spectate \u00b7 live matches", rows); m.tag = "spectate";
+        for (int s = 0; s < rows * 9; s++) if (s < 9 || s >= (rows - 1) * 9 || s % 9 == 0 || s % 9 == 8) m.put(s, pane(Material.GRAY_STAINED_GLASS_PANE), null);
+        boolean staff = p.hasPermission("tiernation.admin"); int slot = 10;
+        for (Match x : live) {
+            if (slot >= (rows - 1) * 9) break;
+            Player a = x.players()[0], b = x.players()[1]; int[] sc = x.scores(); boolean open = staff || x.open(plugin);
+            List<Component> lore = new ArrayList<>();
+            lore.add(plain(x.kit() + " \u00b7 " + (x.ranked() ? "Ranked" : "Casual") + " \u00b7 first to " + x.firstTo(), NamedTextColor.GRAY));
+            lore.add(Component.text("Score  ", NamedTextColor.WHITE).append(Component.text(sc[0], NamedTextColor.GREEN)).append(Component.text(" - ", NamedTextColor.GRAY)).append(Component.text(sc[1], NamedTextColor.RED)).decoration(TextDecoration.ITALIC, false));
+            lore.add(plain("Watching: " + x.watchers.size(), NamedTextColor.GRAY)); lore.add(Component.empty());
+            if (open) { lore.add(plain("Left-click: see " + a.getName() + "'s screen", NamedTextColor.YELLOW)); lore.add(plain("Right-click: see " + b.getName() + "'s screen", NamedTextColor.YELLOW)); lore.add(plain("Shift-click: free camera over the match", NamedTextColor.AQUA)); }
+            else lore.add(plain("One of them turned spectators off", NamedTextColor.RED));
+            ItemStack h = new ItemStack(Material.PLAYER_HEAD); h.editMeta(org.bukkit.inventory.meta.SkullMeta.class, meta -> { meta.setPlayerProfile(a.getPlayerProfile()); meta.displayName(Component.text(a.getName(), NamedTextColor.GREEN, TextDecoration.BOLD).append(Component.text("  vs  ", NamedTextColor.GRAY)).append(Component.text(b.getName(), NamedTextColor.RED, TextDecoration.BOLD)).decoration(TextDecoration.ITALIC, false)); meta.lore(lore); });
+            h.setAmount(Math.max(1, Math.min(64, x.watchers.size())));
+            m.put(slot, h, !open ? null : c -> { p.closeInventory(); p.performCommand("spectate " + (c == ClickType.RIGHT ? b.getName() : a.getName()) + (c.isShiftClick() ? " free" : "")); });
+            slot++; if (slot % 9 == 8) slot += 2;
+        }
+        if (live.isEmpty()) m.put(13, icon(Material.CLOCK, Component.text("No matches right now", NamedTextColor.GRAY), "Check back in a moment"), null);
+        int bottom = (rows - 1) * 9; var mine = plugin.settings(p);
+        m.put(bottom + 3, icon(Material.SUNFLOWER, Component.text("Refresh", NamedTextColor.YELLOW, TextDecoration.BOLD), "Updates by itself every 2 seconds"), c -> { redrawSpectate(plugin, p); });
+        m.put(bottom + 4, icon(Material.BARRIER, Component.text("Close", NamedTextColor.RED, TextDecoration.BOLD)), c -> p.closeInventory());
+        m.put(bottom + 5, icon(mine.spectators ? Material.ENDER_EYE : Material.ENDER_PEARL, Component.text("Spectators: " + (mine.spectators ? "ON" : "OFF"), mine.spectators ? NamedTextColor.GREEN : NamedTextColor.RED, TextDecoration.BOLD), "Let other players watch your matches", "Click to switch"), c -> { mine.spectators = !mine.spectators; plugin.profiles.touch(); p.playSound(p, Sound.UI_BUTTON_CLICK, 0.5f, 1.3f); redrawSpectate(plugin, p); });
+        return m;
+    }
     /** A lobby hotbar item: bold gold name like PvPHQ, one grey line under it. */
     static ItemStack hotbar(Material m, String name, String line) {
         ItemStack i = new ItemStack(m); i.editMeta(x -> { x.itemName(Component.text(name, NamedTextColor.GOLD, TextDecoration.BOLD)); x.lore(List.of(plain(line, NamedTextColor.GRAY), plain("Right-click to open", NamedTextColor.DARK_GRAY))); x.setUnbreakable(true); x.addItemFlags(org.bukkit.inventory.ItemFlag.values()); });

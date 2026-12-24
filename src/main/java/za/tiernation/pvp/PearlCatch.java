@@ -12,9 +12,9 @@ import org.bukkit.util.Vector;
  * keep their normal one second cooldown, so it can't be spammed.
  */
 final class PearlCatch {
-    static final int MIN_GAP = 0, WINDOW = 12; // ticks between the pearl and the wind charge
-    static final double MIN_DISTANCE = 5, MAX_UP = 0.42; // at most a normal jump's lift // the pearl must be this far from you when it is caught
-    static final double SAME_LINE = Math.toRadians(22);
+    static final int MIN_GAP = 0, WINDOW = 16; // ticks between the pearl and the wind charge
+    static final double MIN_DISTANCE = 5, MAX_UP = 0.65; // like LA Practice: you keep rising a little after the catch, then hang and fall // the pearl must be this far from you when it is caught
+    static final double SAME_LINE = Math.toRadians(28);
     private record Thrown(EnderPearl pearl, Vector aim, long tick) {}
     private final TierNationPvP plugin; private final Map<UUID, Thrown> pearls = new HashMap<>(); private long now;
     PearlCatch(TierNationPvP plugin) { this.plugin = plugin; Bukkit.getScheduler().runTaskTimer(plugin, () -> now++, 1, 1); }
@@ -31,7 +31,7 @@ final class PearlCatch {
             @Override public void run() {
                 if (!charge.isValid() || !pearl.isValid() || ++life > 50) { cancel(); return; }
                 Vector gap = pearl.getLocation().toVector().subtract(charge.getLocation().toVector()); double d = gap.length();
-                if (d < 1.6 && pearl.getLocation().distance(p.getLocation()) >= MIN_DISTANCE) {
+                if (d < 2.0 && pearl.getLocation().distance(p.getLocation()) >= MIN_DISTANCE) {
                     // Caught: you go to the pearl right where it is, mid-air, as if it had landed there, and the wind charge bursts on the spot.
                     Vector carry = pearl.getVelocity().clone(); Vector flat = carry.clone().setY(0); if (flat.length() > 1.2) flat.normalize().multiply(1.2); carry = flat.setY(carry.getY());
                     // Where the pearl is on your screen: one tick on from where the server last moved it, unless that is inside a block.

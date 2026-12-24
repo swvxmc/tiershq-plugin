@@ -53,18 +53,37 @@ public final class Match implements Session {
     /** Look through t's eyes: invisible, untouchable, flying in adventure so the real hotbar, hand, hearts and hunger show, copied from t. */
     void watchScreen(Player w, Player t) {
         UUID old = pov.put(w.getUniqueId(), t.getUniqueId()); if (old != null && !old.equals(t.getUniqueId())) { Player o = Bukkit.getPlayer(old); if (o != null) w.showEntity(plugin, o); }
-        w.setSpectatorTarget(null); w.setGameMode(GameMode.ADVENTURE); w.setAllowFlight(true); w.setFlying(true); w.setInvulnerable(true); w.setInvisible(true); w.setCollidable(false); w.setSilent(true);
+        w.setSpectatorTarget(null); w.setGameMode(GameMode.ADVENTURE); w.setAllowFlight(true); w.setInvulnerable(true); w.setInvisible(true); w.setCollidable(false); w.setSilent(true);
         for (Player o : Bukkit.getOnlinePlayers()) if (o != w) o.hideEntity(plugin, w);
         w.hideEntity(plugin, t); follow(w, t); mirror(w, t, true);
     }
     /** Back to the free camera (sneak), or out of the match altogether. */
     static void unwatch(TierNationPvP plugin, Player w, UUID target, boolean freeCam) {
+        var seat = SEATS.remove(w.getUniqueId()); if (seat != null) { seat.eject(); seat.remove(); }
         Player t = target == null ? null : Bukkit.getPlayer(target); if (t != null) w.showEntity(plugin, t);
         for (Player o : Bukkit.getOnlinePlayers()) if (o != w) o.showEntity(plugin, w);
         w.setInvisible(false); w.setInvulnerable(false); w.setCollidable(true); w.setSilent(false); w.getInventory().clear();
         if (freeCam) { w.setGameMode(GameMode.SPECTATOR); w.sendActionBar(Component.text("Free camera. Click a player to see their screen again.", NamedTextColor.GRAY)); }
     }
-    private static void follow(Player w, Player t) { w.teleport(t.getLocation(), PlayerTeleportEvent.TeleportCause.PLUGIN); }
+    /** Invisible seats the watchers ride. The game smooths a seat's movement every frame, and a rider's turning too, so the view glides instead of jumping 20 times a second. */
+    static final Map<UUID, ItemDisplay> SEATS = new HashMap<>();
+    private static void follow(Player w, Player t) {
+        ItemDisplay seat = SEATS.get(w.getUniqueId());
+        if (seat == null || !seat.isValid() || seat.getWorld() != t.getWorld()) {
+            if (seat != null) seat.remove();
+            if (w.getVehicle() != null) w.leaveVehicle();
+            if (w.getWorld() != t.getWorld() || w.getLocation().distanceSquared(t.getLocation()) > 4) w.teleport(t.getLocation(), PlayerTeleportEvent.TeleportCause.PLUGIN);
+            seat = t.getWorld().spawn(t.getLocation(), ItemDisplay.class, s -> { s.setPersistent(false); s.setTeleportDuration(2); s.setInvulnerable(true); });
+            SEATS.put(w.getUniqueId(), seat);
+        }
+        if (w.getVehicle() != seat) { if (w.getVehicle() != null) w.leaveVehicle(); seat.addPassenger(w); }
+        Location eye = t.getEyeLocation();
+        double off = w.getVehicle() == seat ? w.getEyeLocation().getY() - seat.getLocation().getY() : 1.0; if (off < 0.3 || off > 3) off = 1.0;
+        Location to = eye.clone(); to.setY(eye.getY() - off); to.setYaw(0); to.setPitch(0);
+        if (seat.getLocation().distanceSquared(to) > 0.0004) seat.teleport(to, io.papermc.paper.entity.TeleportFlag.EntityState.RETAIN_PASSENGERS);
+        var look = eye.getDirection().multiply(16); Location wEye = w.getEyeLocation();
+        if (Math.abs(wEye.getYaw() - eye.getYaw()) > 0.3 || Math.abs(wEye.getPitch() - eye.getPitch()) > 0.3) w.lookAt(wEye.getX() + look.getX(), wEye.getY() + look.getY(), wEye.getZ() + look.getZ(), io.papermc.paper.entity.LookAnchor.EYES);
+    }
     private static final Material[] COOLDOWNS = {Material.ENDER_PEARL, Material.WIND_CHARGE, Material.SHIELD, Material.CHORUS_FRUIT, Material.GOLDEN_APPLE, Material.ENCHANTED_GOLDEN_APPLE, Material.MACE, Material.TRIDENT};
     private static void mirror(Player w, Player t, boolean all) {
         var wi = w.getInventory(); var ti = t.getInventory();

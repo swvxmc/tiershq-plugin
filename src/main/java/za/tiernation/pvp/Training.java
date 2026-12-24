@@ -17,7 +17,7 @@ public final class Training implements Session {
         AIM("Aim", Material.TARGET, "Hit the slime, it jumps somewhere new"),
         CRITS("Crits", Material.DIAMOND_SWORD, "Only charged critical hits count"),
         TRACK("Tracking", Material.SPYGLASS, "Land charged hits on a strafing target"),
-        MACE("Mace smash", Material.MACE, "Launch with wind charges. Score = blocks fallen"),
+        MACE("Smash attacks", Material.MACE, "Launch with wind charges and smash the bot. Score = blocks fallen"),
         TOTEM("Totem swapping", Material.TOTEM_OF_UNDYING, "Your totem just popped: get a new one into your off hand as fast as you can"),
         STUN("Stun slam bot", Material.NETHERITE_AXE, "Ryxn-style sky platform: axe the shield, then a falling mace. Easy 5 s, Medium 2.5 s, Hard 0.5 s stun"),
         SHIELD("Shield disabling", Material.SHIELD, "Shield up: hit it with your axe to disable it. Shield down: sword"),
@@ -39,12 +39,22 @@ public final class Training implements Session {
         AXECRIT("Axe crits", Material.DIAMOND_AXE, "Only critical axe hits count: fully charged, while falling, not sprinting"),
         AXESWAP("Axe swapping", Material.IRON_AXE, "Disable the shield with your axe, then swap to your sword and hit before it comes back up"),
         CRYSTALPOP("Crystal popping", Material.END_CRYSTAL, "Place and blow crystals on the obsidian next to the bot to pop its totems. Score = pops"),
-        CRYSTALTIME("Crystal timing", Material.OBSIDIAN, "D-tap timing: blow each crystal right as the bot's half-second hit protection runs out");
+        CRYSTALTIME("Crystal timing", Material.OBSIDIAN, "D-tap timing: blow each crystal right as the bot's half-second hit protection runs out"),
+        RODCOMBO("Rod combos", Material.FISHING_ROD, "Hook the bot with your rod, then hit it with your sword straight away to keep it locked"),
+        WEBTRAP("Cobweb trapping", Material.COBWEB, "Place a cobweb right on the chasing bot to trap it, then hit it while it's stuck"),
+        BLOCKTRAP("Block trapping", Material.COBBLESTONE, "Box the bot in with blocks on every side before it walks out"),
+        TOTEMMGMT("Totem management", Material.TOTEM_OF_UNDYING, "Every big hit pops your totem: get a new one into your off hand before the next hit"),
+        SMPCRIT("SMP crits", Material.NETHERITE_SWORD, "Land critical hits on a bot that fights back"),
+        KBCONTROL("Knockback control", Material.IRON_BOOTS, "Take the bot's hits without flying back: jump reset and hold W into it"),
+        WINDMOVE("Wind charge movement", Material.WIND_CHARGE, "Use wind charges to fly through the rings in the air"),
+        FALLTIME("Fall timing", Material.FEATHER, "You drop from high up: smash the bot at the very last moment before you land"),
+        HEIGHTCTRL("Height control", Material.LADDER, "Wind charge up to the height it asks for, then smash from inside that range"),
+        ELYTRA("Elytra movement", Material.ELYTRA, "Fly through the rings with your elytra and rockets");
         final String title, about; final Material icon;
         Mode(String title, Material icon, String about) { this.title = title; this.icon = icon; this.about = about; }
         static final List<String> CATEGORIES = List.of("Sword", "Axe", "Mace", "Spear Mace", "Crystal", "UHC", "SMP", "Utility");
         /** The gamemode this drill trains for, for the training menu. */
-        String category() { return switch (this) { case AIM -> "Sword"; case CRITS -> "Sword"; case TRACK -> "Sword"; case MACE -> "Mace"; case TOTEM -> "Crystal"; case STUN -> "Mace"; case SHIELD -> "Axe"; case LUNGE -> "Spear Mace"; case HOTBAR -> "Utility"; case POT -> "Utility"; case RACE -> "Spear Mace"; case LUNGE_MACE -> "Spear Mace"; case DTAP -> "Spear Mace"; case BACKSTAB -> "Mace"; case WTAP, STAP, STRAFE, BLOCKHIT, COMBO, HITSELECT, JUMPRESET -> "Sword"; case AXECRIT, AXESWAP -> "Axe"; case CRYSTALPOP, CRYSTALTIME -> "Crystal"; }; }
+        String category() { return switch (this) { case AIM -> "Sword"; case CRITS -> "Sword"; case TRACK -> "Sword"; case MACE -> "Mace"; case TOTEM -> "Crystal"; case STUN -> "Mace"; case SHIELD -> "Axe"; case LUNGE -> "Spear Mace"; case HOTBAR -> "Utility"; case POT -> "Utility"; case RACE -> "Spear Mace"; case LUNGE_MACE -> "Spear Mace"; case DTAP -> "Spear Mace"; case BACKSTAB -> "Mace"; case WTAP, STAP, STRAFE, BLOCKHIT, COMBO, HITSELECT, JUMPRESET -> "Sword"; case AXECRIT, AXESWAP -> "Axe"; case CRYSTALPOP, CRYSTALTIME -> "Crystal"; case RODCOMBO, WEBTRAP, BLOCKTRAP -> "UHC"; case TOTEMMGMT, SMPCRIT, KBCONTROL -> "SMP"; case WINDMOVE, FALLTIME, HEIGHTCTRL, ELYTRA -> "Mace"; }; }
         boolean streak() { return this == LUNGE_MACE || this == DTAP || this == BACKSTAB; }
     }
     static final String[] LEVELS = {"Easy", "Medium", "Hard"};
@@ -56,7 +66,7 @@ public final class Training implements Session {
     private int kill = -1000, lunges, swapped, lastLunge = -1000, lastSwap = -1000, swingAt = -1000, streak, bestStreak, popAt = -1000; private double swingSpeed; private boolean airborne, finished, waiting, inAir; private final List<Location> islands = new ArrayList<>();
     /* sparring bot (sword technique drills) */
     private int nextSwing = 40, warned = -1, botHit = -1000, blockAt = -1000, combo, bestCombo; private long botHitNs, jumpNs; private boolean wOff = true, sTap = true, jumpWait; private org.bukkit.Input in;
-    boolean fighter() { return switch (mode) { case WTAP, STAP, STRAFE, BLOCKHIT, COMBO, HITSELECT, JUMPRESET -> true; default -> false; }; }
+    boolean fighter() { return switch (mode) { case WTAP, STAP, STRAFE, BLOCKHIT, COMBO, HITSELECT, JUMPRESET, RODCOMBO, WEBTRAP, TOTEMMGMT, SMPCRIT, KBCONTROL -> true; default -> false; }; }
     private boolean strafing() { return in != null && (in.isLeft() || in.isRight()) && !(in.isLeft() && in.isRight()); }
     /** Movement keys, straight from the client (W-tap, S-tap, strafing). */
     void input(org.bukkit.Input i) { if (in != null) { if (in.isForward() && !i.isForward()) wOff = true; if (!in.isBackward() && i.isBackward()) sTap = true; } in = i; }
@@ -78,11 +88,13 @@ public final class Training implements Session {
     private void spar() {
         if (target == null || !target.isValid()) return; face(); if (target.getHealth() < 20) target.setHealth(20); if (player.getHealth() < 20 && clock - botHit > 2) player.setHealth(20);
         Vector to = player.getLocation().toVector().subtract(target.getLocation().toVector()).setY(0); double d = to.length();
-        if (d > 2.3 && target.isOnGround()) { Vector v = to.normalize().multiply(new double[]{0.17, 0.21, 0.25}[level]); target.setVelocity(new Vector(v.getX(), target.getVelocity().getY(), v.getZ())); }
+        if (d > 2.3 && target.isOnGround() && !webbed()) { Vector v = to.normalize().multiply(new double[]{0.17, 0.21, 0.25}[level]); target.setVelocity(new Vector(v.getX(), target.getVelocity().getY(), v.getZ())); }
         int warn = new int[]{8, 6, 4}[level];
         if (warned != nextSwing && clock >= nextSwing - warn && (mode == Mode.BLOCKHIT || mode == Mode.JUMPRESET || mode == Mode.HITSELECT)) { warned = nextSwing; player.playSound(target.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f, 1.8f); target.getWorld().spawnParticle(Particle.CRIT, target.getLocation().add(0, 1.6, 0), 6, 0.2, 0.2, 0.2, 0.05); }
         if (clock >= nextSwing) { nextSwing = clock + new int[]{30, 22, 16}[level] + random.nextInt(6); if (d < 3.3) botSwing(); }
         if (jumpWait && clock - botHit > 8) { jumpWait = false; miss("Jump when the hit lands!"); }
+        if (kbAt >= 0 && clock - kbAt == 10) { kbAt = -1; double moved = Math.hypot(player.getLocation().getX() - kbFrom.getX(), player.getLocation().getZ() - kbFrom.getZ()), ok = new double[]{2.6, 2.2, 1.8}[level];
+            if (moved < ok) { point(1); player.sendActionBar(Component.text(String.format(Locale.ROOT, "Held your ground: %.1f blocks", moved), NamedTextColor.GREEN)); } else miss(String.format(Locale.ROOT, "Knocked back %.1f blocks: jump reset and hold W", moved)); }
     }
     private void botSwing() {
         target.swingMainHand();
@@ -92,7 +104,12 @@ public final class Training implements Session {
         if (mode == Mode.COMBO && combo > 0) { player.sendActionBar(Component.text("Combo broken at " + combo, NamedTextColor.RED)); combo = 0; }
         botHit = clock; botHitNs = System.nanoTime();
         if (mode == Mode.JUMPRESET) { if (player.isOnGround() && botHitNs - jumpNs < 60_000_000L) { point(1); player.sendActionBar(Component.text("Good jump reset (just before)", NamedTextColor.YELLOW)); } else jumpWait = player.isOnGround(); }
+        if (mode == Mode.TOTEMMGMT) { ItemStack off = player.getInventory().getItemInOffHand();
+            if (off.getType() == Material.TOTEM_OF_UNDYING) { off.setAmount(off.getAmount() - 1); player.getInventory().setItemInOffHand(off.getAmount() > 0 ? off : null); player.playEffect(EntityEffect.TOTEM_RESURRECT); point(1); player.sendActionBar(Component.text("Totem popped! Re-totem now", NamedTextColor.YELLOW)); }
+            else miss("No totem in your off hand: that hit would have killed you"); }
+        if (mode == Mode.KBCONTROL) { kbFrom = player.getLocation(); kbAt = clock; }
         player.damage(1.0, target); // a real hit: real knockback
+        if (mode == Mode.KBCONTROL) { Vector push = player.getLocation().toVector().subtract(target.getLocation().toVector()).setY(0); if (push.lengthSquared() > 0) player.setVelocity(player.getVelocity().add(push.normalize().multiply(0.3))); } // a sprint hit's extra knockback
     }
     /** Your hit on the sparring bot. */
     private void sparHit(EntityDamageByEntityEvent e, float charge) {
@@ -103,6 +120,9 @@ public final class Training implements Session {
             case STRAFE -> { if (!full) miss("Wait for a full charge"); else if (!strafing()) miss("Hold A or D while you hit"); else { point(1); player.sendActionBar(Component.text("Strafe hit", NamedTextColor.GREEN)); } }
             case BLOCKHIT -> { if (clock - blockAt > 15) miss("Block its swing first"); else if (!full) miss("Let go fully: wait for the charge"); else { point(1); blockAt = -1000; player.sendActionBar(Component.text("Block-hit!", NamedTextColor.GREEN)); } }
             case COMBO -> { if (charge < 0.85f) { miss("Too early: that hit was weak"); return; } combo++; bestCombo = Math.max(bestCombo, combo); score = bestCombo; player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 0.5f, 1f + Math.min(combo, 12) * 0.08f); player.sendActionBar(Component.text("Combo " + combo + "  (best " + bestCombo + ")", NamedTextColor.GREEN)); }
+            case SMPCRIT -> { if (e.isCritical() && charge > 0.84) { point(1); player.sendActionBar(Component.text("Crit!", NamedTextColor.GREEN)); } else miss(e.isCritical() ? "Too early, let it charge" : "Not a crit: hit while falling, without sprinting"); }
+            case RODCOMBO -> { if (clock - rodAt > 15) miss("Rod it first"); else if (!full) miss("Wait for a full charge"); else { point(1); rodAt = -1000; player.sendActionBar(Component.text("Rod combo!", NamedTextColor.GREEN)); } }
+            case WEBTRAP -> { if (webbed() && full) { point(1); player.sendActionBar(Component.text("Hit while it's webbed", NamedTextColor.GREEN)); } }
             case HITSELECT -> { if (!full) miss("Don't spam: full charge only"); else if (clock - botHit > 10) miss("Too early: let it swing first"); else { point(1); botHit = -1000; player.sendActionBar(Component.text("Hit selected!", NamedTextColor.GREEN)); } }
             default -> {}
         }
@@ -129,6 +149,43 @@ public final class Training implements Session {
     }
     /** Crystal popping on medium/hard: the bot hops to a new spot on the obsidian. */
     private void hop() { if (level == 0 || target == null || clock < hopAt) return; hopAt = clock + (level == 1 ? 60 : 30); double a = random.nextDouble(Math.PI * 2), r = random.nextDouble(0, 3.2); target.teleport(arena.at(0.5 + Math.cos(a) * r, 1, 4.5 + Math.sin(a) * r, 180)); }
+    /* UHC, SMP and mace movement drills */
+    private int rodAt = -1000, kbAt = -1, nextStep, bandLow, bandHigh, dropAt = -1; private Location kbFrom, ring;
+    @Override public boolean building() { return mode == Mode.WEBTRAP || mode == Mode.BLOCKTRAP; }
+    /** Your rod hooked the bot: it hops like it got stunned. */
+    void rodded() { if (mode != Mode.RODCOMBO || !active(player) || target == null) return; rodAt = clock; Vector away = target.getLocation().toVector().subtract(player.getLocation().toVector()).setY(0); if (away.lengthSquared() > 0) away.normalize().multiply(0.25); target.setVelocity(away.setY(0.36)); player.sendActionBar(Component.text("Rodded! Sword it now", NamedTextColor.YELLOW)); }
+    private boolean webbed() { return target != null && (target.getLocation().getBlock().getType() == Material.COBWEB || target.getLocation().add(0, 1, 0).getBlock().getType() == Material.COBWEB); }
+    private boolean solid(Location l) { return l.getBlock().getType().isSolid(); }
+    /** A block you placed (web and block trapping). */
+    void placed(org.bukkit.block.Block b) {
+        if (!active(player) || target == null) return;
+        if (mode == Mode.WEBTRAP && b.getType() == Material.COBWEB) {
+            if (webbed()) { point(1); player.sendActionBar(Component.text("Webbed! Hit it while it's stuck", NamedTextColor.GREEN)); } else miss("Missed: put it right where the bot is");
+            Bukkit.getScheduler().runTaskLater(plugin, () -> { if (b.getType() == Material.COBWEB) b.setType(Material.AIR, false); }, 60);
+        }
+        if (mode == Mode.BLOCKTRAP) { Location f = target.getLocation(); boolean head = level == 2; int closed = 0;
+            for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) if (solid(f.clone().add(d[0], 0, d[1])) && (!head || solid(f.clone().add(d[0], 1, d[1])))) closed++;
+            if (closed == 4) { point(1); player.sendActionBar(Component.text("Trapped!", NamedTextColor.GREEN)); player.playSound(player, Sound.BLOCK_STONE_PLACE, 1, 0.7f);
+                Bukkit.getScheduler().runTaskLater(plugin, () -> { for (int x = -2; x <= 2; x++) for (int y = 0; y <= 2; y++) for (int z = -2; z <= 2; z++) { var bl = f.clone().add(x, y, z).getBlock(); if (bl.getType() == Material.COBBLESTONE) bl.setType(Material.AIR, false); } if (target != null) target.teleport(arena.at(random.nextDouble(-8, 8) + 0.5, 1, random.nextDouble(-2, 10) + 0.5, 180)); }, 10); } }
+    }
+    /** Block trapping: every so often the bot steps out through any open side. */
+    private void wander() {
+        if (target == null || clock < nextStep) return; nextStep = clock + new int[]{40, 28, 18}[level]; Location f = target.getLocation(); List<int[]> open = new ArrayList<>();
+        for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) if (!solid(f.clone().add(d[0], 0, d[1])) && !solid(f.clone().add(d[0], 1, d[1])) && solid(f.clone().add(d[0], -1, d[1]))) open.add(d);
+        if (!open.isEmpty()) { int[] d = open.get(random.nextInt(open.size())); target.teleport(f.clone().add(d[0], 0, d[1])); }
+    }
+    /** A ring in the air to fly through (wind charges or elytra). */
+    private void newRing() { double a = random.nextDouble(Math.PI * 2), r = random.nextDouble(4, mode == Mode.ELYTRA ? 17 : 13), h = mode == Mode.ELYTRA ? random.nextDouble(8, 30) : random.nextDouble(4, 7 + level * 3); ring = arena.at(0.5 + Math.cos(a) * r, h, 0.5 + Math.sin(a) * r, 0); }
+    private void rings() {
+        if (ring == null) newRing();
+        if (clock % 3 == 0) for (int i = 0; i < 16; i++) { double t = Math.PI * 2 * i / 16; player.spawnParticle(Particle.DUST, ring.clone().add(Math.cos(t) * 1.6, Math.sin(t) * 1.6, 0), 1, 0, 0, 0, 0, new Particle.DustOptions(org.bukkit.Color.fromRGB(80, 200, 255), 1.4f)); }
+        if (player.getEyeLocation().distance(ring) < 2.2 || player.getLocation().distance(ring) < 2.2) { point(1); player.sendActionBar(Component.text("Ring " + score, NamedTextColor.GREEN)); newRing(); }
+        if (mode == Mode.ELYTRA && player.isOnGround() && clock > 20) skyStart();
+    }
+    private void skyStart() { Location up = arena.at(0.5, 32, -18.5, 0); player.teleport(up); player.setFallDistance(0); }
+    /** Fall timing: up into the sky above the bot. */
+    private void drop() { if (target == null) return; double a = random.nextDouble(Math.PI * 2); Location t = target.getLocation(); Location up = t.clone().add(Math.cos(a) * 1.2, new int[]{14, 18, 24}[level], Math.sin(a) * 1.2); up.setDirection(t.toVector().subtract(up.toVector())); player.teleport(up); player.setVelocity(new Vector()); player.setFallDistance(0); dropAt = clock; }
+    private void newBand() { bandLow = random.nextInt(5, 15); bandHigh = bandLow + new int[]{4, 3, 2}[level]; player.sendActionBar(Component.text("Smash from " + bandLow + "–" + bandHigh + " blocks up", NamedTextColor.AQUA)); }
     private int strafe = 1, strafeFor; private int totemWait, want = -1, flip = 40, broke = -100; private boolean guard; private long popped; private double totemTotal;
 
     Training(TierNationPvP plugin, ArenaWorld.Arena arena, Player player, Mode mode, int level) {
@@ -191,7 +248,6 @@ public final class Training implements Session {
     /** The four Minemen-style drills don't count down: the first hit (or the start line) begins them. */
     private boolean hitToStart() { return mode == Mode.RACE || mode == Mode.LUNGE_MACE || mode == Mode.DTAP || mode == Mode.BACKSTAB; }
     @Override public boolean active(Player p) { return ready && !over && clock >= 0; }
-    @Override public boolean building() { return false; }
     @Override public List<String[]> info(Player p) { if (hitToStart()) { var b = plugin.profiles.of(player.getUniqueId(), player.getName()).drills.get(key()); String today = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg")).toString(); return List.of(new String[]{"drill", mode.title}, new String[]{"difficulty", levelName()}, new String[]{mode == Mode.RACE ? "lunges" : "streak", "" + (mode == Mode.RACE ? lunges : streak)}, new String[]{"daily best", b == null || !today.equals(b.on) ? "0" : fmt(b.day)}, new String[]{"best overall", b == null ? "0" : fmt(b.all)}); } return List.of(new String[]{"drill", mode.title}, new String[]{"level", LEVELS[level]}, new String[]{"score", "" + score}, new String[]{"missed", "" + misses}, new String[]{"time", Math.max(0, (DRILL_TICKS - Math.max(0, clock)) / 20) + "s"}); }
 
     private void setup() {
@@ -212,6 +268,15 @@ public final class Training implements Session {
             case BLOCKHIT -> inv.setItem(0, blockSword());
             case AXECRIT -> inv.setItem(0, Kits.item(Material.DIAMOND_AXE, 1));
             case AXESWAP -> { inv.setItem(0, Kits.item(Material.DIAMOND_SWORD, 1)); inv.setItem(1, Kits.item(Material.DIAMOND_AXE, 1)); }
+            case RODCOMBO -> { inv.setItem(0, Kits.item(Material.DIAMOND_SWORD, 1)); inv.setItem(1, Kits.item(Material.FISHING_ROD, 1)); }
+            case WEBTRAP -> { inv.setItem(0, Kits.item(Material.DIAMOND_SWORD, 1)); inv.setItem(1, Kits.item(Material.COBWEB, 64)); }
+            case BLOCKTRAP -> { inv.setItem(0, Kits.item(Material.COBBLESTONE, 64)); inv.setItem(1, Kits.item(Material.COBBLESTONE, 64)); }
+            case TOTEMMGMT -> { inv.setItem(0, Kits.item(Material.NETHERITE_SWORD, 1)); inv.setItemInOffHand(new ItemStack(Material.TOTEM_OF_UNDYING)); for (int i = 0; i < 14; i++) inv.setItem(9 + random.nextInt(27), new ItemStack(Material.TOTEM_OF_UNDYING)); inv.setItem(1, Kits.item(Material.GOLDEN_APPLE, 64)); inv.setItem(2, Kits.item(Material.ENDER_PEARL, 16)); }
+            case SMPCRIT, KBCONTROL -> inv.setItem(0, Kits.item(Material.NETHERITE_SWORD, 1));
+            case WINDMOVE -> inv.setItem(0, Kits.item(Material.WIND_CHARGE, 64));
+            case FALLTIME -> inv.setItem(0, Kits.item("mace:N5,U3"));
+            case HEIGHTCTRL -> { inv.setItem(0, Kits.item("mace:N5,U3")); inv.setItem(1, Kits.item(Material.WIND_CHARGE, 64)); }
+            case ELYTRA -> { inv.setChestplate(Kits.item("elytra:U3")); inv.setItem(0, Kits.item(Material.FIREWORK_ROCKET, 64)); inv.setItem(1, Kits.item(Material.FIREWORK_ROCKET, 64)); }
             case CRYSTALPOP, CRYSTALTIME -> { inv.setItem(0, Kits.item(Material.END_CRYSTAL, 64)); inv.setItem(1, Kits.item(Material.END_CRYSTAL, 64)); }
             default -> inv.setItem(0, Kits.item(Material.DIAMOND_SWORD, 1));
         }
@@ -236,7 +301,7 @@ public final class Training implements Session {
     private void spawn() {
         if (target != null) target.remove();
         target = null;
-        if (mode == Mode.TOTEM || mode == Mode.HOTBAR || mode == Mode.POT || mode == Mode.RACE) return;
+        if (mode == Mode.TOTEM || mode == Mode.HOTBAR || mode == Mode.POT || mode == Mode.RACE || mode == Mode.WINDMOVE || mode == Mode.ELYTRA) return;
         if (mode == Mode.AIM) {
             target = arena.world().spawn(arena.at(0.5, 2, 0, 0), Slime.class, s -> { s.setSize(3 - level); s.setAI(false); s.setGravity(false); s.setGlowing(true); s.setPersistent(false); });
             jump(); return;
@@ -275,6 +340,10 @@ public final class Training implements Session {
         if (clock == 0) { Ui.title(player, Component.text("GO!", NamedTextColor.GREEN), Component.empty(), 0, 12, 6); if (mode == Mode.TOTEM) totemWait = 20; }
         if (mode == Mode.TRACK) strafeTarget();
         if (fighter()) spar();
+        if (mode == Mode.BLOCKTRAP) { face(); wander(); }
+        if (mode == Mode.WINDMOVE || mode == Mode.ELYTRA) { if (clock == 0 && mode == Mode.ELYTRA) skyStart(); rings(); }
+        if (mode == Mode.FALLTIME) { face(); if (clock == 0 || dropAt >= 0 && clock - dropAt > 8 && player.isOnGround()) { if (clock > 0) miss("Landed: smash right before you touch down"); drop(); } }
+        if (mode == Mode.HEIGHTCTRL) { face(); if (clock == 0) newBand(); }
         if (mode == Mode.AXESWAP) { face(); if (guard && target != null && !target.isHandRaised()) target.startUsingItem(EquipmentSlot.OFF_HAND); if (!guard && clock - broke > swapWindow() + 4) guard(true); }
         if (crystal() && target != null && target.isValid()) { face(); if (mode == Mode.CRYSTALPOP) hop(); else if (target.getHealth() < 20) target.setHealth(20); }
         switch (mode) { case TOTEM -> totem(); case HOTBAR -> hotbar(); case POT -> potion(); case STUN, SHIELD -> shield(); case RACE -> race(); case BACKSTAB -> backstab(); case LUNGE_MACE -> { if (level >= 1) { shield(); if (!guard && clock - broke >= 10) guard(true); /* the axe only stuns the shield for half a second */ } else face(); if (airborne && player.isOnGround() && clock - kill > 8) { endStreak("Landed"); again(); } } case DTAP -> dtap(); default -> {} }
@@ -507,6 +576,13 @@ public final class Training implements Session {
                 else if (clock - broke > swapWindow()) miss("Too slow: the shield's coming back");
                 else { long ms = (System.nanoTime() - swapNs) / 1_000_000; point(1); broke = clock - swapWindow(); player.sendActionBar(Component.text("Axe swap: sword hit " + ms + " ms after the axe", NamedTextColor.GREEN)); }
             }
+            case FALLTIME -> { if (player.getInventory().getItemInMainHand().getType() != Material.MACE || fall < 1.5) { miss("Smash it with the mace on the way down"); return; }
+                double up = player.getLocation().getY() - target.getLocation().getY();
+                if (up <= 2.6) { point(1); player.sendActionBar(Component.text(String.format(Locale.ROOT, "Perfect timing: hit at the last moment (%.1f blocks fallen)", fall), NamedTextColor.GREEN)); } else miss(String.format(Locale.ROOT, "Too early: you were still %.1f blocks up", up));
+                dropAt = -1; Bukkit.getScheduler().runTaskLater(plugin, () -> { if (!over) drop(); }, 12); }
+            case HEIGHTCTRL -> { if (player.getInventory().getItemInMainHand().getType() != Material.MACE || fall < 1.5) { miss("Smash it with the mace"); return; }
+                if (fall >= bandLow && fall <= bandHigh) { point(1); player.sendActionBar(Component.text(String.format(Locale.ROOT, "%.1f blocks: right in the range", fall), NamedTextColor.GREEN)); } else miss(String.format(Locale.ROOT, "%.1f blocks: aim for %d–%d", fall, bandLow, bandHigh));
+                Bukkit.getScheduler().runTaskLater(plugin, () -> { if (!over) newBand(); }, 30); }
             case AXECRIT -> { if (!player.getInventory().getItemInMainHand().getType().name().endsWith("_AXE")) miss("Use the axe"); else if (e.isCritical() && charge > 0.84) point(1); else miss(e.isCritical() ? "Too early, let the axe charge" : "Not a crit: hit while falling, without sprinting"); }
             case CRITS -> { if (e.isCritical() && charge > 0.84) point(1); else miss(e.isCritical() ? "Too early, let the sword charge" : "Not a crit: hit while falling, without sprinting"); }
             case TRACK -> { if (charge > 0.84) point(1); else miss("Too early"); }
@@ -527,7 +603,7 @@ public final class Training implements Session {
     }
     @Override public boolean owns(Entity e) { return e.equals(target); }
     /** Wind charges are free to use here. */
-    @Override public void launched(Projectile p) { int slot = mode == Mode.MACE ? 1 : mode == Mode.STUN ? 2 : -1; if (slot > 0) Bukkit.getScheduler().runTask(plugin, () -> { if (!over) player.getInventory().setItem(slot, Kits.item(Material.WIND_CHARGE, 64)); }); }
+    @Override public void launched(Projectile p) { int slot = mode == Mode.MACE || mode == Mode.HEIGHTCTRL ? 1 : mode == Mode.STUN ? 2 : mode == Mode.WINDMOVE ? 0 : -1; if (slot > 0) Bukkit.getScheduler().runTask(plugin, () -> { if (!over) player.getInventory().setItem(slot, Kits.item(Material.WIND_CHARGE, 64)); }); }
 
     private void finishDrill() {
         int best = plugin.profiles.drill(player.getUniqueId(), player.getName(), mode.name() + ":" + level, score);

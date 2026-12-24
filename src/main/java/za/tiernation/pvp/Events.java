@@ -138,6 +138,8 @@ final class Events implements Listener {
     }
 
     /** Punching in the drop cage: both players ready skips the countdown. */
+    /** Rod combos: a fishing hook hit a training bot. */
+    @EventHandler(ignoreCancelled = true) public void hooked(org.bukkit.event.entity.ProjectileHitEvent e) { if (e.getEntity() instanceof FishHook h && h.getShooter() instanceof Player p && e.getHitEntity() != null && plugin.session(p) instanceof Training t && t.owns(e.getHitEntity())) t.rodded(); }
     /** Crystal popping: a training bot's totem went off. */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void pop(org.bukkit.event.entity.EntityResurrectEvent e) { Training t = plugin.trainingOf(e.getEntity()); if (t != null) t.totemPopped(); }
     /** Training: W/S/A/D straight from the client, and real jumps. */
@@ -187,6 +189,7 @@ final class Events implements Listener {
         if (!mayBuild(e.getPlayer(), e.getBlock())) { e.setCancelled(true); return; }
         if (e instanceof BlockMultiPlaceEvent multi) for (BlockState st : multi.getReplacedBlockStates()) plugin.session(e.getPlayer()).arena().remember(st.getBlock(), st.getBlockData(), true);
         else plugin.session(e.getPlayer()).arena().remember(e.getBlock(), e.getBlockReplacedState().getBlockData(), true);
+        if (plugin.session(e.getPlayer()) instanceof Training t) t.placed(e.getBlock());
     }
     /** Crystal, cart, creeper and bed modes may dig into the floor, but never through it, into the edge or into the drop rooms. */
     private boolean diggable(ArenaWorld.Arena a, Block b) {

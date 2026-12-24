@@ -73,6 +73,11 @@ owners: [SwvXMC]
 trims: [owner, admin, staff, media]
 
 
+# Fights that feel closer to 0 ping.
+network:
+  smooth-players: true # send where players are every tick (vanilla: every 2nd tick), so opponents move smoothly
+  knockback-sync: true # look ahead by the victim's ping so someone landing gets ground knockback, like KnockbackSync
+
 # The TiersHQ website, served by the plugin: open http://localhost:8080 on this PC.
 site:
   enabled: true

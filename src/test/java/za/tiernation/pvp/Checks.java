@@ -61,6 +61,8 @@ public class Checks {
     is(pr.drill(p,"Juan","AIM:1",20)==2&&pr.drill(p,"Juan","AIM:1",10)==0&&pr.drill(p,"Juan","AIM:1",25)==2,"drill bests"); pr.save().run(); is(pr.save()==null,"nothing to save twice");
     Profiles b=new Profiles(file); is(b.rating(p,"Juan","Sword","HT1").elo==1500,"seed ignored after a match"); is(b.allowed().containsKey(p)&&b.top("Sword",5).size()==1,"reloaded");
     Files.writeString(file,"{broken"); boolean threw=false; try{new Profiles(file);}catch(Exception e){threw=true;} is(threw,"broken file refused");
+    // Knockback sync: a player 0.4 above the ground falling at 0.3/tick lands within 2 ticks; one 5 up does not; standing still a block up takes ~4 ticks
+    is(NetSync.fallsTo(65.4,-0.3,65.0,2)&&!NetSync.fallsTo(70,-0.3,65,2)&&!NetSync.fallsTo(66,0,65,3)&&NetSync.fallsTo(66,0,65,5),"knockback sync fall prediction");
     // Website feed
     var odd=TierFeed.parse("{\"players\":[{\"name\":\"<bad>\",\"uuids\":[],\"tiers\":{}},{\"name\":\"Ok_1\",\"uuids\":[\"069a79f444e94726a5befca90e38aaf5\"],\"tiers\":{\"Sword\":\"LT3\",\"Axe\":\"HT2\",\"Mace\":\"nope\"},\"retiredAll\":false,\"retiredModes\":[\"Axe\"]},5]}");
     is(odd.size()==1&&odd.get(0).tiers().size()==2&&TierFeed.best(odd.get(0),null).getValue().equals("HT2")&&TierFeed.best(odd.get(0),"Sword").getValue().equals("LT3")&&TierFeed.best(odd.get(0),"Mace")==null,"odd entries skipped");

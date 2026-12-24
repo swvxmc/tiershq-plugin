@@ -685,7 +685,9 @@ public final class ArenaShape {
         if (d < HILLS) return path ? Math.min(T2_Y, T1_Y + (int) (d - T2) + 1) : T2_Y;
         if (castleGround(x, z)) return T2_Y;
         double k = Math.min(1, (d - HILLS) / 10);
-        return Math.min(72, T2_Y + (int) ((d - HILLS) * 0.45 + k * noise(x, z, 9, 501) * 7) + peak(x, z));
+        int h = Math.min(72, T2_Y + (int) ((d - HILLS) * 0.45 + k * noise(x, z, 9, 501) * 7) + peak(x, z));
+        int away = Math.max(0, Math.max(Math.abs(x) - 35, Math.max(74 - z, z - 125))); // slope gently down to the castle instead of a sheer cut
+        return Math.min(h, T2_Y + (int) (away * 0.7 + Math.pow(Math.max(0, away - 12), 2) * 0.2 + noise(x, z, 6, 502) * Math.min(6, away * 0.4)));
     }
     private static String rings(int x, int y, int z, double d, double a, int across) {
         boolean path = across <= 2 && d < HILLS || Math.abs(x) <= 2 && z > 0 && z <= 93;

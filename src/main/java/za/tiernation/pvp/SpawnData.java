@@ -13,6 +13,8 @@ final class SpawnData {
     static final double TITLE_X = 0.5, TITLE_Y = 6.5, TITLE_Z = 12.5;
     /** Portal fronts: x, z, and what they open. */
     static final double[][] PORTALS = {{-0.5, 68}, {-16.5, 55.5}, {16, 57}, {9, 65}, {-10, 64}};
+    /** The FFA drop between the two "FFA / Jump in!" signs (block x and z, inclusive). Falling in works like a portal. */
+    static final int[] FFA_DROP = {-4, 27, 4, 35};
     static final String[] PORTAL_NAMES = {"Ranked", "Casual", "Training", "FFA", "Bot Fights"};
     static final String[] PORTAL_COLOURS = {"#7FD6FF", "#3FD6C6", "#7CFC5A", "#FFA040", "#C27CFF"};
 

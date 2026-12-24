@@ -90,6 +90,8 @@ final class Lobby {
             }
         }
         if (ticks % 5 == 0 && SpawnData.present()) for (Player p : world.getPlayers()) if (plugin.session(p) == null) for (int i = 0; i < SpawnData.PORTALS.length; i++) p.spawnParticle(Particle.END_ROD, SpawnData.PORTALS[i][0], ArenaWorld.FLOOR + 4, SpawnData.PORTALS[i][1], 2, 1.2, 2, 1.2, 0.01);
+        if (ticks % 2 == 0 && SpawnData.present()) { int[] d = SpawnData.FFA_DROP; double cx = (d[0] + d[2] + 1) / 2.0, cz = (d[1] + d[3] + 1) / 2.0; // the FFA drop glows like a portal
+            for (Player p : world.getPlayers()) if (plugin.session(p) == null && p.getLocation().distanceSquared(new Location(world, cx, ArenaWorld.FLOOR, cz)) < 48 * 48) { p.spawnParticle(Particle.PORTAL, cx, ArenaWorld.FLOOR - 2, cz, 30, (d[2] - d[0]) / 2.5, 1.5, (d[3] - d[1]) / 2.5, 0.4); p.spawnParticle(Particle.REVERSE_PORTAL, cx, ArenaWorld.FLOOR - 4, cz, 10, (d[2] - d[0]) / 2.5, 0.5, (d[3] - d[1]) / 2.5, 0.05); } }
         if (ticks % 5 == 0 && !SpawnData.present()) for (Player p : world.getPlayers()) if (plugin.session(p) == null) { p.spawnParticle(Particle.CRIMSON_SPORE, -ArenaShape.PORTAL_X + 0.5, ArenaWorld.FLOOR + 3.5, ArenaShape.PORTAL_Z - 0.5, 8, 1.2, 1.8, 0.2, 0); p.spawnParticle(Particle.HAPPY_VILLAGER, ArenaShape.PORTAL_X + 0.5, ArenaWorld.FLOOR + 3.5, ArenaShape.PORTAL_Z - 0.5, 5, 1.2, 1.8, 0.2, 0); }
     }
     /** Walking into one of the build's portals opens its menu, once per visit. Falling off the island brings you back. */
@@ -100,6 +102,10 @@ final class Lobby {
         else if (inPortal.add(p.getUniqueId())) {
             p.playSound(p, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1, 1);
             switch (hit) { case 0 -> Ui.queue(plugin, p, true); case 1 -> Ui.queue(plugin, p, false); case 2 -> Ui.train(plugin, p); case 3 -> Ui.ffa(plugin, p); default -> Ui.bot(plugin, p, 3); }
+        }
+        int[] d = SpawnData.FFA_DROP; // jumped into the FFA drop: back up to spawn with the FFA picker open, like walking into a portal
+        if (l.getX() > d[0] - 0.3 && l.getX() < d[2] + 1.3 && l.getZ() > d[1] - 0.3 && l.getZ() < d[3] + 1.3 && l.getY() < ArenaWorld.FLOOR - 3) {
+            p.setFallDistance(0); p.teleport(plugin.arenas.lobby()); p.playSound(p, Sound.ENTITY_PLAYER_SPLASH_HIGH_SPEED, 1, 1.2f); Ui.ffa(plugin, p);
         }
         if (l.getY() < ArenaWorld.FLOOR - 40) { p.setFallDistance(0); p.teleport(plugin.arenas.lobby()); }
     }

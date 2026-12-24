@@ -228,7 +228,10 @@ public final class Training implements Session {
 
     /* ---------- drills ---------- */
     /** Called on every swing: a lunge shows up as a burst of speed right after a swing with the spear. */
-    void swing() { if (!active(player)) return; if (player.getInventory().getItemInMainHand().getType() == Material.NETHERITE_SPEAR) { swingAt = clock; swingSpeed = horizontal(); } }
+    void swing() { if (!active(player)) return;
+        if (waiting && mode == Mode.LUNGE_MACE && target != null && target.isValid()) { // a punch at the waiting bot starts it, even if the hit itself didn't land
+            Location eye = player.getEyeLocation(); Vector to = target.getLocation().add(0, 1, 0).toVector().subtract(eye.toVector());
+            if (to.length() < 4.5 && to.clone().normalize().dot(eye.getDirection()) > 0.8) { begin(); launch(); return; } } if (player.getInventory().getItemInMainHand().getType() == Material.NETHERITE_SPEAR) { swingAt = clock; swingSpeed = horizontal(); } }
     void slot() { if (active(player)) lastSwap = clock; }
     private double horizontal() { Vector v = player.getVelocity(); return Math.hypot(v.getX(), v.getZ()); }
     private void lungeCheck() {
@@ -347,7 +350,7 @@ public final class Training implements Session {
     /** Vanilla worked out a hit on our target. */
     @Override public void hit(Player p, EntityDamageByEntityEvent e) {
         if (waiting && e.getEntity().equals(target) && e.getDamager().equals(player)) { begin(); if (mode == Mode.LUNGE_MACE) { e.setDamage(0); e.setCancelled(true); Bukkit.getScheduler().runTask(plugin, () -> { if (!over && target != null) launch(); }); return; } }
-        if (!e.getEntity().equals(target) || !e.getDamager().equals(player) || !active(player)) { e.setCancelled(true); return; }
+        if (!e.getEntity().equals(target) || !e.getDamager().equals(player) || !active(player) || mode == Mode.LUNGE_MACE && clock < 5) { e.setCancelled(true); return; }
         float charge = player.getAttackCooldown(); double fall = player.getFallDistance();
         e.setDamage(0); target.setHealth(20); target.setNoDamageTicks(0);
         switch (mode) {

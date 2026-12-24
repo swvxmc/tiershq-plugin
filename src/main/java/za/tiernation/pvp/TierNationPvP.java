@@ -42,7 +42,7 @@ public final class TierNationPvP extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new Events(this), this); getServer().getPluginManager().registerEvents(auth, this); getServer().getPluginManager().registerEvents(ac, this); chat = new ChatGuard(this); getServer().getPluginManager().registerEvents(chat, this);
         var timer = getServer().getScheduler();
         timer.runTaskTimer(this, () -> { for (Session s : List.copyOf(running)) try { s.tick(); } catch (RuntimeException e) { getLogger().log(java.util.logging.Level.SEVERE, "A match or drill hit an error and was closed", e); crash(s); } }, 1, 1);
-        timer.runTaskTimer(this, this::matchmake, 20, 10); timer.runTaskTimer(this, lobby::tick, 20, 4); timer.runTaskTimer(this, boards::healthTick, 20, 2); timer.runTaskTimer(this, boards::panels, 20, 20); timer.runTaskTimer(this, () -> { for (World w : Bukkit.getWorlds()) if (w.hasStorm() || w.isThundering()) { w.setStorm(false); w.setThundering(false); w.setClearWeatherDuration(Integer.MAX_VALUE); } }, 20, 100);
+        timer.runTaskTimer(this, this::matchmake, 20, 10); timer.runTaskTimer(this, lobby::tick, 20, 4); timer.runTaskTimer(this, boards::healthTick, 20, 2); timer.runTaskTimer(this, this::aboveTick, 20, 10); timer.runTaskTimer(this, boards::panels, 20, 20); timer.runTaskTimer(this, () -> { for (World w : Bukkit.getWorlds()) if (w.hasStorm() || w.isThundering()) { w.setStorm(false); w.setThundering(false); w.setClearWeatherDuration(Integer.MAX_VALUE); } }, 20, 100);
         timer.runTaskTimer(this, () -> save(false), 1200, 1200); timer.runTaskTimer(this, this::updateWaiting, 1200, 1200); timer.runTaskTimer(this, auth::tick, 20, 20); topBar(); timer.runTaskTimer(this, ac::tick, 20, 20); timer.runTaskTimer(this, ac::decay, 400, 400); timer.runTaskTimer(this, () -> Bukkit.getOnlinePlayers().forEach(editor::strip), 20, 10);
         long every = 20L * Math.max(15, getConfig().getInt("tier-refresh-seconds", 60));
         timer.runTaskTimerAsynchronously(this, () -> { if (feed.refresh()) timer.runTask(this, () -> Bukkit.getOnlinePlayers().forEach(this::tag)); }, 20, every);
@@ -177,7 +177,21 @@ public final class TierNationPvP extends JavaPlugin {
     /** Tab list and the name above the head. */
     void tag(Player p) {
         Component badge = badge(p); p.playerListName(badge.append(Component.text(p.getName(), NamedTextColor.WHITE)));
-        boards.tag(p, badge);
+        boolean above = settings(p).tag && settings(p).tagAbove;
+        boards.tag(p, above ? roleBadge(p) : badge); // above: the tier floats over the name, the role stays in front
+        if (above) aboveTags.put(p.getUniqueId(), tierBadge(p)); else { aboveTags.remove(p.getUniqueId()); var d = aboveDisplays.remove(p.getUniqueId()); if (d != null) d.remove(); }
+    }
+    /** Tier tags shown above players' names (a text display riding the player, hidden from themselves). */
+    private final Map<UUID, Component> aboveTags = new HashMap<>(); private final Map<UUID, org.bukkit.entity.TextDisplay> aboveDisplays = new HashMap<>();
+    private void aboveTick() {
+        aboveDisplays.entrySet().removeIf(e -> { Player p = Bukkit.getPlayer(e.getKey()); if (p == null || !aboveTags.containsKey(e.getKey())) { e.getValue().remove(); return true; } return false; });
+        for (var e : aboveTags.entrySet()) { Player p = Bukkit.getPlayer(e.getKey()); if (p == null) continue; var d = aboveDisplays.get(p.getUniqueId());
+            boolean hidden = p.getGameMode() == GameMode.SPECTATOR || p.isInvisible() || p.isSneaking();
+            if (d == null || !d.isValid()) { d = p.getWorld().spawn(p.getLocation(), org.bukkit.entity.TextDisplay.class, t -> { t.setPersistent(false); t.setBillboard(org.bukkit.entity.Display.Billboard.CENTER); t.setBackgroundColor(org.bukkit.Color.fromARGB(0, 0, 0, 0)); t.setShadowed(true);
+                t.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(0, 0.62f, 0), new org.joml.AxisAngle4f(), new org.joml.Vector3f(0.9f, 0.9f, 0.9f), new org.joml.AxisAngle4f())); }); p.hideEntity(this, d); aboveDisplays.put(p.getUniqueId(), d); }
+            Component want = hidden ? Component.empty() : e.getValue(); if (!d.text().equals(want)) d.text(want); // sneaking or invisible: no tag
+            if (d.getVehicle() != p) { if (d.getVehicle() != null) d.leaveVehicle(); d.teleport(p.getLocation()); p.addPassenger(d); }
+        }
     }
 
     /* ---------- queue, matches, ratings ---------- */

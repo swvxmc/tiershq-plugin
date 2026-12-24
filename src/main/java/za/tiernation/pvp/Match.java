@@ -33,6 +33,14 @@ public final class Match implements Session {
         }));
     }
     private int index(Player p) { return p.equals(players[0]) ? 0 : 1; }
+    /** A player's face as a text icon (1.21.9+ clients). */
+    static Component face(Player p) { return Component.object(net.kyori.adventure.text.object.ObjectContents.playerHead().skin(p.getPlayerProfile()).hat(true).build()); }
+    /** [your head] 0 - 1 [their head], from this player's side (or red's side for spectators). */
+    Component scoreLine(Player viewer) { int me = viewer != null && (viewer.equals(players[0]) || viewer.equals(players[1])) ? index(viewer) : 0;
+        return face(players[me]).append(Component.text(" " + score[me], NamedTextColor.WHITE)).append(Component.text(" - ", NamedTextColor.GRAY)).append(Component.text(score[1 - me] + " ", NamedTextColor.WHITE)).append(face(players[1 - me])); }
+    Player opponent(Player p) { return other(p); }
+    int firstTo() { return toWin; }
+    int slot() { return arena.slot; }
     private Player other(Player p) { return players[1 - index(p)]; }
     Player[] players() { return players; }
     /** People watching with /spectate: they see the score, and go back to spawn when it ends. */
@@ -52,6 +60,21 @@ public final class Match implements Session {
         for (int i = 0; i < 2; i++) {
             Player p = players[i]; TierNationPvP.fresh(p, GameMode.SURVIVAL); plugin.kits.give(p, kit); if (i == 0) teamWool(p);
             p.teleport(arena.pod(i == 0), PlayerTeleportEvent.TeleportCause.PLUGIN); p.setCooldown(Material.ENDER_PEARL, 0);
+        }
+        if (hole()) { holeBox(); for (int i = 0; i < 2; i++) { players[i].teleport(arena.at((i == 0 ? -POCKET : POCKET) + 0.5, 1, 0.5, i == 0 ? -90 : 90), PlayerTeleportEvent.TeleportCause.PLUGIN); landed[i] = thud[i] = true; } }
+    }
+    /** Hole Fights: one huge stone box, each player starting in a 3x3x3 hollow, no cage and no drop. Dig your way to the other one. */
+    private static final int HOLE = 16, HOLE_TOP = 20, POCKET = 7;
+    private boolean hole() { return kit.equals("Hole Fights"); }
+    private void holeBox() {
+        World w = arena.world(); var stone = Material.STONE.createBlockData(); var air = Material.AIR.createBlockData();
+        var mix = new org.bukkit.block.data.BlockData[]{Material.ANDESITE.createBlockData(), Material.COBBLESTONE.createBlockData(), Material.TUFF.createBlockData()};
+        for (int x = -HOLE; x <= HOLE; x++) for (int z = -HOLE; z <= HOLE; z++) for (int y = 0; y <= HOLE_TOP; y++) {
+            boolean pocket = Math.abs(Math.abs(x) - POCKET) <= 1 && Math.abs(z) <= 1 && y >= 1 && y <= 3;
+            double n = ArenaShape.hash(x * 73 + z * 31 + y * 7, 911);
+            var want = pocket ? air : n > 0.88 ? mix[(int) (n * 1000) % 3] : stone;
+            var b = w.getBlockAt(arena.x + x, ArenaWorld.FLOOR + y, arena.z + z);
+            if (!b.getBlockData().equals(want)) { arena.remember(b, b.getBlockData(), true); b.setBlockData(want, false); }
         }
     }
 
@@ -78,10 +101,7 @@ public final class Match implements Session {
             if (landed[i] && !thud[i]) { thud[i] = true; landedAt[i] = Bukkit.getCurrentTick(); p.setFallDistance(0); land(p); }
             if (!arena.inside(p.getLocation())) { p.setFallDistance(0); int x = i == 0 ? -10 : 10; p.teleport(arena.at(x + 0.5, ArenaShape.ground(arena.theme, x, 0) + 1, 0.5, i == 0 ? -90 : 90)); }
         }
-        if (clock % 20 == 0) {
-            Component line = Component.text(players[0].getName() + " " + score[0], NamedTextColor.RED).append(Component.text("  " + clock / 1200 + ":" + String.format("%02d", clock / 20 % 60) + "  ", NamedTextColor.WHITE)).append(Component.text(score[1] + " " + players[1].getName(), NamedTextColor.BLUE));
-            for (Player p : players) p.sendActionBar(line);
-        }
+        if (clock % 20 == 0) for (Player p : players) p.sendActionBar(scoreLine(p)); // heads and score above the hotbar
         if (clock <= 0) {
             // Time is up: whoever dealt more damage takes the round, an exact tie is replayed.
             if (dealt[0] == dealt[1]) { for (Player p : players) p.sendMessage(Ui.line("Exact tie. Replaying the round.", NamedTextColor.YELLOW)); round--; beginRound(); } else win(dealt[0] > dealt[1] ? 0 : 1, "on damage");

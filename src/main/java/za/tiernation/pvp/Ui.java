@@ -175,7 +175,7 @@ final class Ui {
         m.put(20, toggle(Material.HOPPER, "Auto Queue", "Search again after a ranked match", s.requeue), c -> set.accept(() -> s.requeue = !s.requeue));
         m.put(21, toggle(Material.END_CRYSTAL, "Crystal Optimiser", "Crystals you hit vanish for you at once", s.crystalFast), c -> set.accept(() -> s.crystalFast = !s.crystalFast));
         m.put(22, toggle(Material.WIND_CHARGE, "Wind Charge Optimiser", "Your own wind charges always give the full boost", s.windBoost), c -> set.accept(() -> s.windBoost = !s.windBoost));
-        m.put(23, toggle(Material.NAME_TAG, "Tier Tag", "Show your tier to others", s.tag), c -> set.accept(() -> s.tag = !s.tag));
+        m.put(23, choice(Material.NAME_TAG, "Tier Tag", "Where others see your tier", !s.tag ? "Off" : s.tagAbove ? "Above name" : "Next to name", s.tag ? NamedTextColor.GREEN : NamedTextColor.RED), c -> set.accept(() -> { if (!s.tag) { s.tag = true; s.tagAbove = false; } else if (!s.tagAbove) s.tagAbove = true; else { s.tag = false; s.tagAbove = false; } plugin.tag(p); }));
         m.put(24, toggle(Material.PAINTING, "Side Panel", "Show the panel on the right", s.sidebar), c -> set.accept(() -> s.sidebar = !s.sidebar));
         m.put(28, choice(Material.NOTE_BLOCK, "Death Sound", "What you hear when a player dies", Match.DEATH_SOUNDS[Math.floorMod(s.deathSound, Match.DEATH_SOUNDS.length)], NamedTextColor.LIGHT_PURPLE), c -> set.accept(() -> { s.deathSound = Math.floorMod(s.deathSound + (c.isRightClick() ? -1 : 1), Match.DEATH_SOUNDS.length); Match.deathSound(p, p.getLocation(), s.deathSound); }));
         m.put(25, choice(Material.CLOCK, "Sky", "What time it looks like to you", TIME[s.time], NamedTextColor.AQUA), c -> set.accept(() -> s.time = (s.time + 1) % 3));

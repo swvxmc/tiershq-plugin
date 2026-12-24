@@ -74,7 +74,7 @@ public final class TierNationPvP extends JavaPlugin {
     void ended(Session s) { running.remove(s); getServer().getScheduler().runTaskLater(this, this::matchmake, 2); } // an arena just opened up
 
     /** Clean slate: health, food, effects, inventory and momentum. */
-    static void fresh(Player p, GameMode mode) { p.setPlayerWeather(WeatherType.CLEAR);
+    static void fresh(Player p, GameMode mode) { p.setPlayerWeather(WeatherType.CLEAR); p.setInvisible(false); p.setInvulnerable(false); p.setSilent(false);
         p.closeInventory(); p.setGameMode(mode); p.getInventory().clear(); p.setItemOnCursor(null);
         for (PotionEffect e : p.getActivePotionEffects()) p.removePotionEffect(e.getType());
         p.setHealth(p.getAttribute(Attribute.MAX_HEALTH).getValue()); p.setAbsorptionAmount(0); p.setFoodLevel(20); p.setSaturation(5); p.setExhaustion(0);
@@ -83,14 +83,13 @@ public final class TierNationPvP extends JavaPlugin {
     }
     /** Out of a session without moving them (used by Requeue after a match). */
     void detach(Player p) { sessions.remove(p.getUniqueId()); }
-    private static Component spectateHelp(Player t) {
-        return Component.text("Watching " + t.getName() + "'s screen. ", NamedTextColor.GRAY).append(Component.text("[Inventory]", NamedTextColor.GOLD, net.kyori.adventure.text.format.TextDecoration.BOLD).clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/spectate inv")).hoverEvent(Component.text("See their whole inventory, live")))
-            .append(Component.text(" Sneak to fly free, click a player to see their screen again.", NamedTextColor.GRAY));
+    static Component spectateHelp(Player t) {
+        return Component.text("Watching " + t.getName() + "'s screen: your hotbar, hand and hearts are theirs. Press E for their whole inventory. Sneak to fly free, click a player to see their screen again. /leave to go back.", NamedTextColor.GRAY);
     }
     /** The match this player is watching with /spectate, if any. */
     Match watching(Player p) { for (Session s : running) if (s instanceof Match m && m.watchers.contains(p.getUniqueId())) return m; return null; }
     void toLobby(Player p) {
-        for (Session s : running) if (s instanceof Match m) { m.watchers.remove(p.getUniqueId()); m.pov.remove(p.getUniqueId()); }
+        for (Session s : running) if (s instanceof Match m) { m.watchers.remove(p.getUniqueId()); UUID t = m.pov.remove(p.getUniqueId()); if (t != null) Match.unwatch(this, p, t, false); }
         sessions.remove(p.getUniqueId()); 
         if (!p.isOnline()) return;
         fresh(p, GameMode.ADVENTURE); p.teleport(arenas.lobby()); p.setPlayerWeather(WeatherType.DOWNFALL); // snow falls in spawn
@@ -442,10 +441,10 @@ public final class TierNationPvP extends JavaPlugin {
             case "stats" -> { Player t = a.length == 0 ? p : Bukkit.getPlayerExact(a[0]); if (t == null) { p.sendMessage(Ui.bad("That player isn't online.")); break; } p.sendMessage(Ui.line("", NamedTextColor.WHITE).append(badge(t)).append(Component.text(t.getName(), NamedTextColor.GOLD))); int shown = 0; for (String k : Kits.MODES.keySet()) { var r = rating(t, k); if (r.played() == 0) continue; shown++; p.sendMessage(Component.text(k + ": " + r.elo + " " + Elo.rank(r.elo) + ", " + r.wins + "W " + r.losses + "L", NamedTextColor.GRAY)); } if (shown == 0) p.sendMessage(Component.text("No ranked matches yet.", NamedTextColor.GRAY)); }
             case "spectate" -> {
                 if (a.length > 0 && a[0].equalsIgnoreCase("inv")) { Match wm = watching(p); Player t = wm == null ? null : wm.povOf(p); if (t == null && wm != null && a.length > 1) { Player o = Bukkit.getPlayerExact(a[1]); if (o != null && session(o) == wm) t = o; }
-                    if (t == null) p.sendMessage(Ui.bad("Watch someone's screen first: /spectate <player>")); else p.openInventory(t.getInventory()); return true; }
+                    if (t == null) p.sendMessage(Ui.bad("Watch someone's screen first: /spectate <player>")); else if (wm.pov.containsKey(p.getUniqueId())) p.sendMessage(Ui.line("Press E: your inventory is a live copy of theirs.", NamedTextColor.GRAY)); else p.openInventory(t.getInventory()); return true; }
                 Player t = a.length == 0 ? null : Bukkit.getPlayerExact(a[0]); Match was = watching(p);
                 if (was != null && t != null && session(t) == was) { was.watchScreen(p, t); p.sendMessage(spectateHelp(t)); return true; }
-                if (session(p) != null) p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); else if (t == null || !(session(t) instanceof Match)) p.sendMessage(Ui.bad("That player isn't in a match.")); else if (!p.hasPermission("tiernation.admin") && !((Match) session(t)).open(this)) p.sendMessage(Ui.bad("One of those players turned spectators off.")); else { if (was != null) { was.watchers.remove(p.getUniqueId()); was.pov.remove(p.getUniqueId()); } Match m = (Match) session(t); queue.leave(p.getUniqueId()); fresh(p, GameMode.SPECTATOR); p.teleport(t.getLocation()); m.watchers.add(p.getUniqueId()); p.sendMessage(Ui.line("Spectating " + m.watchInfo().get(1)[0] + " vs " + m.watchInfo().get(2)[0] + " (" + m.kit() + ", first to " + m.watchInfo().get(3)[1] + "). /leave to go back.", NamedTextColor.GREEN)); m.watchScreen(p, t); p.sendMessage(spectateHelp(t)); } }
+                if (session(p) != null) p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); else if (t == null || !(session(t) instanceof Match)) p.sendMessage(Ui.bad("That player isn't in a match.")); else if (!p.hasPermission("tiernation.admin") && !((Match) session(t)).open(this)) p.sendMessage(Ui.bad("One of those players turned spectators off.")); else { if (was != null) { was.watchers.remove(p.getUniqueId()); UUID ot = was.pov.remove(p.getUniqueId()); if (ot != null) Match.unwatch(this, p, ot, false); } Match m = (Match) session(t); queue.leave(p.getUniqueId()); fresh(p, GameMode.SPECTATOR); p.teleport(t.getLocation()); m.watchers.add(p.getUniqueId()); p.sendMessage(Ui.line("Spectating " + m.watchInfo().get(1)[0] + " vs " + m.watchInfo().get(2)[0] + " (" + m.kit() + ", first to " + m.watchInfo().get(3)[1] + "). /leave to go back.", NamedTextColor.GREEN)); m.watchScreen(p, t); p.sendMessage(spectateHelp(t)); } }
             case "tnkit" -> kitCommand(p, a);
             default -> { return false; }
         }

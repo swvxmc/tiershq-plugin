@@ -49,10 +49,34 @@ public final class Match implements Session {
     /** Watchers looking through a player's eyes: watcher to the player whose screen they see. Sneaking flies free again. */
     final Map<UUID, UUID> pov = new HashMap<>();
     Player povOf(Player w) { UUID t = pov.get(w.getUniqueId()); Player p = t == null ? null : Bukkit.getPlayer(t); return p != null && (p.equals(players[0]) || p.equals(players[1])) ? p : null; }
+    /** Look through t's eyes: invisible, untouchable, flying in adventure so the real hotbar, hand, hearts and hunger show, copied from t. */
     void watchScreen(Player w, Player t) {
-        pov.put(w.getUniqueId(), t.getUniqueId());
-        if (w.getWorld() != t.getWorld() || w.getLocation().distanceSquared(t.getLocation()) > 9) w.teleport(t.getLocation());
-        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (w.isOnline() && t.isOnline() && w.getGameMode() == GameMode.SPECTATOR && watchers.contains(w.getUniqueId()) && pov.containsKey(w.getUniqueId())) w.setSpectatorTarget(t); }, 2);
+        UUID old = pov.put(w.getUniqueId(), t.getUniqueId()); if (old != null && !old.equals(t.getUniqueId())) { Player o = Bukkit.getPlayer(old); if (o != null) w.showEntity(plugin, o); }
+        w.setSpectatorTarget(null); w.setGameMode(GameMode.ADVENTURE); w.setAllowFlight(true); w.setFlying(true); w.setInvulnerable(true); w.setInvisible(true); w.setCollidable(false); w.setSilent(true);
+        for (Player o : Bukkit.getOnlinePlayers()) if (o != w) o.hideEntity(plugin, w);
+        w.hideEntity(plugin, t); follow(w, t); mirror(w, t, true);
+    }
+    /** Back to the free camera (sneak), or out of the match altogether. */
+    static void unwatch(TierNationPvP plugin, Player w, UUID target, boolean freeCam) {
+        Player t = target == null ? null : Bukkit.getPlayer(target); if (t != null) w.showEntity(plugin, t);
+        for (Player o : Bukkit.getOnlinePlayers()) if (o != w) o.showEntity(plugin, w);
+        w.setInvisible(false); w.setInvulnerable(false); w.setCollidable(true); w.setSilent(false); w.getInventory().clear();
+        if (freeCam) { w.setGameMode(GameMode.SPECTATOR); w.sendActionBar(Component.text("Free camera. Click a player to see their screen again.", NamedTextColor.GRAY)); }
+    }
+    private static void follow(Player w, Player t) { w.teleport(t.getLocation(), PlayerTeleportEvent.TeleportCause.PLUGIN); }
+    private static final Material[] COOLDOWNS = {Material.ENDER_PEARL, Material.WIND_CHARGE, Material.SHIELD, Material.CHORUS_FRUIT, Material.GOLDEN_APPLE, Material.ENCHANTED_GOLDEN_APPLE, Material.MACE, Material.TRIDENT};
+    private static void mirror(Player w, Player t, boolean all) {
+        var wi = w.getInventory(); var ti = t.getInventory();
+        for (int i = 0; i < 9; i++) { var it = ti.getItem(i); if (!Objects.equals(wi.getItem(i), it)) wi.setItem(i, it == null ? null : it.clone()); }
+        if (!Objects.equals(wi.getItemInOffHand(), ti.getItemInOffHand())) wi.setItemInOffHand(ti.getItemInOffHand().clone());
+        if (wi.getHeldItemSlot() != ti.getHeldItemSlot()) wi.setHeldItemSlot(ti.getHeldItemSlot());
+        double max = w.getAttribute(org.bukkit.attribute.Attribute.MAX_HEALTH).getValue(); w.setHealth(Math.max(0.5, Math.min(max, t.getHealth()))); w.setAbsorptionAmount(t.getAbsorptionAmount());
+        w.setFoodLevel(t.getFoodLevel()); w.setSaturation(t.getSaturation());
+        if (!all) return;
+        for (int i = 9; i < 36; i++) { var it = ti.getItem(i); if (!Objects.equals(wi.getItem(i), it)) wi.setItem(i, it == null ? null : it.clone()); }
+        var armor = ti.getArmorContents(); var copy = new org.bukkit.inventory.ItemStack[armor.length]; for (int i = 0; i < armor.length; i++) copy[i] = armor[i] == null ? null : armor[i].clone(); wi.setArmorContents(copy);
+        w.setLevel(t.getLevel()); w.setExp(t.getExp());
+        for (Material m : COOLDOWNS) { int c = t.getCooldown(m); if (Math.abs(w.getCooldown(m) - c) > 2) w.setCooldown(m, c); }
     }
     /** Their hotbar (held slot in brackets), offhand and health, drawn above the watcher's hotbar. */
     static Component hud(Player t) {
@@ -134,8 +158,8 @@ public final class Match implements Session {
             if (!arena.inside(p.getLocation())) { p.setFallDistance(0); int x = i == 0 ? -10 : 10; p.teleport(arena.at(x + 0.5, ArenaShape.ground(arena.theme, x, 0) + 1, 0.5, i == 0 ? -90 : 90)); }
         }
         if (clock % 20 == 0) for (Player p : players) p.sendActionBar(scoreLine(p)); // heads and score above the hotbar
-        for (UUID id : watchers) { Player w = Bukkit.getPlayer(id); if (w == null || w.getGameMode() != GameMode.SPECTATOR) continue; Player t = povOf(w);
-            if (t != null) { if (clock % 10 == 0 && w.getSpectatorTarget() != t) watchScreen(w, t); if (clock % 2 == 0) w.sendActionBar(hud(t)); }
+        for (UUID id : watchers) { Player w = Bukkit.getPlayer(id); if (w == null) continue; Player t = povOf(w);
+            if (t != null) { if (w.getGameMode() != GameMode.ADVENTURE) watchScreen(w, t); else if (clock % 40 == 0) for (Player o : Bukkit.getOnlinePlayers()) if (o != w) o.hideEntity(plugin, w); follow(w, t); mirror(w, t, clock % 5 == 0); if (clock % 20 == 0) w.sendActionBar(scoreLine(w)); }
             else if (clock % 20 == 0) w.sendActionBar(scoreLine(w)); }
         if (clock <= 0) {
             // Time is up: whoever dealt more damage takes the round, an exact tie is replayed.
@@ -234,7 +258,7 @@ public final class Match implements Session {
     private void close() {
         state = State.OVER; clock = Integer.MAX_VALUE;
         for (Player p : players) if (plugin.session(p) == this) plugin.toLobby(p);
-        for (UUID id : Set.copyOf(watchers)) { Player w = Bukkit.getPlayer(id); if (w != null && plugin.session(w) == null && w.getGameMode() == GameMode.SPECTATOR) { w.sendMessage(Ui.line("The match is over.", NamedTextColor.GRAY)); plugin.toLobby(w); } } watchers.clear();
+        for (UUID id : Set.copyOf(watchers)) { Player w = Bukkit.getPlayer(id); if (w != null && plugin.session(w) == null && (w.getGameMode() == GameMode.SPECTATOR || pov.containsKey(id))) { w.sendMessage(Ui.line("The match is over.", NamedTextColor.GRAY)); plugin.toLobby(w); } } watchers.clear();
         plugin.ended(this); arena.release();
     }
 

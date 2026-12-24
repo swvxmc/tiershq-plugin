@@ -57,7 +57,7 @@ public final class TierNationPvP extends JavaPlugin {
 
     /** A new version waiting in plugins/update is put in by restarting, as soon as nobody is online. */
     private void updateWaiting() {
-        java.io.File[] waiting = new java.io.File(getDataFolder().getParentFile(), "update").listFiles((d, n) -> n.endsWith(".jar")); if (waiting == null || waiting.length == 0) return;
+        java.io.File plugins = getDataFolder().getParentFile(); java.io.File[] waiting = new java.io.File(plugins, "update").listFiles((d, n) -> n.endsWith(".jar") && new java.io.File(plugins, n).isFile()); // Paper only swaps in jars that replace an installed one if (waiting == null || waiting.length == 0) return;
         if (!Bukkit.getOnlinePlayers().isEmpty()) return; getLogger().info("A new version is waiting and nobody is online, so the server restarts now to put it in."); restart();
     }
     /** START.bat starts the server again when it finds restart.flag. */

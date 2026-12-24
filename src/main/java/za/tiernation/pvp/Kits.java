@@ -57,6 +57,9 @@ public final class Kits {
         mode("Bed", Material.RED_BED, "tsd", NETH + " | totem_of_undying | red_bed x7 totem_of_undying x2 / red_bed x7 totem_of_undying ender_pearl*16 / experience_bottle*64 red_bed x4 strength2 speed2 totem_of_undying ender_pearl*16 | netherite_sword:S5,U3,M1,E3,K1 red_bed ender_pearl*16 golden_apple*64 obsidian*64 " + CART_PICK + " red_bed x2 totem_of_undying");
         // LA Practice style: diamond, team wool, logs, webs, water, Strength II and Turtle Master splashes. Blue wool turns red for the red side.
         mode("Hole Fights", Material.DIAMOND_PICKAXE, "tsd", "diamond_helmet:P4,U3,M1 diamond_chestplate:P4,U3,M1 diamond_leggings:P4,U3,M1 diamond_boots:P4,U3,M1,F4 | shield:U3,M1 | diamond_sword:S5,U3,M1 turtle2 diamond_pickaxe:Y5,U3,M1 golden_apple*64 blue_wool*64 water_bucket experience_bottle*64 cobweb*64 diamond_axe:S5,Y5,U3,M1 / strength2 x4 totem_of_undying strength2 x4 / strength2 x9 | diamond_sword:S5,U3,M1 turtle2 oak_log*64 golden_apple*64 blue_wool*64 water_bucket water_bucket cobweb*64 strength2");
+        // Menus list them by weapon: sword gamemodes, then mace, axe, crystal and explosives; sub tiers stay last.
+        List<String> order = List.of("Sword", "NethPot", "Diamond Pot", "SMP", "Diamond SMP", "Money SMP", "UHC", "Mace", "Spear Mace", "Rocket Mace", "Axe", "Crystal", "Diamond Vanilla", "OGV", "Cart", "Xbow", "Speed", "Creeper", "Bed", "Hole Fights");
+        Map<String, Mode> sorted = new LinkedHashMap<>(); for (String k : order) if (MODES.containsKey(k)) sorted.put(k, MODES.get(k)); sorted.putAll(MODES); MODES.clear(); MODES.putAll(sorted);
     }
 
     /** Spears can jab, and so lunge, without waiting for the attack bar. */

@@ -64,7 +64,7 @@ public final class TeamFight implements Session {
         if (attacker instanceof Player a && !a.equals(victim)) return alive.contains(a) && !Objects.equals(team.get(a), team.get(victim));
         return true;
     }
-    @Override public void died(Player p) { if (state != State.FIGHT || !alive.remove(p)) return; Match.burst(p.getLocation()); Match.ghost(p); tell(Ui.line(p.getName() + " died. " + alive.size() + " left.", NamedTextColor.GRAY)); Ui.title(p, Component.text("You died", NamedTextColor.RED), Component.text("Spectating", NamedTextColor.GRAY), 0, 30, 8); check(); }
+    @Override public void died(Player p) { if (state != State.FIGHT || !alive.remove(p)) return; Match.burst(p.getLocation()); Match.deathSound(plugin, p.getLocation(), p.getKiller()); Match.ghost(p); tell(Ui.line(p.getName() + " died. " + alive.size() + " left.", NamedTextColor.GRAY)); Ui.title(p, Component.text("You died", NamedTextColor.RED), Component.text("Spectating", NamedTextColor.GRAY), 0, 30, 8); check(); }
     private void check() {
         Set<Integer> left = new HashSet<>(); for (Player p : alive) left.add(team.get(p));
         if (left.size() > 1) return;

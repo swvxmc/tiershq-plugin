@@ -177,6 +177,7 @@ final class Ui {
         m.put(22, toggle(Material.WIND_CHARGE, "Wind Charge Optimiser", "Your own wind charges always give the full boost", s.windBoost), c -> set.accept(() -> s.windBoost = !s.windBoost));
         m.put(23, toggle(Material.NAME_TAG, "Tier Tag", "Show your tier to others", s.tag), c -> set.accept(() -> s.tag = !s.tag));
         m.put(24, toggle(Material.PAINTING, "Side Panel", "Show the panel on the right", s.sidebar), c -> set.accept(() -> s.sidebar = !s.sidebar));
+        m.put(28, choice(Material.NOTE_BLOCK, "Death Sound", "Plays where your opponent dies when you kill them", Match.DEATH_SOUNDS[Math.floorMod(s.deathSound, Match.DEATH_SOUNDS.length)], NamedTextColor.LIGHT_PURPLE), c -> set.accept(() -> { s.deathSound = Math.floorMod(s.deathSound + (c.isRightClick() ? -1 : 1), Match.DEATH_SOUNDS.length); Match.deathSound(plugin, p.getLocation(), p); }));
         m.put(25, choice(Material.CLOCK, "Sky", "What time it looks like to you", TIME[s.time], NamedTextColor.AQUA), c -> set.accept(() -> s.time = (s.time + 1) % 3));
         m.put(26, choice(Material.SUGAR, "Spawn Speed", "How fast you walk in spawn", SPEED[s.speed], NamedTextColor.AQUA), c -> set.accept(() -> s.speed = (s.speed + 1) % 3));
         // Social

@@ -108,7 +108,7 @@ public final class Match implements Session {
     private void win(int w, String how) {
         score[w]++; lastWinner = w; state = State.BREAK; clock = 60;
         Player loser = players[1 - w];
-        burst(loser.getLocation()); ghost(loser); players[w].setFireTicks(0);
+        burst(loser.getLocation()); deathSound(plugin, loser.getLocation(), players[w]); ghost(loser); players[w].setFireTicks(0);
         if (test != null && test.ft3() && toWin < 3 && players[w].getUniqueId().equals(test.testee())) { toWin = 3; for (Player p : players) p.sendMessage(Ui.line(players[w].getName() + " won a round, so this test is now FT3.", NamedTextColor.LIGHT_PURPLE)); }
         if (score[w] >= toWin) { finish(w, false); return; } // the last round: straight to the result, then the lobby
         for (Player p : players) { boolean won = p.equals(players[w]); Ui.title(p, Ui.banner(won ? "ROUND WON" : "ROUND LOST", won ? NamedTextColor.GREEN : NamedTextColor.RED, "\u2694"), Ui.score("Score: ", score[index(p)], score[1 - index(p)], how), 2, 35, 8); }
@@ -150,6 +150,21 @@ public final class Match implements Session {
         Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline() && plugin.session(p) == null && p.getWorld().equals(arena.world()) && p.getLocation().distanceSquared(arena.at(0, 0, 0, 0)) < 300 * 300) plugin.toLobby(p); }, 60);
     }
     /** PvPHQ's death: the body bursts into dark red chunks and white bone bits with a crunch. */
+    /** Death sounds: the killer picks one in Settings; everyone nearby hears it where the player died. */
+    static final String[] DEATH_SOUNDS = {"Soul", "Thunder", "Anvil", "Wither", "Bell", "Firework", "Dragon", "Off"};
+    static void deathSound(TierNationPvP plugin, Location l, Player killer) {
+        int pick = killer == null ? 0 : Math.floorMod(plugin.settings(killer).deathSound, DEATH_SOUNDS.length); World w = l.getWorld();
+        switch (pick) {
+            case 0 -> { w.playSound(l, Sound.PARTICLE_SOUL_ESCAPE, 1.6f, 0.6f); w.playSound(l, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 0.7f); }
+            case 1 -> w.playSound(l, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 0.7f, 1.3f);
+            case 2 -> w.playSound(l, Sound.BLOCK_ANVIL_LAND, 0.8f, 0.8f);
+            case 3 -> w.playSound(l, Sound.ENTITY_WITHER_DEATH, 0.45f, 1.4f);
+            case 4 -> { w.playSound(l, Sound.BLOCK_BELL_USE, 1f, 0.8f); w.playSound(l, Sound.BLOCK_BELL_RESONATE, 0.8f, 1f); }
+            case 5 -> { w.playSound(l, Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 1f, 1f); w.playSound(l, Sound.ENTITY_FIREWORK_ROCKET_TWINKLE, 1f, 1f); }
+            case 6 -> w.playSound(l, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.5f, 1.4f);
+            default -> {}
+        }
+    }
     static void burst(Location l) { // only the soul leaving, no sound
         World w = l.getWorld(); Location c = l.clone().add(0, 1, 0);
         w.spawnParticle(Particle.SOUL, c, 40, 0.35, 0.8, 0.35, 0.06); w.spawnParticle(Particle.SOUL_FIRE_FLAME, c, 24, 0.3, 0.7, 0.3, 0.04);

@@ -62,7 +62,7 @@ public final class Ffa implements Session {
         }
         return v.safe == 0;
     }
-    @Override public void died(Player p) { Match.burst(p.getLocation()); lost(p); spawn(p); Ui.title(p, Component.text("You died", NamedTextColor.RED), Component.empty(), 0, 20, 8); }
+    @Override public void died(Player p) { Match.burst(p.getLocation()); Match.deathSound(plugin, p.getLocation(), p.getKiller()); lost(p); spawn(p); Ui.title(p, Component.text("You died", NamedTextColor.RED), Component.empty(), 0, 20, 8); }
     private void lost(Player p) {
         Fighter f = in.get(p); Player k = f.tag > 0 && f.last != null ? Bukkit.getPlayer(f.last) : null; arena.world().strikeLightningEffect(p.getLocation());
         f.deaths++; f.streak = 0; stats(p).deaths++; plugin.profiles.touch();

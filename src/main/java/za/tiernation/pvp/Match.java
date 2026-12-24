@@ -44,7 +44,7 @@ public final class Match implements Session {
     @Override public boolean active(Player p) { return state == State.FIGHT && landed[index(p)]; }
     boolean ranked() { return ranked; }
     @Override public boolean building() { return state == State.FIGHT; }
-    @Override public List<String[]> info(Player p) { return List.of(new String[]{ranked ? "ranked" : "duel", kit}, new String[]{"against", other(p).getName()}, new String[]{"score", score[index(p)] + " - " + score[1 - index(p)]}, new String[]{"first to", "" + toWin}, new String[]{"their ping", other(p).getPing() + "ms"}); }
+    @Override public List<String[]> info(Player p) { return List.of(new String[]{test != null ? "tier test" : ranked ? "ranked" : "duel", kit}, new String[]{"against", other(p).getName()}, new String[]{"score", score[index(p)] + " - " + score[1 - index(p)]}, new String[]{"first to", "" + toWin}, new String[]{"their ping", other(p).getPing() + "ms"}); }
 
     private void beginRound() {
         state = State.COUNTDOWN; clock = COUNT_SECONDS * 20; round++; Arrays.fill(dealt, 0); Arrays.fill(landed, false); Arrays.fill(thud, false); Arrays.fill(ready, false); shatter = -1; lastWinner = -1;
@@ -126,7 +126,7 @@ public final class Match implements Session {
         if (!forfeit) for (Player p : players) if (p.isOnline()) p.sendMessage(Ui.score("Final Score: ", score[index(p)], score[1 - index(p)], null));
         a.playSound(a, Sound.ITEM_GOAT_HORN_SOUND_0, 1, 1); if (b.isOnline()) b.playSound(b, Sound.ITEM_GOAT_HORN_SOUND_3, 1, 1); // winner: ponder, loser: feel
         for (Player p : players) if (p.isOnline() && plugin.session(p) == this) { ghost(p); var i = p.getInventory(); i.setItem(0, Ui.hotbar(Material.PAPER, "Requeue", (ranked ? "Ranked " : "") + kit + " again")); i.setItem(1, Ui.hotbar(Material.BARRIER, "Back to Lobby", "Go to spawn now")); i.setHeldItemSlot(0); }
-        if (ranked) { plugin.rate(a, b, kit); for (Player p : players) if (!(forfeit && p.equals(b))) plugin.requeue(p, kit); }
+        if (ranked) { plugin.rate(a, b, kit); if (test == null) for (Player p : players) if (!(forfeit && p.equals(b))) plugin.requeue(p, kit); } // no auto-requeue after a tier test
     }
     /** After dying you stay where you died and can fly around and watch, but can't touch anything. */
     static void ghost(Player p) { TierNationPvP.fresh(p, GameMode.ADVENTURE); p.setAllowFlight(true); p.setFlying(true); p.setCollidable(false); }

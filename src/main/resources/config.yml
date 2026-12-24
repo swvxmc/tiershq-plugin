@@ -53,6 +53,8 @@ tiertest:
   # How to apply. Shown to the player.
   how: "Apply in the TierNation Discord with /apply"
 ranked:
+  # Promotion games (a win would rank someone up) use the tier test brackets (Sword FT7, into HT3+ FT10...). false = always match.rounds-to-win.
+  brackets: true
   same-opponent-per-hour: 0 # 0 = no limit; set e.g. 5 to stop Elo farming against one player
   # On cracked servers ranked stays on while auth is enabled. Set this to true only if a Velocity proxy in online mode checks accounts instead.
   behind-online-mode-proxy: false

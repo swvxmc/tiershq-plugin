@@ -228,10 +228,9 @@ public final class Training implements Session {
 
     /* ---------- drills ---------- */
     /** Called on every swing: a lunge shows up as a burst of speed right after a swing with the spear. */
-    void swing() { if (mode == Mode.LUNGE_MACE && waiting) plugin.getLogger().info("[drill] lunge mace swing: active " + active(player) + " ready " + ready + " clock " + clock + " target " + (target != null && target.isValid())); if (!active(player)) return;
+    void swing() { if (!active(player)) return;
         if (waiting && mode == Mode.LUNGE_MACE && target != null && target.isValid()) { // a punch at the waiting bot starts it, even if the hit itself didn't land
             Location eye = player.getEyeLocation(); Vector to = target.getLocation().add(0, 1, 0).toVector().subtract(eye.toVector());
-            plugin.getLogger().info("[drill] lunge mace aim: dist " + String.format("%.2f", to.length()) + " dot " + String.format("%.2f", to.clone().normalize().dot(eye.getDirection())));
             if (to.length() < 4.5 && to.clone().normalize().dot(eye.getDirection()) > 0.8) { begin(); launch(); return; } } if (player.getInventory().getItemInMainHand().getType() == Material.NETHERITE_SPEAR) { swingAt = clock; swingSpeed = horizontal(); } }
     void slot() { if (active(player)) lastSwap = clock; }
     private double horizontal() { Vector v = player.getVelocity(); return Math.hypot(v.getX(), v.getZ()); }
@@ -341,7 +340,8 @@ public final class Training implements Session {
     /** Somewhere else in the room, too far to simply walk. */
     private void away() { Location you = player.getLocation(), to; int tries = 0; do { double a = random.nextDouble(Math.PI * 2), d = random.nextDouble(4, 15); to = arena.at(0.5 + Math.cos(a) * d, 1, 0.5 + Math.sin(a) * d, 0); } while (to.distance(you) < 8 + level * 2 && ++tries < 40); target.teleport(to); }
     /** The player swung at one of our targets. Runs before vanilla damage; returns true to cancel it. */
-    @Override public boolean attacked(Player p, Entity e) { if (mode == Mode.LUNGE_MACE && waiting) plugin.getLogger().info("[drill] lunge mace attacked " + e.getType() + " target " + e.equals(target));
+    @Override public boolean attacked(Player p, Entity e) {
+        if (mode == Mode.LUNGE_MACE && waiting && e.equals(target) && ready && !over) { begin(); launch(); return true; } // the punch starts it straight away
         if (e instanceof Interaction && button(p, e)) return true;
         if (e.equals(target) && waiting && ready && !over) return false; // the first hit starts the drill
         if (!e.equals(target) || !active(player)) return true;

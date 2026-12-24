@@ -198,10 +198,20 @@ public final class TierNationPvP extends JavaPlugin {
         for (var pair : queue.pairUp(now)) {
             Player a = Bukkit.getPlayer(pair.a()), b = Bukkit.getPlayer(pair.b()); String kit = pair.queue().substring(2); boolean ranked = pair.queue().startsWith("R:");
             if (a == null || b == null) { for (Player p : new Player[]{a, b}) if (p != null) queue.join(pair.queue(), p.getUniqueId(), rating(p, kit).elo, now); continue; }
-            if (!start(a, b, kit, ranked, null, Math.max(1, getConfig().getInt("match.rounds-to-win", 2)), null, null)) { waitingForArena = true; for (Player p : List.of(a, b)) queue.join(pair.queue(), p.getUniqueId(), rating(p, kit).elo, now); }
+            if (!start(a, b, kit, ranked, null, ranked && getConfig().getBoolean("ranked.brackets", true) && promoRounds(a, b, kit) > 0 ? promoRounds(a, b, kit) : Math.max(1, getConfig().getInt("match.rounds-to-win", 2)), null, null)) { waitingForArena = true; for (Player p : List.of(a, b)) queue.join(pair.queue(), p.getUniqueId(), rating(p, kit).elo, now); }
         }
     }
     /** resets: wind charge resets in a duel (null for a queue: on in ranked Spear Mace, off in unranked Spear Mace). */
+    /** Promotion games: if a win would rank either player up, the game uses the real tier test bracket
+     *  (into HT3 or higher: the high FT, below that: the eval FT). Every other ranked game is the normal length. 0 = not a promotion game. */
+    int promoRounds(Player a, Player b, String kit) {
+        var ra = rating(a, kit); var rb = rating(b, kit); int best = -1;
+        for (var x : List.of(List.of(ra, rb), List.of(rb, ra))) { var me = x.get(0); var them = x.get(1);
+            if (me.counted() < Elo.PLACEMENTS) continue; // placements aren't promotions
+            int now = Elo.RANKS.indexOf(Elo.rank(me.elo)), won = Elo.RANKS.indexOf(Elo.rank(Elo.after(me.elo, them.elo, true, me.counted())));
+            if (won > now) best = Math.max(best, won); }
+        if (best < 0) return 0; Guide.Bracket br = Guide.bracket(kit); return best >= Elo.RANKS.indexOf("HT3") ? br.high() : br.eval();
+    }
     private boolean start(Player a, Player b, String kit, boolean ranked, ArenaShape.Theme map, int rounds, Boolean resets, Match.Test test) {
         // Mace gamemodes are played on open, bumpy grass unless a duel picks another map.
         var arena = arenas.take(false, map, kit.endsWith("Mace"), Kits.sword(kit)); if (arena == null) return false;
@@ -209,6 +219,7 @@ public final class TierNationPvP extends JavaPlugin {
         if (new Random().nextBoolean()) { Player t = a; a = b; b = t; }
         Match m = new Match(this, arena, a, b, kit, ranked, rounds, resets != null ? resets : kit.equals("Spear Mace") ? Boolean.valueOf(ranked) : null, test); running.add(m);
         for (Player p : List.of(a, b)) { sessions.put(p.getUniqueId(), m); p.closeInventory(); applySettings(p); }
+        if (ranked && test == null && getConfig().getBoolean("ranked.brackets", true) && promoRounds(a, b, kit) == rounds && rounds > 0) for (Player p : List.of(a, b)) { p.sendMessage(Ui.line("\u2605 Promotion game! A win here ranks someone up, so it's the real bracket: first to " + rounds + ".", NamedTextColor.GOLD)); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.2f); }
         return true;
     }
     /** A party fight in a free arena. False when every arena is busy. */
@@ -416,7 +427,7 @@ public final class TierNationPvP extends JavaPlugin {
         Request r = requests.remove(p.getUniqueId()); Player from = r == null || r.until < System.currentTimeMillis() ? null : Bukkit.getPlayer(r.from);
         if (from == null) { p.sendMessage(Ui.bad("No open duel request.")); return; }
         if (session(p) != null || session(from) != null) { p.sendMessage(Ui.bad("One of you is already busy.")); return; }
-        if (!start(from, p, r.kit, false, r.map, r.rounds, r.resets, r.test)) p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment."));
+        if (!start(from, p, r.kit, r.test != null, r.map, r.rounds, r.resets, r.test)) /* tier tests count for Elo */ p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment."));
     }
     private void kitCommand(Player p, String[] a) {
         String kit = a.length < 2 ? null : Kits.find(String.join("", Arrays.copyOfRange(a, 1, a.length)));

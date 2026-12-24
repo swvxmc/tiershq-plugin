@@ -34,7 +34,7 @@ public final class Match implements Session {
     }
     private int index(Player p) { return p.equals(players[0]) ? 0 : 1; }
     /** A player's face as a text icon (1.21.9+ clients). */
-    static Component face(Player p) { return Component.object(net.kyori.adventure.text.object.ObjectContents.playerHead().skin(p.getPlayerProfile()).hat(true).build()); }
+    static Component face(Player p) { return Component.object(net.kyori.adventure.text.object.ObjectContents.playerHead().skin(p.getPlayerProfile()).hat(true).build()).color(NamedTextColor.WHITE).shadowColor(net.kyori.adventure.text.format.ShadowColor.none()); } // white = no tint
     /** [your head] 0 - 1 [their head], from this player's side (or red's side for spectators). */
     Component scoreLine(Player viewer) { int me = viewer != null && (viewer.equals(players[0]) || viewer.equals(players[1])) ? index(viewer) : 0;
         return face(players[me]).append(Component.text(" " + score[me], NamedTextColor.WHITE)).append(Component.text(" - ", NamedTextColor.GRAY)).append(Component.text(score[1 - me] + " ", NamedTextColor.WHITE)).append(face(players[1 - me])); }

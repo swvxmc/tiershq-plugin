@@ -28,7 +28,7 @@ import org.bukkit.util.Vector;
  *   /jail locks them in a cell for a time or for good.
  */
 final class AntiCheat implements Listener {
-    private static final class Data { double vl, reachBuffer, auraBuffer; final Deque<Long> clicks = new ArrayDeque<>(), gaps = new ArrayDeque<>(); final Deque<String> flags = new ArrayDeque<>(); double maxReach; long lastAlert, lastSecond; int maxCps, fastSeconds, evenSeconds; }
+    private static final class Data { double vl, reachBuffer, auraBuffer, aimBuffer, multiBuffer, snapBuffer, critBuffer, velBuffer, totemBuffer; UUID lastTarget; long lastHit; int popTick = -1; float lastYaw, yawDelta; final Deque<Long> clicks = new ArrayDeque<>(), gaps = new ArrayDeque<>(); final Deque<String> flags = new ArrayDeque<>(); double maxReach; long lastAlert, lastSecond; int maxCps, fastSeconds, evenSeconds; }
     private final TierNationPvP plugin; private final Map<UUID, Data> data = new HashMap<>(); private final Set<UUID> frozen = new HashSet<>(), alertsOff = new HashSet<>();
     private Location jail;
 
@@ -71,7 +71,12 @@ final class AntiCheat implements Listener {
         for (Player p : Bukkit.getOnlinePlayers()) {
             Deque<Vector> q = past.computeIfAbsent(p.getUniqueId(), k -> new ArrayDeque<>()); q.addFirst(p.getLocation().toVector()); while (q.size() > HISTORY) q.removeLast();
             lastEye.put(p.getUniqueId(), p.getEyeLocation().toVector());
+            Data d = data(p); float yaw = p.getLocation().getYaw(); d.yawDelta = Math.abs(((yaw - d.lastYaw) % 360 + 540) % 360 - 180); d.lastYaw = yaw;
+            if (d.popTick >= 0) { int since = Bukkit.getCurrentTick() - d.popTick; // AutoTotem: a fresh totem in the off hand within a tick of the pop
+                if (p.getInventory().getItemInOffHand().getType() == org.bukkit.Material.TOTEM_OF_UNDYING) { d.popTick = -1; if (since <= 1 && p.getOpenInventory().getType() == org.bukkit.event.inventory.InventoryType.CRAFTING) { if (++d.totemBuffer >= 3) { flag(p, "AutoTotem", "re-totemed " + since * 50 + " ms after a pop, " + (int) d.totemBuffer + " times", 1.5); d.totemBuffer = 1; } } else d.totemBuffer = Math.max(0, d.totemBuffer - 0.5); }
+                else if (since > 40) d.popTick = -1; }
         }
+        knockback();
     }
     @EventHandler(priority = EventPriority.MONITOR) public void teleported(PlayerTeleportEvent e) { moved.put(e.getPlayer().getUniqueId(), System.currentTimeMillis()); past.remove(e.getPlayer().getUniqueId()); }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void hit(EntityDamageByEntityEvent e) {
@@ -87,18 +92,52 @@ final class AntiCheat implements Listener {
         int back = Math.min(HISTORY - 1, ping / 50 + 3); List<BoundingBox> boxes = new ArrayList<>(); BoundingBox now0 = target.getBoundingBox();
         boxes.add(now0); Deque<Vector> q = past.get(target.getUniqueId());
         if (q != null) { int k = 0; Vector cur = target.getLocation().toVector(); for (Vector at : q) { if (k++ > back) break; boxes.add(now0.clone().shift(at.clone().subtract(cur))); } }
+        Deque<Vector> q0 = past.get(p.getUniqueId());
         List<Vector> eyes = new ArrayList<>(List.of(p.getEyeLocation().toVector())); Vector before = lastEye.get(p.getUniqueId()); if (before != null) eyes.add(before);
         double reach = Double.MAX_VALUE; Vector bestEye = eyes.get(0); BoundingBox bestBox = now0;
         for (Vector eye : eyes) for (BoundingBox b0 : boxes) { BoundingBox b = b0.clone().expand(0.1); Vector near = new Vector(Math.clamp(eye.getX(), b.getMinX(), b.getMaxX()), Math.clamp(eye.getY(), b.getMinY(), b.getMaxY()), Math.clamp(eye.getZ(), b.getMinZ(), b.getMaxZ())); double r = eye.distance(near); if (r < reach) { reach = r; bestEye = eye; bestBox = b; } }
         var range = p.getAttribute(org.bukkit.attribute.Attribute.ENTITY_INTERACTION_RANGE); double base = range != null ? range.getValue() : 3.0;
-        double allowed = Math.max(base, plugin.getConfig().getDouble("anticheat.max-reach", 3.0)) + 0.4;
+        double allowed = Math.max(base, plugin.getConfig().getDouble("anticheat.max-reach", 3.0)) + plugin.getConfig().getDouble("anticheat.reach-leeway", 0.25);
         d.maxReach = Math.max(d.maxReach, reach);
-        if (reach > allowed) { d.reachBuffer += 1 + (reach - allowed); if (d.reachBuffer >= 4) { flag(p, "Reach", String.format("%.2f blocks (lag allowed for)", reach), 1 + (reach - allowed)); d.reachBuffer = 2; } }
+        if (reach > allowed) { d.reachBuffer += 1 + (reach - allowed); if (d.reachBuffer >= 3) { flag(p, "Reach", String.format("%.2f blocks (lag allowed for)", reach), 1 + (reach - allowed)); d.reachBuffer = 2; } }
         else d.reachBuffer = Math.max(0, d.reachBuffer - 0.35);
         Vector to = bestBox.getCenter().subtract(bestEye); double angle = Math.toDegrees(p.getEyeLocation().getDirection().angle(to));
         if (reach > 2 && angle > 100) { if (++d.auraBuffer >= 4) { flag(p, "KillAura", String.format("hit something %.0f° behind where they look", angle), 1); d.auraBuffer = 1; } }
         else d.auraBuffer = Math.max(0, d.auraBuffer - 0.5);
+        // Aim: the line they're looking along should pass through the target (allowing for lag and a generous margin).
+        if (reach > 1.2) { boolean seen = false; Vector look = p.getEyeLocation().getDirection();
+            for (Vector eye : eyes) for (BoundingBox b0 : boxes) if (b0.clone().expand(0.45).rayTrace(eye, look, 6.5) != null) { seen = true; break; }
+            if (!seen) { d.aimBuffer += 1; if (d.aimBuffer >= 5) { flag(p, "KillAura", String.format("hit without aiming at the target (%.0f° off)", angle), 1); d.aimBuffer = 2; } } else d.aimBuffer = Math.max(0, d.aimBuffer - 0.25); }
+        // Multi-aura: two different targets inside 150 ms.
+        if (d.lastTarget != null && !d.lastTarget.equals(target.getUniqueId()) && now - d.lastHit < 150) { if (++d.multiBuffer >= 3) { flag(p, "KillAura", "switched between targets in under 150 ms", 1.5); d.multiBuffer = 1; } } else d.multiBuffer = Math.max(0, d.multiBuffer - 0.1);
+        d.lastTarget = target.getUniqueId(); d.lastHit = now;
+        // Aim snap: a huge turn in the tick right before almost every hit.
+        if (d.yawDelta > 50) { if (++d.snapBuffer >= 6) { flag(p, "AimBot", String.format("snapped %.0f° onto the target right before hitting", d.yawDelta), 1); d.snapBuffer = 3; } } else d.snapBuffer = Math.max(0, d.snapBuffer - 0.4);
+        // Criticals: a crit without having really left the ground (packet crits fake a tiny hop).
+        if (e.isCritical() && q0 != null) { double top = -1e9; int k2 = 0; for (Vector at : q0) { if (k2++ > 12) break; top = Math.max(top, at.getY()); }
+            double rise = top - p.getLocation().getY(); boolean ledge = !p.getLocation().clone().add(0, -0.6, 0).getBlock().isPassable();
+            if (rise < 0.12 && ledge && !p.isInWater() && !p.isClimbing()) { if (++d.critBuffer >= 4) { flag(p, "Criticals", String.format("crit with only a %.2f block hop", Math.max(0, rise)), 1); d.critBuffer = 2; } } else d.critBuffer = Math.max(0, d.critBuffer - 0.5); }
     }
+    /** Velocity: a melee hit should push a grounded player back; someone who doesn't move at all, over and over, is cancelling knockback. */
+    private record Kb(Player victim, Vector from, Vector dir, int tick) {}
+    private final List<Kb> kbs = new ArrayList<>();
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void knocked(EntityDamageByEntityEvent e) {
+        if (!enabled() || !(e.getEntity() instanceof Player v) || e.getCause() != EntityDamageEvent.DamageCause.ENTITY_ATTACK || !(e.getDamager() instanceof LivingEntity a)) return;
+        if (!v.isOnGround() || v.isBlocking() || v.isInWater() || v.isClimbing() || v.isInsideVehicle() || v.getGameMode() == GameMode.CREATIVE || plugin.session(v) == null || plugin.session(v) instanceof Training) return;
+        if (v.getLocation().getBlock().getType() == org.bukkit.Material.COBWEB || v.getPing() > 300) return;
+        Vector dir = v.getLocation().toVector().subtract(a.getLocation().toVector()).setY(0); if (dir.lengthSquared() < 1e-4) return;
+        kbs.add(new Kb(v, v.getLocation().toVector(), dir.normalize(), Bukkit.getCurrentTick()));
+    }
+    private void knockback() {
+        int now = Bukkit.getCurrentTick(), wait = 4; // ticks after the hit
+        kbs.removeIf(k -> { int lag = Math.min(8, k.victim().getPing() / 50); if (now - k.tick() < wait + lag) return false; Player v = k.victim(); if (!v.isOnline()) return true; Data d = data(v);
+            Vector at = v.getLocation().toVector(); double back = at.clone().subtract(k.from()).dot(k.dir()), up = at.getY() - k.from().getY();
+            boolean wall = !v.getLocation().clone().add(k.dir().clone().multiply(0.7)).getBlock().isPassable() || !v.getLocation().clone().add(k.dir().clone().multiply(0.7)).add(0, 1, 0).getBlock().isPassable();
+            if (wall || up > 0.2 || System.currentTimeMillis() - moved.getOrDefault(v.getUniqueId(), 0L) < 1500) return true; // walls, jump resets and teleports are fair
+            if (back < 0.05) { d.velBuffer += 1; if (d.velBuffer >= 6) { flag(v, "Velocity", String.format("took no knockback (%.2f blocks)", Math.max(0, back)), 1.5); d.velBuffer = 3; } } else d.velBuffer = Math.max(0, d.velBuffer - 0.5);
+            return true; });
+    }
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void popped(org.bukkit.event.entity.EntityResurrectEvent e) { if (e.getEntity() instanceof Player p && enabled()) data(p).popTick = Bukkit.getCurrentTick(); }
     @EventHandler public void swing(PlayerAnimationEvent e) {
         if (!enabled() || e.getAnimationType() != PlayerAnimationType.ARM_SWING) return;
         Player p = e.getPlayer(); Data d = data(p); long now = System.currentTimeMillis();
@@ -106,12 +145,12 @@ final class AntiCheat implements Listener {
         d.clicks.addLast(now); while (!d.clicks.isEmpty() && now - d.clicks.peekFirst() > 1000) d.clicks.removeFirst();
         int cps = d.clicks.size(); d.maxCps = Math.max(d.maxCps, cps);
         if (now - d.lastSecond < 1000) return; d.lastSecond = now; // judge once a second
-        int limit = plugin.getConfig().getInt("anticheat.max-cps", 26);
+        int limit = plugin.getConfig().getInt("anticheat.max-cps", 22);
         d.fastSeconds = cps > limit ? d.fastSeconds + 1 : 0;
         if (d.fastSeconds >= 3) { flag(p, "AutoClicker", cps + " clicks a second for 3 seconds", 1); d.fastSeconds = 0; }
         if (cps >= 12 && d.gaps.size() >= 30) { // a machine clicks with almost no variation
             double mean = d.gaps.stream().mapToLong(x -> x).average().orElse(0), var = d.gaps.stream().mapToDouble(x -> (x - mean) * (x - mean)).average().orElse(0);
-            if (Math.sqrt(var) < 4 && mean < 90) { if (++d.evenSeconds >= 3) { flag(p, "AutoClicker", String.format("%d cps with robot-even timing (±%.1f ms)", cps, Math.sqrt(var)), 1); d.evenSeconds = 0; } } else d.evenSeconds = 0;
+            if ((Math.sqrt(var) < 4 && mean < 90) || (Math.sqrt(var) < 11 && mean < 70)) { if (++d.evenSeconds >= 3) { flag(p, "AutoClicker", String.format("%d cps with robot-even timing (±%.1f ms)", cps, Math.sqrt(var)), 1); d.evenSeconds = 0; } } else d.evenSeconds = 0;
         }
     }
     private void flag(Player p, String check, String detail, double weight) {

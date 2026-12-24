@@ -36,9 +36,10 @@ anticheat:
   combat-ban-vl: 0
   # Staff only hear about a player once their points reach this.
   alert-vl: 2
-  # Reach on top of the 0.4 blocks and the lag that are always allowed.
+  # Reach allowed (lag is always allowed for on top), plus a small leeway.
   max-reach: 3.0
-  max-cps: 26
+  reach-leeway: 0.25
+  max-cps: 22
   # Logging out while frozen bans you.
   freeze-logout-ban: true
 # Cracked server: give players the skin of the premium account with their name, and allow /skin.

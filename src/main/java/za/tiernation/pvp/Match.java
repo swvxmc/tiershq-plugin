@@ -153,15 +153,18 @@ public final class Match implements Session {
     /** Death sounds: the killer picks one in Settings; everyone nearby hears it where the player died. */
     static final String[] DEATH_SOUNDS = {"Soul", "Thunder", "Anvil", "Wither", "Bell", "Firework", "Dragon", "Off"};
     static void deathSound(TierNationPvP plugin, Location l, Player killer) {
-        int pick = killer == null ? 0 : Math.floorMod(plugin.settings(killer).deathSound, DEATH_SOUNDS.length); World w = l.getWorld();
-        switch (pick) {
-            case 0 -> { w.playSound(l, Sound.PARTICLE_SOUL_ESCAPE, 1.6f, 0.6f); w.playSound(l, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 0.7f); }
-            case 1 -> w.playSound(l, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 0.7f, 1.3f);
-            case 2 -> w.playSound(l, Sound.BLOCK_ANVIL_LAND, 0.8f, 0.8f);
-            case 3 -> w.playSound(l, Sound.ENTITY_WITHER_DEATH, 0.45f, 1.4f);
-            case 4 -> { w.playSound(l, Sound.BLOCK_BELL_USE, 1f, 0.8f); w.playSound(l, Sound.BLOCK_BELL_RESONATE, 0.8f, 1f); }
-            case 5 -> { w.playSound(l, Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 1f, 1f); w.playSound(l, Sound.ENTITY_FIREWORK_ROCKET_TWINKLE, 1f, 1f); }
-            case 6 -> w.playSound(l, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.5f, 1.4f);
+        for (Player v : l.getWorld().getPlayers()) if (v.getLocation().distanceSquared(l) < 64 * 64) deathSound(v, l, plugin.settings(v).deathSound);
+    }
+    /** Plays one death sound to one listener (their own pick from Settings). */
+    static void deathSound(Player v, Location l, int choice) {
+        switch (Math.floorMod(choice, DEATH_SOUNDS.length)) {
+            case 0 -> { v.playSound(l, Sound.PARTICLE_SOUL_ESCAPE, 1.6f, 0.6f); v.playSound(l, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 0.7f); }
+            case 1 -> v.playSound(l, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 0.7f, 1.3f);
+            case 2 -> v.playSound(l, Sound.BLOCK_ANVIL_LAND, 0.8f, 0.8f);
+            case 3 -> v.playSound(l, Sound.ENTITY_WITHER_DEATH, 0.45f, 1.4f);
+            case 4 -> { v.playSound(l, Sound.BLOCK_BELL_USE, 1f, 0.8f); v.playSound(l, Sound.BLOCK_BELL_RESONATE, 0.8f, 1f); }
+            case 5 -> { v.playSound(l, Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 1f, 1f); v.playSound(l, Sound.ENTITY_FIREWORK_ROCKET_TWINKLE, 1f, 1f); }
+            case 6 -> v.playSound(l, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.5f, 1.4f);
             default -> {}
         }
     }

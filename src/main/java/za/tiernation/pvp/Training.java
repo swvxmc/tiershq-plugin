@@ -52,7 +52,7 @@ public final class Training implements Session {
         ELYTRA("Elytra movement", Material.ELYTRA, "Fly through the rings with your elytra and rockets");
         final String title, about; final Material icon;
         Mode(String title, Material icon, String about) { this.title = title; this.icon = icon; this.about = about; }
-        static final List<String> CATEGORIES = List.of("Sword", "Axe", "Mace", "Spear Mace", "Crystal", "UHC", "SMP", "Utility");
+        static final List<String> CATEGORIES = List.of("Sword", "Axe", "Mace", "Spear Mace", "Crystal", "UHC", "SMP");
         /** The gamemode this drill trains for, for the training menu. */
         String category() { return switch (this) { case AIM -> "Sword"; case CRITS -> "Sword"; case TRACK -> "Sword"; case MACE -> "Mace"; case TOTEM -> "Crystal"; case STUN -> "Mace"; case SHIELD -> "Axe"; case LUNGE -> "Spear Mace"; case HOTBAR -> "Utility"; case POT -> "Utility"; case RACE -> "Spear Mace"; case LUNGE_MACE -> "Spear Mace"; case DTAP -> "Spear Mace"; case BACKSTAB -> "Mace"; case WTAP, STAP, STRAFE, BLOCKHIT, COMBO, HITSELECT, JUMPRESET -> "Sword"; case AXECRIT, AXESWAP -> "Axe"; case CRYSTALPOP, CRYSTALTIME -> "Crystal"; case RODCOMBO, WEBTRAP, BLOCKTRAP -> "UHC"; case TOTEMMGMT, SMPCRIT, KBCONTROL -> "SMP"; case WINDMOVE, FALLTIME, HEIGHTCTRL, ELYTRA -> "Mace"; }; }
         boolean streak() { return this == LUNGE_MACE || this == DTAP || this == BACKSTAB; }

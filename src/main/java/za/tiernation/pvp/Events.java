@@ -190,6 +190,10 @@ final class Events implements Listener {
         if (e instanceof BlockMultiPlaceEvent multi) for (BlockState st : multi.getReplacedBlockStates()) plugin.session(e.getPlayer()).arena().remember(st.getBlock(), st.getBlockData(), true);
         else plugin.session(e.getPlayer()).arena().remember(e.getBlock(), e.getBlockReplacedState().getBlockData(), true);
         if (plugin.session(e.getPlayer()) instanceof Training t) t.placed(e.getBlock());
+        if (e.getBlock().getType() == Material.TNT && "Creeper".equals(plugin.session(e.getPlayer()).kit())) { // Creeper: TNT lights itself
+            Block b = e.getBlock(); Player p = e.getPlayer();
+            Bukkit.getScheduler().runTask(plugin, () -> { if (b.getType() != Material.TNT) return; b.setType(Material.AIR, false); b.getWorld().spawn(b.getLocation().add(0.5, 0, 0.5), TNTPrimed.class, t -> { t.setSource(p); t.setFuseTicks(plugin.getConfig().getInt("creeper.tnt-fuse-ticks", 40)); }); });
+        }
     }
     /** Crystal, cart, creeper and bed modes may dig into the floor, but never through it, into the edge or into the drop rooms. */
     private boolean diggable(ArenaWorld.Arena a, Block b) {
@@ -242,7 +246,7 @@ final class Events implements Listener {
         if (!ours(e.getLocation().getWorld()) || e.getSpawnReason() == CreatureSpawnEvent.SpawnReason.CUSTOM) return;
         if (!(e.getSpawnReason() == CreatureSpawnEvent.SpawnReason.SPAWNER_EGG && e.getEntity() instanceof Creeper) || arenaAt(e.getLocation().getBlock()) == null) { e.setCancelled(true); return; }
         // Like LA Practice: a placed creeper doesn't walk, it's lit at once and goes off about a second later.
-        Creeper c = (Creeper) e.getEntity(); c.setMaxFuseTicks(plugin.getConfig().getInt("creeper.fuse-ticks", 20)); c.setAI(false); c.setGravity(true);
+        Creeper c = (Creeper) e.getEntity(); c.setMaxFuseTicks(plugin.getConfig().getInt("creeper.fuse-ticks", 20)); Bukkit.getMobGoals().removeAllGoals(c); // stands still but still takes knockback
         Bukkit.getScheduler().runTask(plugin, () -> { if (c.isValid()) c.ignite(); });
     }
     /** No rain or thunder, ever. */

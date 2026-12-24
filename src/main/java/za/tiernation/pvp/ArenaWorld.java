@@ -36,7 +36,7 @@ public final class ArenaWorld {
     static int centreZ(int slot) { return (slot / 8) * SPACING; }
     static int slotAt(int x, int z) { int cx = Math.floorDiv(x + SPACING / 2, SPACING), cz = Math.floorDiv(z + SPACING / 2, SPACING); int s = cz * 8 + cx; return cx < 0 || cx > 7 || cz < 0 || s > RANKED_SLOTS + DOJO_SLOTS ? -1 : s; }
 
-    public Location lobby() { return SpawnData.present() ? new Location(world, SpawnData.SPAWN_X, FLOOR + 1, SpawnData.SPAWN_Z, 0, 0) : new Location(world, 0.5, FLOOR + 1, -24.5, 0, 0); }
+    public Location lobby() { return SpawnData.present() ? new Location(world, SpawnData.SPAWN_X, FLOOR + SpawnData.SPAWN_Y, SpawnData.SPAWN_Z, SpawnData.SPAWN_YAW, SpawnData.SPAWN_PITCH) : new Location(world, 0.5, FLOOR + 1, -24.5, 0, 0); }
     /** A free arena, picked at random so matches move between maps. Null when everything is busy. */
     public Arena take(boolean dojo) { return take(dojo, null, null); }
     /** A free arena for this gamemode (null kit: any training room). want: that map, if it allows the gamemode. Maps made for the gamemode come first. */

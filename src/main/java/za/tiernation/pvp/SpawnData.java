@@ -6,7 +6,11 @@ package za.tiernation.pvp;
  */
 final class SpawnData {
     /** Where things are in the Aurora Harbor build (blocks, relative to the floor). */
-    static final double SPAWN_X = 0.5, SPAWN_Z = 18.5;
+    static final double SPAWN_X = 0.5, SPAWN_Y = 3, SPAWN_Z = 0.5; // on the sea lantern in the middle (0 67 0 in game)
+    /** Facing south at the TiersHQ title, with the hosts and the portal plaza behind it. */
+    static final float SPAWN_YAW = 0, SPAWN_PITCH = -14;
+    /** Where the floating TiersHQ title sits: straight ahead of spawn, a little above eye height. */
+    static final double TITLE_X = 0.5, TITLE_Y = 6.5, TITLE_Z = 12.5;
     /** Portal fronts: x, z, and what they open. */
     static final double[][] PORTALS = {{-0.5, 68}, {-16.5, 55.5}, {16, 57}, {9, 65}, {-10, 64}};
     static final String[] PORTAL_NAMES = {"Ranked", "Casual", "Training", "FFA", "Bot Fights"};

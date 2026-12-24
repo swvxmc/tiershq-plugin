@@ -36,7 +36,7 @@ final class Lobby {
         train = host(11, 1, 20, "Training", "Drills with scores", NamedTextColor.GREEN, Material.DIAMOND_SWORD, "DIAMOND");
         bots = host(-5, 1, 25, "Bot Fights", "Four levels, four gamemodes", NamedTextColor.DARK_GREEN, Material.NETHERITE_AXE, "IRON");
         boards = host(6, 1, 25, "Leaderboards", "Top players in every gamemode", NamedTextColor.GOLD, Material.GOLDEN_HELMET, "GOLDEN");
-        text(0.5, 29, 0.5, 3.2f, Component.text("Tiers", NamedTextColor.WHITE, TextDecoration.BOLD).append(Component.text("HQ", TextColor.color(0xFF3B3B), TextDecoration.BOLD)).append(Component.text("\n" + Kits.MODES.size() + " gamemodes, ranked and casual", NamedTextColor.WHITE).decoration(TextDecoration.BOLD, false)));
+        text(SpawnData.TITLE_X, SpawnData.TITLE_Y, SpawnData.TITLE_Z, 2.4f, Component.text("Tiers", NamedTextColor.WHITE, TextDecoration.BOLD).append(Component.text("HQ", TextColor.color(0xFF3B3B), TextDecoration.BOLD)).append(Component.text("\n" + Kits.MODES.size() + " gamemodes, ranked and casual", NamedTextColor.WHITE).decoration(TextDecoration.BOLD, false)));
         for (int i = 0; i < SpawnData.PORTALS.length; i++) { double px = SpawnData.PORTALS[i][0], pz = SpawnData.PORTALS[i][1], dx = 0.5 - px, dz = 48 - pz, n = Math.hypot(dx, dz); // in front of the portal, towards the middle of the portal plaza
             text(px + dx / n * 3.5, 5.2, pz + dz / n * 3.5, 1.6f, Component.text(SpawnData.PORTAL_NAMES[i], TextColor.fromHexString(SpawnData.PORTAL_COLOURS[i]), TextDecoration.BOLD).append(Component.text("\nWalk in", NamedTextColor.GRAY).decoration(TextDecoration.BOLD, false))); }
         left = text(-15.5, 4.2, 27, 1.1f, Component.empty()); right = text(16.5, 4.2, 27, 1.1f, Component.empty()); boards();

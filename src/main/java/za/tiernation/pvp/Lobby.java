@@ -31,7 +31,7 @@ final class Lobby {
     }
     private Mannequin host(int x, String name, String about, TextColor color, Material held, String armor) { return host(x, ArenaShape.PORTAL_Z - 4, name, about, color, held, armor); }
     private Mannequin host(int x, int z, String name, String about, TextColor color, Material held, String armor) {
-        Mannequin m = world.spawn(new Location(world, x + 0.5, ArenaWorld.FLOOR + 1, z + 0.5, 180, 0), Mannequin.class, n -> {
+        Mannequin m = world.spawn(new Location(world, x + 0.5, ArenaWorld.FLOOR + 3, z + 0.5, 180, 0), Mannequin.class, n -> {
             n.setPersistent(false); n.setImmovable(true); n.setInvulnerable(true); n.customName(Component.text(name, color, TextDecoration.BOLD)); n.setCustomNameVisible(true); n.setDescription(Component.text(about, NamedTextColor.GRAY));
             String[] part = {"BOOTS", "LEGGINGS", "CHESTPLATE", "HELMET"}; n.getEquipment().setArmorContents(Arrays.stream(part).map(p -> new ItemStack(Material.valueOf(armor + "_" + p))).toArray(ItemStack[]::new)); n.getEquipment().setItemInMainHand(new ItemStack(held));
         });

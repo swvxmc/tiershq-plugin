@@ -681,11 +681,12 @@ public final class ArenaShape {
         boolean path = across <= 2 && d < HILLS;
         if (d < T2) return path ? Math.min(T1_Y, (int) (d - T1) + 1) : T1_Y;
         if (d < HILLS) return path ? Math.min(T2_Y, T1_Y + (int) (d - T2) + 1) : T2_Y;
+        if (castleGround(x, z)) return T2_Y;
         double k = Math.min(1, (d - HILLS) / 10);
         return Math.min(72, T2_Y + (int) ((d - HILLS) * 0.45 + k * noise(x, z, 9, 501) * 7) + peak(x, z));
     }
     private static String rings(int x, int y, int z, double d, double a, int across) {
-        boolean path = across <= 2 && d < HILLS;
+        boolean path = across <= 2 && d < HILLS || Math.abs(x) <= 2 && z > 0 && z <= 93;
         if (d >= CANAL_IN && d < CANAL_OUT && across > 3) { // the canal, lit from below, with ice floes and lily pads
             boolean ice = hash(x * 37 + z * 11, 520) > 0.93;
             if (y == 0) return ice ? "ICE" : "WATER";
@@ -695,7 +696,7 @@ public final class ArenaShape {
             return y == 1 && !ice && hash(x * 91 + z * 7, 522) > 0.93 ? "LILY_PAD" : null;
         }
         if (y < 0) return rock(x, y, z, d);
-        String t = tower(x, y, z); if (t != null) return t.isEmpty() ? null : t;
+        String t = tower(x, y, z); if (t == null) t = castle(x, y, z); if (t == null) t = stall(x, y, z); if (t != null) return t.isEmpty() ? null : t;
         if (d < T1) {
             if (y == 0) {
                 if (path) return across == 2 ? "POLISHED_BLACKSTONE" : "SMOOTH_QUARTZ";
@@ -717,6 +718,12 @@ public final class ArenaShape {
             if (d >= HILLS && y < h - 3) { double r = noise(x + y * 3, z - y * 2, 6, 311); return r > 0.72 ? "PACKED_ICE" : r > 0.55 ? "ANDESITE" : r > 0.42 ? "TUFF" : "STONE"; }
             return "DIRT";
         }
+        double rk = rink(x, z);
+        if (rk <= 1.3 && d > T1 + 3) { // the ice rink
+            if (y == h) return rk <= 0.82 ? "ICE" : rk <= 1 ? "PACKED_ICE" : "POLISHED_ANDESITE";
+            if (rk > 1 && Math.abs(x) > 2) { boolean lamp = hash(x * 7 + z * 13, 554) > 0.82; return y == h + 1 ? "SPRUCE_FENCE" : y == h + 2 && lamp ? "LANTERN" : null; }
+            return null;
+        }
         if (y == h) {
             if (path) return across == 2 ? "STONE_BRICKS" : "POLISHED_ANDESITE";
             if (wall) return "POLISHED_ANDESITE";
@@ -733,7 +740,7 @@ public final class ArenaShape {
             if (dy == 1 && ground(nx, nz, Math.hypot(nx, nz), Math.min(Math.abs(nx), Math.abs(nz))) > h) return "POLISHED_ANDESITE_STAIRS[facing=" + (alongX ? x > 0 ? "east" : "west" : z > 0 ? "south" : "north") + ",half=bottom]";
             return null;
         }
-        if (across == 3 && d < HILLS && Math.floorMod((int) d, 8) == 0 && !wall) return dy <= 3 ? "SPRUCE_FENCE" : dy == 4 ? "LANTERN" : null;
+        if (across == 3 && d < HILLS && Math.floorMod((int) d, 8) == 0 && !wall && rink(x, z) > 1.4) return dy <= 3 ? "SPRUCE_FENCE" : dy == 4 ? "LANTERN" : null;
         if (wall) { if (dy != 1) return null; return Math.floorMod((int) Math.floor(a * d), 9) == 0 ? "LANTERN" : hash(x * 71 + z * 13, 531) > 0.3 ? "SPRUCE_LEAVES[persistent=true]" : null; } // hedge along the top of each wall
         String s = snowman(x, y, z); if (s != null) return s;
         s = tree(x, y, z); if (s != null) return s;
@@ -771,12 +778,13 @@ public final class ArenaShape {
         return null;
     }
     /** Four watchtowers on the first terrace: stone with dark bands, warm windows, battlements and a snowy red spire. "" inside. */
-    private static String tower(int x, int y, int z) {
-        for (int[] t : TOWERS) {
-            int dx = x - t[0], dz = z - t[1]; double q = Math.hypot(dx, dz), R = 4.5; if (q > R + 1.6) continue;
-            int ly = y - T1_Y; if (ly < 1 || ly > 33) return null;
+    private static String tower(int x, int y, int z) { for (int[] t : TOWERS) { String s = towerAt(x, y, z, t[0], t[1], T1_Y, 4.5, 20); if (s != null) return s; } return null; }
+    private static String towerAt(int x, int y, int z, int tx, int tz, int base, double R, int wallH) {
+        {
+            int[] t = {tx, tz}; int dx = x - t[0], dz = z - t[1]; double q = Math.hypot(dx, dz); if (q > R + 1.6) return null;
+            int ly = y - base; if (ly < 1 || ly > wallH + 13) return null;
             double ang = Math.atan2(dz, dx), toMiddle = Math.atan2(-t[1], -t[0]), off = Math.abs(Math.atan2(Math.sin(ang - toMiddle), Math.cos(ang - toMiddle)));
-            if (ly <= 20) {
+            if (ly <= wallH) {
                 if (q > R) return ly <= 2 && q <= R + 0.9 ? off < 0.32 ? "" : "POLISHED_ANDESITE" : null; // plinth
                 if (q <= R - 1) return "";
                 if (ly <= 3 && off < 0.3) return ""; // doorway facing spawn
@@ -784,16 +792,99 @@ public final class ArenaShape {
                 if ((ly % 6 == 3 || ly % 6 == 4) && Math.abs(frac((ang + Math.PI) / (Math.PI / 2)) - 0.5) < 0.09) return "YELLOW_STAINED_GLASS";
                 double r = hash(x * 31 + y * 17 + z * 7, 534); return r < 0.18 ? "MOSSY_STONE_BRICKS" : r < 0.27 ? "CRACKED_STONE_BRICKS" : "STONE_BRICKS";
             }
-            if (ly == 21) return q <= R + 1.3 ? "POLISHED_DEEPSLATE" : null;
-            if (ly == 22 && q > R + 0.2 && q <= R + 1.3) return Math.floorMod((int) Math.floor(ang * 6), 2) == 0 ? "DEEPSLATE_BRICKS" : Math.floorMod((int) Math.floor(ang * 6), 4) == 1 ? "LANTERN" : "";
-            double rr = (R - 0.2) * (1 - (ly - 22) / 10.0);
-            if (ly >= 22 && ly <= 31 && q <= rr) return q > rr - 1.3 ? (ly - 22) % 3 == 2 ? "SNOW_BLOCK" : "RED_NETHER_BRICKS" : "";
-            if (q < 0.5 && ly == 32) return "GOLD_BLOCK";
-            if (q < 0.5 && ly == 33) return "LANTERN";
+            if (ly == wallH + 1) return q <= R + 1.3 ? "POLISHED_DEEPSLATE" : null;
+            if (ly == wallH + 2 && q > R + 0.2 && q <= R + 1.3) return Math.floorMod((int) Math.floor(ang * 6), 2) == 0 ? "DEEPSLATE_BRICKS" : Math.floorMod((int) Math.floor(ang * 6), 4) == 1 ? "LANTERN" : "";
+            double rr = (R - 0.2) * (1 - (ly - wallH - 2) / 10.0);
+            if (ly >= wallH + 2 && ly <= wallH + 11 && q <= rr) return q > rr - 1.3 ? (ly - wallH - 2) % 3 == 2 ? "SNOW_BLOCK" : "RED_NETHER_BRICKS" : "";
+            if (q < 0.5 && ly == wallH + 12) return "GOLD_BLOCK";
+            if (q < 0.5 && ly == wallH + 13) return "LANTERN";
             return "";
         }
+    }
+    /* ---------- the castle on the hill ahead of spawn, the Christmas market and the ice rink ---------- */
+    static final int CX = 28, CZ0 = 80, CZ1 = 118;
+    static boolean castleGround(int x, int z) { return Math.abs(x) <= 35 && z >= 74 && z <= 125; }
+    private static String wallStone(int x, int y, int z) { double r = hash(x * 31 + y * 17 + z * 7, 550); return r < 0.18 ? "MOSSY_STONE_BRICKS" : r < 0.27 ? "CRACKED_STONE_BRICKS" : "STONE_BRICKS"; }
+    /** "" for air inside, null when this isn't part of the castle. */
+    private static String castle(int x, int y, int z) {
+        int ax = Math.abs(x); if (ax > CX + 7 || z < CZ0 - 7 || z > CZ1 + 7) return null;
+        int ly = y - T2_Y; if (ly < 1) return null;
+        for (int sx = -1; sx <= 1; sx += 2) for (int zc : new int[]{CZ0, CZ1}) { String t = towerAt(x, y, z, sx * CX, zc, T2_Y, 4.5, 22); if (t != null) return t; }
+        String g = towerAt(x, y, z, 0, 107, T2_Y, 5.5, 36); if (g != null) return g; // the great tower, through the hall roof
+        // gatehouse: two square towers either side of the gate
+        if (ax >= 4 && ax <= 8 && z >= CZ0 - 3 && z <= CZ0 + 2) {
+            boolean shell = ax == 4 || ax == 8 || z == CZ0 - 3 || z == CZ0 + 2;
+            if (ly <= 15) return !shell ? "" : ly == 8 || ly == 15 ? "POLISHED_DEEPSLATE" : ly <= 2 ? "DEEPSLATE_BRICKS" : (ly == 11 || ly == 12) && (ax == 6 || z == CZ0 - 1) && (ax == 6 ? z == CZ0 - 3 : ax == 8) ? "YELLOW_STAINED_GLASS" : wallStone(x, y, z);
+            if (ly == 16) return shell && ((x + z) & 1) == 0 ? "DEEPSLATE_BRICKS" : shell && (ax == 4 || ax == 8) && (z == CZ0 - 3 || z == CZ0 + 2) ? "LANTERN" : null;
+            return null;
+        }
+        // the gate arch between them, with lanterns and a gold keystone
+        if (ax <= 3 && z >= CZ0 - 3 && z <= CZ0 + 2) {
+            int top = ax == 3 ? 6 : 7;
+            if (ly <= top) return ly == top && ax == 2 && z == CZ0 - 1 ? "LANTERN[hanging=true]" : "";
+            if (ly <= 13) return ly == 8 && ax == 0 ? "GOLD_BLOCK" : ly == 13 ? "POLISHED_DEEPSLATE" : wallStone(x, y, z);
+            if (ly == 14) return ((x + z) & 1) == 0 ? "DEEPSLATE_BRICKS" : null;
+            return null;
+        }
+        // curtain wall, two thick, with a walkway and battlements
+        boolean side = ax >= CX - 1 && ax <= CX && z >= CZ0 && z <= CZ1, end = (z >= CZ0 && z <= CZ0 + 1 || z >= CZ1 - 1 && z <= CZ1) && ax <= CX;
+        if (side || end) {
+            if (ly <= 10) return ly <= 2 ? "DEEPSLATE_BRICKS" : ly == 10 ? "POLISHED_ANDESITE" : wallStone(x, y, z);
+            boolean outer = side ? ax == CX : z == CZ0 || z == CZ1;
+            if (ly == 11 && outer) return ((side ? z : x) & 1) == 0 ? "STONE_BRICKS" : Math.floorMod(side ? z : x, 8) == 1 ? "LANTERN" : null;
+            return null;
+        }
+        // the great hall
+        if (ax <= 14 && z >= 92 && z <= 112) {
+            boolean edge = ax >= 13 || z <= 93 || z >= 111; int wallTop = 16; double roof = wallTop + (14.5 - ax) * 0.8;
+            if (ly <= wallTop) {
+                if (!edge) return ly == wallTop && (ax & 3) == 0 ? "DARK_OAK_LOG[axis=z]" : ly % 8 == 0 && (z & 7) == 0 ? "LANTERN[hanging=true]" : "";
+                if (z <= 93 && ax <= 2 && ly <= 5) return ly == 5 ? ax == 0 ? "GOLD_BLOCK" : "CHISELED_STONE_BRICKS" : ""; // door
+                if (ly <= 1) return "DEEPSLATE_BRICKS";
+                if (ly % 6 == 0) return "POLISHED_DEEPSLATE";
+                boolean win = ly % 6 >= 2 && ly % 6 <= 4 && (ax >= 13 ? Math.floorMod(z, 4) == 0 && z > 94 && z < 110 : (ax & 3) == 0 && ax > 2 && ax < 12);
+                if (win) return "YELLOW_STAINED_GLASS";
+                if ((ax == 14 && Math.floorMod(z, 4) == 2) || ((z == 92 || z == 112) && (ax & 3) == 2)) return "POLISHED_ANDESITE"; // buttress lines
+                return wallStone(x, y, z);
+            }
+            if (ly <= roof + 0.5) {
+                if (ly > roof - 0.6) return hash(x * 13 + z * 7, 551) > 0.45 ? "SNOW_BLOCK" : "RED_NETHER_BRICKS";
+                if (ly > roof - 1.6) return "RED_NETHER_BRICKS";
+                if (z <= 93 || z >= 111) { // gable ends, with a rose window at the front
+                    double rd = Math.hypot(x, ly - (wallTop + 5));
+                    if (z <= 93 && rd < 3.6) return rd < 1.2 ? "GOLD_BLOCK" : rd < 2.5 ? (Math.floorMod((int) Math.floor(Math.atan2(ly - wallTop - 5, x) * 4 / Math.PI), 2) == 0 ? "RED_STAINED_GLASS" : "YELLOW_STAINED_GLASS") : "CHISELED_STONE_BRICKS";
+                    return wallStone(x, y, z);
+                }
+                return "";
+            }
+            return null;
+        }
+        // courtyard: two Christmas trees by the path, lamp posts along it
+        for (int sx = -1; sx <= 1; sx += 2) { String t = xmasTree(x - sx * 16, ly, z - 86, 11, 3.6, sx + 70); if (t != null) return t; }
+        if (ax == 4 && z > CZ0 + 3 && z < 92 && Math.floorMod(z, 4) == 0) return ly <= 3 ? "SPRUCE_FENCE" : ly == 4 ? "LANTERN" : null;
         return null;
     }
+    /** Market stalls on both sides of the east and west paths on the first terrace. */
+    private static final String[] STALL_TOPS = {"RED_WOOL", "LIME_WOOL", "RED_WOOL", "LIGHT_BLUE_WOOL", "RED_WOOL", "YELLOW_WOOL"};
+    private static final String[] GOODS = {"CAKE", "LANTERN", "RED_CANDLE[candles=3,lit=true]", "PUMPKIN", "GREEN_CANDLE[candles=2,lit=true]", "DECORATED_POT", "BEEHIVE"};
+    private static String stall(int x, int y, int z) {
+        int ax = Math.abs(x), across = Math.abs(z); if (ax <= across || across < 4 || across > 8) return null;
+        int at = -1, i = 0; for (int c : new int[]{50, 56, 62}) { if (Math.abs(ax - c) <= 2) at = c; if (at < 0) i++; } if (at < 0) return null;
+        int la = ax - at, dy = y - T1_Y; if (dy < 1 || dy > 5) return null;
+        String top = STALL_TOPS[(i * 2 + (z > 0 ? 1 : 0) + (x > 0 ? 3 : 0)) % STALL_TOPS.length], stripe = Math.floorMod(la, 2) == 0 ? top : "WHITE_WOOL";
+        if (dy == 4) return across >= 4 ? stripe : null;
+        if (dy == 5) return across >= 6 && across <= 7 ? stripe : null;
+        if (across == 4) return null;
+        if (Math.abs(la) == 2 && (across == 5 || across == 8)) return "SPRUCE_LOG";
+        if (across == 8) return "SPRUCE_PLANKS";
+        if (across == 5 && dy == 1) return "STRIPPED_SPRUCE_LOG[axis=x]";
+        if (across == 5 && dy == 2) { double h = hash(x * 41 + z * 17, 552); return h > 0.35 ? GOODS[(int) (hash(x * 7 + z, 553) * GOODS.length)] : null; }
+        if (across == 7 && dy == 1 && (la & 1) == 0) return "BARREL[facing=up]";
+        return "";
+    }
+    static boolean nearStall(int x, int z) { int ax = Math.abs(x), az = Math.abs(z); if (ax <= az || az > 11) return false; for (int c : new int[]{50, 56, 62}) if (Math.abs(ax - c) <= 4) return true; return false; }
+    /** An ice rink behind spawn, on the first terrace, fenced and lit. */
+    static double rink(int x, int z) { double u = x / 13.0, v = (z + 56) / 7.0; return u * u + v * v; }
     /** Snowmen on carved pedestals round the first terrace, looking at spawn. */
     private static String snowman(int x, int y, int z) {
         for (int[] s : SNOWMEN) {
@@ -809,6 +900,7 @@ public final class ArenaShape {
     }
     private static boolean treeSpot(int tx, int tz, double td) {
         if (td < T1 + 3.5 || Math.abs(td - T2) < 3.5 || td > LOBBY_RADIUS - 3 || Math.min(Math.abs(tx), Math.abs(tz)) <= 6) return false;
+        if (Math.abs(tx) <= 40 && tz >= 68 && tz <= 130 || nearStall(tx, tz) || rink(tx, tz) < 1.8) return false;
         for (int[] t : TOWERS) if (Math.hypot(tx - t[0], tz - t[1]) < 9.5) return false;
         for (int[] s : SNOWMEN) if (Math.hypot(tx - s[0], tz - s[1]) < 5) return false;
         return true;

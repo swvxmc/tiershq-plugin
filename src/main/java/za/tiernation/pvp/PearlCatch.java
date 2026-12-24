@@ -9,11 +9,11 @@ import org.bukkit.util.Vector;
 /**
  * Pearl catching, LA Practice style: harder than our old homing catch, far easier than vanilla. The wind charge flies straight at its
  * normal speed, so you have to aim it at the pearl's path, but it only has to pass within CATCH_R of the pearl (vanilla needs the two tiny
- * hitboxes to touch). When it's already close to on target it bends a little towards the pearl (STEER per tick). The charge has to come
- * MIN_GAP ticks after the pearl and the pearl has to be MIN_DISTANCE away, so same-tick and point-blank catches don't work.
+ * hitboxes to touch). When it's already close to on target it bends a little towards the pearl (STEER per tick). A double click in the
+ * same tick works: the two fly together and the catch happens once the pearl is MIN_DISTANCE out, so you never catch onto yourself.
  */
 final class PearlCatch {
-    static final int MIN_GAP = 3, WINDOW = 14; // ticks between the pearl and the wind charge
+    static final int MIN_GAP = 0, WINDOW = 14; // ticks between the pearl and the wind charge: same-tick double clicks count
     static final double MIN_DISTANCE = 4, MAX_UP = 0.65; // the pearl must be this far from you when it is caught; after it you rise a little, hang, then fall
     static final double SAME_LINE = Math.toRadians(35); // wider than the old 28: aim now matters through the flight instead
     static final double CATCH_R = 1.2, STEER = Math.toRadians(3), STEER_CONE = Math.toRadians(20);

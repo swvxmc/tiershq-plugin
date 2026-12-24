@@ -7,14 +7,16 @@ import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.util.Vector;
 
 /**
- * Pearl catching made forgiving. Throw a pearl, then a wind charge along the same line quickly enough, and the
- * wind charge finds the pearl even if you never moved your crosshair. When it reaches it you teleport to the pearl, mid-air. Each pearl can be caught once, and pearls
- * keep their normal one second cooldown, so it can't be spammed.
+ * Pearl catching, LA Practice style: harder than our old homing catch, far easier than vanilla. The wind charge flies straight at its
+ * normal speed, so you have to aim it at the pearl's path, but it only has to pass within CATCH_R of the pearl (vanilla needs the two tiny
+ * hitboxes to touch). When it's already close to on target it bends a little towards the pearl (STEER per tick). The charge has to come
+ * MIN_GAP ticks after the pearl and the pearl has to be MIN_DISTANCE away, so same-tick and point-blank catches don't work.
  */
 final class PearlCatch {
-    static final int MIN_GAP = 0, WINDOW = 16; // ticks between the pearl and the wind charge
-    static final double MIN_DISTANCE = 5, MAX_UP = 0.65; // like LA Practice: you keep rising a little after the catch, then hang and fall // the pearl must be this far from you when it is caught
-    static final double SAME_LINE = Math.toRadians(28);
+    static final int MIN_GAP = 3, WINDOW = 14; // ticks between the pearl and the wind charge
+    static final double MIN_DISTANCE = 4, MAX_UP = 0.65; // the pearl must be this far from you when it is caught; after it you rise a little, hang, then fall
+    static final double SAME_LINE = Math.toRadians(35); // wider than the old 28: aim now matters through the flight instead
+    static final double CATCH_R = 1.2, STEER = Math.toRadians(3), STEER_CONE = Math.toRadians(20);
     private record Thrown(EnderPearl pearl, Vector aim, long tick) {}
     private final TierNationPvP plugin; private final Map<UUID, Thrown> pearls = new HashMap<>(); private long now;
     PearlCatch(TierNationPvP plugin) { this.plugin = plugin; Bukkit.getScheduler().runTaskTimer(plugin, () -> now++, 1, 1); }
@@ -27,11 +29,16 @@ final class PearlCatch {
         pearls.remove(p.getUniqueId()); // one catch per pearl
         EnderPearl pearl = t.pearl;
         new BukkitRunnable() {
-            int life = 0;
+            int life = 0; Vector lastCharge = charge.getLocation().toVector(), lastPearl = pearl.getLocation().toVector();
             @Override public void run() {
-                if (!charge.isValid() || !pearl.isValid() || ++life > 50) { cancel(); return; }
-                Vector gap = pearl.getLocation().toVector().subtract(charge.getLocation().toVector()); double d = gap.length();
-                if (d < 2.0 && pearl.getLocation().distance(p.getLocation()) >= MIN_DISTANCE) {
+                if (!charge.isValid() || !pearl.isValid() || ++life > 60) { cancel(); return; }
+                Vector nowCharge = charge.getLocation().toVector(), nowPearl = pearl.getLocation().toVector();
+                // Closest the two came this tick (both moved, so check along the way, not just where they ended up).
+                double closest = Double.MAX_VALUE;
+                for (int k = 0; k <= 4; k++) { double f = k / 4.0; Vector c = lastCharge.clone().multiply(1 - f).add(nowCharge.clone().multiply(f)), q = lastPearl.clone().multiply(1 - f).add(nowPearl.clone().multiply(f)); closest = Math.min(closest, c.distance(q)); }
+                lastCharge = nowCharge; lastPearl = nowPearl;
+                Vector gap = nowPearl.clone().subtract(nowCharge); double d = gap.length();
+                if (closest <= CATCH_R && pearl.getLocation().distance(p.getLocation()) >= MIN_DISTANCE) {
                     // Caught: you go to the pearl right where it is, mid-air, as if it had landed there, and the wind charge bursts on the spot.
                     Vector carry = pearl.getVelocity().clone(); Vector flat = carry.clone().setY(0); if (flat.length() > 1.2) flat.normalize().multiply(1.2); carry = flat.setY(carry.getY());
                     // Where the pearl is on your screen: one tick on from where the server last moved it, unless that is inside a block.
@@ -50,8 +57,9 @@ final class PearlCatch {
                     }
                     cancel(); return;
                 }
-                // Always faster than the pearl, so it catches up on steep and diagonal throws too.
-                double speed = Math.max(pearl.getVelocity().length() + 0.9, 2.2); charge.setVelocity(gap.multiply(Math.min(speed, d) / d));
+                // A little aim help: only when it's already heading close to the pearl, and only a few degrees a tick. Speed stays the charge's own.
+                Vector v = charge.getVelocity(); double speed = v.length();
+                if (speed > 0.01 && d > 0.01) { double off = v.angle(gap); if (off > 0.0001 && off < STEER_CONE) { double turn = Math.min(off, STEER) / off; Vector dir = v.clone().normalize(), want = gap.clone().normalize(); charge.setVelocity(dir.multiply(1 - turn).add(want.multiply(turn)).normalize().multiply(speed)); } }
             }
         }.runTaskTimer(plugin, 1, 1);
     }

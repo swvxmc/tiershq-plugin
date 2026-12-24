@@ -68,19 +68,19 @@ public final class TeamFight implements Session {
     private void check() {
         Set<Integer> left = new HashSet<>(); for (Player p : alive) left.add(team.get(p));
         if (left.size() > 1) return;
-        state = State.OVER; clock = 20 * 10;
+        state = State.OVER; clock = 20 * 3;
         Integer won = left.isEmpty() ? null : left.iterator().next();
         String who = won == null ? "Nobody" : teams.size() == 2 ? (won == 0 ? "Red team" : "Blue team") : teams.get(won).get(0).getName();
         for (Player p : here()) {
             boolean w = won != null && won.equals(team.get(p));
             Ui.title(p, Ui.banner(w ? "VICTORY" : "DEFEAT", w ? NamedTextColor.GOLD : NamedTextColor.RED, w ? "★" : "☠"), Component.text(who + " won", NamedTextColor.WHITE), 2, 60, 8);
             p.playSound(p, w ? Sound.ITEM_GOAT_HORN_SOUND_0 : Sound.ITEM_GOAT_HORN_SOUND_3, 1, 1);
-            Match.ghost(p); p.getInventory().setItem(8, Ui.hotbar(Material.RED_DYE, "Back to Lobby", "Go to spawn now"));
+            Match.ghost(p); p.getInventory().setItem(1, Ui.hotbar(Material.BARRIER, "Back to Lobby", "Go to spawn now"));
         }
         tell(Ui.line(who + " won the " + name + ".", NamedTextColor.GOLD));
     }
     @Override public boolean over() { return state == State.OVER; }
-    @Override public void button(Player p, Material m) { if (state == State.OVER && plugin.session(p) == this && m == Material.RED_DYE) plugin.toLobby(p); }
+    @Override public void button(Player p, Material m) { if (state == State.OVER && plugin.session(p) == this && m == Material.BARRIER) plugin.toLobby(p); }
     @Override public void left(Player p) {
         if (state == State.FIGHT && alive.remove(p)) { tell(Ui.line(p.getName() + " left. " + alive.size() + " left.", NamedTextColor.GRAY)); check(); }
         plugin.toLobby(p);

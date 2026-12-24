@@ -54,8 +54,9 @@ final class Boards {
     private List<Component> lines(Player p, int fighting, int queued) {
         List<Component> l = new ArrayList<>(); Session s = plugin.session(p);
         l.add(Component.text(LocalDate.now(ZoneId.of("Africa/Johannesburg")).format(DATE), DIM));
-        if (s != null && !s.info(p).isEmpty()) {
-            List<String[]> info = s.info(p); l.add(head(cap(info.get(0)[0]) + " " + info.get(0)[1], NamedTextColor.RED));
+        Match watched = s == null ? plugin.watching(p) : null;
+        if (s != null && !s.info(p).isEmpty() || watched != null) {
+            List<String[]> info = watched != null ? watched.watchInfo() : s.info(p); l.add(head(cap(info.get(0)[0]) + " " + info.get(0)[1], NamedTextColor.RED));
             for (int i = 1; i < info.size(); i++) l.add(row(cap(info.get(i)[0]), info.get(i)[1]));
             l.add(row("Ping", ping(p.getPing())));
         } else {

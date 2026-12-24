@@ -35,6 +35,9 @@ public final class Match implements Session {
     private int index(Player p) { return p.equals(players[0]) ? 0 : 1; }
     private Player other(Player p) { return players[1 - index(p)]; }
     Player[] players() { return players; }
+    /** People watching with /spectate: they see the score, and go back to spawn when it ends. */
+    final Set<UUID> watchers = new HashSet<>();
+    List<String[]> watchInfo() { return List.of(new String[]{"spectating", kit}, new String[]{players[0].getName(), "" + score[0]}, new String[]{players[1].getName(), "" + score[1]}, new String[]{"first to", "" + toWin}); }
     boolean open(TierNationPvP plugin) { return plugin.settings(players[0]).spectators && plugin.settings(players[1]).spectators; }
     @Override public ArenaWorld.Arena arena() { return arena; }
     @Override public String kit() { return kit; }
@@ -113,7 +116,7 @@ public final class Match implements Session {
 
     private void finish(int w, boolean forfeit) {
         if (state == State.OVER) return;
-        state = State.OVER; clock = 20 * 12;
+        state = State.OVER; clock = 20 * 3; // three seconds to pick, then everyone goes to spawn
         Player a = players[w], b = players[1 - w];
         String result = Math.max(score[0], score[1]) + "-" + Math.min(score[0], score[1]);
         if (forfeit) result = "forfeit";
@@ -121,8 +124,8 @@ public final class Match implements Session {
         Ui.title(a, Ui.banner("VICTORY", NamedTextColor.GOLD, "\u2605"), forfeit ? Component.text("They left · Teleporting to lobby...", NamedTextColor.GRAY) : away, 2, 50, 8);
         if (b.isOnline()) Ui.title(b, Ui.banner("DEFEAT", NamedTextColor.RED, "\u2620"), forfeit ? Component.text("You left", NamedTextColor.GRAY) : away, 2, 50, 8);
         if (!forfeit) for (Player p : players) if (p.isOnline()) p.sendMessage(Ui.score("Final Score: ", score[index(p)], score[1 - index(p)], null));
-        a.playSound(a, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1, 1); a.playSound(a, Sound.ITEM_GOAT_HORN_SOUND_0, 1, 1); if (b.isOnline()) b.playSound(b, Sound.ITEM_GOAT_HORN_SOUND_3, 1, 1); // winner: ponder, loser: feel
-        for (Player p : players) if (p.isOnline() && plugin.session(p) == this) { ghost(p); var i = p.getInventory(); i.setItem(0, Ui.hotbar(Material.LIME_DYE, "Requeue", (ranked ? "Ranked " : "") + kit + " again")); i.setItem(8, Ui.hotbar(Material.RED_DYE, "Back to Lobby", "Go to spawn now")); i.setHeldItemSlot(0); }
+        a.playSound(a, Sound.ITEM_GOAT_HORN_SOUND_0, 1, 1); if (b.isOnline()) b.playSound(b, Sound.ITEM_GOAT_HORN_SOUND_3, 1, 1); // winner: ponder, loser: feel
+        for (Player p : players) if (p.isOnline() && plugin.session(p) == this) { ghost(p); var i = p.getInventory(); i.setItem(0, Ui.hotbar(Material.PAPER, "Requeue", (ranked ? "Ranked " : "") + kit + " again")); i.setItem(1, Ui.hotbar(Material.BARRIER, "Back to Lobby", "Go to spawn now")); i.setHeldItemSlot(0); }
         if (ranked) { plugin.rate(a, b, kit); for (Player p : players) if (!(forfeit && p.equals(b))) plugin.requeue(p, kit); }
     }
     /** After dying you stay where you died and can fly around and watch, but can't touch anything. */
@@ -138,24 +141,21 @@ public final class Match implements Session {
     /** The Requeue and Back to Lobby buttons after a match. */
     @Override public void button(Player p, Material m) {
         if (state != State.OVER || plugin.session(p) != this) return;
-        plugin.noRequeue(p); plugin.toLobby(p);
-        if (m == Material.LIME_DYE) plugin.join(p, kit, ranked);
+        plugin.noRequeue(p);
+        if (m != Material.PAPER) { plugin.toLobby(p); return; }
+        // Requeue: wait right here; if no match turns up within three seconds, off to spawn (still queued).
+        plugin.detach(p); plugin.join(p, kit, ranked);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline() && plugin.session(p) == null && p.getWorld().equals(arena.world()) && p.getLocation().distanceSquared(arena.at(0, 0, 0, 0)) < 300 * 300) plugin.toLobby(p); }, 60);
     }
     /** PvPHQ's death: the body bursts into dark red chunks and white bone bits with a crunch. */
-    static void burst(Location l) {
+    static void burst(Location l) { // only the soul leaving, no sound
         World w = l.getWorld(); Location c = l.clone().add(0, 1, 0);
-        w.spawnParticle(Particle.ITEM, c, 34, 0.3, 0.5, 0.3, 0.32, new org.bukkit.inventory.ItemStack(Material.NETHER_WART_BLOCK));
-        w.spawnParticle(Particle.ITEM, c, 26, 0.3, 0.5, 0.3, 0.3, new org.bukkit.inventory.ItemStack(Material.BROWN_MUSHROOM_BLOCK));
-        w.spawnParticle(Particle.ITEM, c, 22, 0.3, 0.4, 0.3, 0.22, new org.bukkit.inventory.ItemStack(Material.BONE));
-        w.spawnParticle(Particle.BLOCK, c, 60, 0.4, 0.6, 0.4, 0.2, Material.REDSTONE_BLOCK.createBlockData());
-        w.spawnParticle(Particle.DUST, c, 40, 0.5, 0.7, 0.5, 0, new Particle.DustOptions(Color.fromRGB(120, 10, 10), 1.6f));
-        w.spawnParticle(Particle.SOUL, c, 22, 0.35, 0.7, 0.35, 0.05); w.spawnParticle(Particle.SOUL_FIRE_FLAME, c, 14, 0.3, 0.6, 0.3, 0.03); // the soul leaving
-        w.playSound(c, Sound.PARTICLE_SOUL_ESCAPE, 1.6f, 0.9f);
-        w.playSound(c, Sound.BLOCK_BONE_BLOCK_BREAK, 1.4f, 0.8f); w.playSound(c, Sound.ENTITY_PLAYER_DEATH, 1f, 0.9f); w.playSound(c, Sound.BLOCK_SLIME_BLOCK_BREAK, 1f, 0.6f);
+        w.spawnParticle(Particle.SOUL, c, 40, 0.35, 0.8, 0.35, 0.06); w.spawnParticle(Particle.SOUL_FIRE_FLAME, c, 24, 0.3, 0.7, 0.3, 0.04);
     }
     private void close() {
         state = State.OVER; clock = Integer.MAX_VALUE;
         for (Player p : players) if (plugin.session(p) == this) plugin.toLobby(p);
+        for (UUID id : Set.copyOf(watchers)) { Player w = Bukkit.getPlayer(id); if (w != null && plugin.session(w) == null && w.getGameMode() == GameMode.SPECTATOR) { w.sendMessage(Ui.line("The match is over.", NamedTextColor.GRAY)); plugin.toLobby(w); } } watchers.clear();
         plugin.ended(this); arena.release();
     }
 

@@ -57,8 +57,7 @@ final class Ui {
         for (int i = 0; i <= steps; i++) { int k = i; Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!p.isOnline()) return; double t = 1 - Math.pow(1 - k / (double) steps, 3); int now = from + (int) Math.round(diff * t);
             Component bar = Component.text(kit + " Elo  ", NamedTextColor.GRAY).append(Component.text(now, k == steps ? (up ? NamedTextColor.GREEN : NamedTextColor.RED) : NamedTextColor.WHITE, TextDecoration.BOLD)).append(Component.text("  " + (up ? "+" : "") + (int) Math.round(diff * t), up ? NamedTextColor.GREEN : NamedTextColor.RED));
-            p.sendActionBar(bar); if (k % 2 == 0 && k < steps) p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 0.5f, up ? 1.2f + k * 0.03f : 1.4f - k * 0.03f);
-            if (k == steps) p.playSound(p, up ? Sound.ENTITY_PLAYER_LEVELUP : Sound.BLOCK_NOTE_BLOCK_BASS, 0.7f, up ? 1.5f : 0.7f);
+            p.sendActionBar(bar);
         }, 20 + i * 2L); }
         Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) p.sendActionBar(Component.text(kit + " Elo  ", NamedTextColor.GRAY).append(Component.text(to, up ? NamedTextColor.GREEN : NamedTextColor.RED, TextDecoration.BOLD)).append(Component.text("  " + (up ? "+" : "") + diff, up ? NamedTextColor.GREEN : NamedTextColor.RED))); }, 20 + steps * 2L + 30);
     }

@@ -500,7 +500,7 @@ public final class TierNationPvP extends JavaPlugin {
             default -> p.sendMessage(Ui.bad("/tnkit <load|save|reset> <kit>"));
         } } catch (java.io.IOException e) { p.sendMessage(Ui.bad("Could not save the kit. Check the console.")); getLogger().log(java.util.logging.Level.WARNING, "Saving kit failed", e); }
     }
-    private void roleCommand(CommandSender s, String[] a) {
+    void roleCommand(CommandSender s, String[] a) {
         Role r = a.length < 2 ? null : Role.of(a[1]); boolean none = a.length > 1 && a[1].equalsIgnoreCase("none"); Player t = a.length == 0 ? null : Bukkit.getPlayerExact(a[0]);
         if (a.length < 2 || r == null && !none) { s.sendMessage(Ui.bad("/role <player> <" + String.join("|", Arrays.stream(Role.values()).map(Role::id).toList()) + "|none>")); return; }
         UUID id = t != null ? t.getUniqueId() : profiles.find(a[0]); if (id == null) { s.sendMessage(Ui.bad(a[0] + " has never joined this server.")); return; }

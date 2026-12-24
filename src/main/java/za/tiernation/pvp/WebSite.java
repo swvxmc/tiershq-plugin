@@ -94,9 +94,40 @@ final class WebSite {
         players = ps;
     }
 
+    /**
+     * For the TiersHQ Discord bot on the relay, behind a long secret from bot-secret.txt (wrong secret: a plain 404, after a pause).
+     * GET  /bot/SECRET/file/NAME   one of the bot's files from plugins/TierNationPvP/bot (setup.sh, bundle.tgz, version), or "token" = discord-token.txt
+     * GET  /bot/SECRET/role?name=X&role=media|vip|booster|tester|none   sets an in-game rank
+     * GET  /bot/SECRET/online?name=X   whether a player is online (tournament check-ins)
+     */
+    private String botSecret() { try { return java.nio.file.Files.readString(plugin.getDataFolder().toPath().resolve("bot-secret.txt")).trim(); } catch (IOException e) { return null; } }
+    private void bot(HttpExchange x, String path, String q) throws IOException {
+        String[] part = path.split("/"); String secret = botSecret();
+        if (secret == null || secret.length() < 24 || part.length < 4 || !java.security.MessageDigest.isEqual(secret.getBytes(StandardCharsets.UTF_8), part[2].getBytes(StandardCharsets.UTF_8))) {
+            try { Thread.sleep(400); } catch (InterruptedException ignored) {} send(x, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8)); return; }
+        var dir = plugin.getDataFolder().toPath();
+        switch (part[3]) {
+            case "file" -> {
+                String name = part.length > 4 ? part[4] : "";
+                var file = switch (name) { case "token" -> dir.resolve("discord-token.txt"); case "setup.sh", "bundle.tgz", "version" -> dir.resolve("bot").resolve(name); default -> null; };
+                if (file == null || !java.nio.file.Files.isRegularFile(file)) { send(x, 404, "text/plain", "Missing".getBytes(StandardCharsets.UTF_8)); return; }
+                send(x, 200, name.equals("bundle.tgz") ? "application/gzip" : "text/plain", java.nio.file.Files.readAllBytes(file));
+            }
+            case "role" -> {
+                String name = param(q, "name"), role = param(q, "role");
+                if (name.isEmpty() || !Set.of("media", "vip", "booster", "tester", "none").contains(role)) { send(x, 400, "text/plain", "Bad request".getBytes(StandardCharsets.UTF_8)); return; } // the bot can't hand out or take away staff ranks
+                Bukkit.getScheduler().runTask(plugin, () -> { UUID id = plugin.profiles.find(name); String now = id == null ? null : plugin.profiles.of(id, null).role;
+                    if (now != null && Set.of("owner", "admin", "staff").contains(now)) return; plugin.roleCommand(Bukkit.getConsoleSender(), new String[]{name, role}); });
+                json(x, "{\"ok\":true}");
+            }
+            case "online" -> { String name = param(q, "name"); json(x, "{\"online\":" + (Bukkit.getPlayerExact(name) != null) + "}"); }
+            default -> send(x, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8));
+        }
+    }
     private void handle(HttpExchange x) throws IOException {
         try (x) {
             String path = x.getRequestURI().getPath(), q = Optional.ofNullable(x.getRequestURI().getRawQuery()).orElse("");
+            if (path.startsWith("/bot/")) { bot(x, path, q); return; }
             switch (path) {
                 case "/", "/index.html" -> send(x, 200, "text/html; charset=utf-8", resource("web/index.html"));
                 case "/logo.png" -> send(x, 200, "image/png", resource("web/logo.png"));

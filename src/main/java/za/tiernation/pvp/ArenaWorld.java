@@ -16,7 +16,7 @@ public final class ArenaWorld {
     private final BitSet used = new BitSet(); private final Random random = new Random();
 
     /** Raise this whenever the shapes change, so old saved chunks are never mixed with new maps. */
-    private static final int MAPS = 18;
+    private static final int MAPS = 19;
 
     public ArenaWorld(String name) {
         world = new WorldCreator(name + "_v" + MAPS).generator(new Generator()).generateStructures(false).createWorld();
@@ -148,7 +148,7 @@ public final class ArenaWorld {
             if (slot < 0) return;
             Theme theme = theme(slot); int ox = chunkX * 16 - centreX(slot), oz = chunkZ * 16 - centreZ(slot), r = theme == Theme.STADIUM ? ArenaShape.STADIUM_OUTER : ArenaShape.radius(theme) + 4;
             if (Math.abs(ox + 8) > r + 8 || Math.abs(oz + 8) > r + 8) return;
-            int top = theme == Theme.LOBBY ? Math.max(ArenaShape.MAX_Y, SpawnData.top()) : ArenaShape.MAX_Y;
+            int top = theme == Theme.LOBBY ? Math.max(ArenaShape.MAX_Y, SpawnData.top()) : theme == Theme.ROYAL ? Math.max(ArenaShape.MAX_Y, BuildData.ROYAL.top()) : ArenaShape.MAX_Y;
             for (int bx = 0; bx < 16; bx++) for (int bz = 0; bz < 16; bz++) for (int y = ArenaShape.MIN_Y; y <= top; y++) {
                 String name = ArenaShape.block(theme, ox + bx, y, oz + bz);
                 if (name == null) continue;

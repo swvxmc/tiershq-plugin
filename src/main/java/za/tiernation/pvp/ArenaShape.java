@@ -10,7 +10,7 @@ import java.util.List;
  */
 public final class ArenaShape {
     public enum Theme {
-        COLOSSEUM("Sunfall Colosseum"), FROST("Frosthold"), FORGE("Ember Forge"), GROVE("Verdant Ruins"), SKY("Skybreak Citadel"), MEADOW("Rolling Meadow"), DOWNS("Windy Downs"), STADIUM("Contour Stadium"), COURT("Sandstone Court"), GARDEN("Blossom Court"), HALL("Deepslate Hall"), ROYAL("Royal Arena"),
+        COLOSSEUM("Sunfall Colosseum"), FROST("Frosthold"), FORGE("Ember Forge"), GROVE("Verdant Ruins"), SKY("Skybreak Citadel"), MEADOW("Rolling Meadow"), DOWNS("Windy Downs"), STADIUM("Contour Stadium"), COURT("Sandstone Court"), GARDEN("Blossom Court"), HALL("Deepslate Hall"), ROYAL("Aurora Square"),
         DOJO("Training Dojo"), LOBBY("Lobby");
         public final String title;
         Theme(String title) { this.title = title; }
@@ -52,14 +52,15 @@ public final class ArenaShape {
     /** True for a block that belongs to a drop room (it vanishes once both players have dropped). */
     public static boolean isPod(Theme t, int x, int y, int z) { return t.ordinal() < Theme.RANKED_COUNT && pod(t, x, y, z) != null; }
 
-    public static int radius(Theme t) { return t == Theme.DOJO ? SMALL_RADIUS : t == Theme.LOBBY ? LOBBY_RADIUS : t.grass() ? GRASS_RADIUS : t.sword() ? SWORD_RADIUS : RADIUS; }
+    public static int radius(Theme t) { if (t == Theme.ROYAL && BuildData.ROYAL.present()) return BuildData.ROYAL.reach(); return t == Theme.DOJO ? SMALL_RADIUS : t == Theme.LOBBY ? LOBBY_RADIUS : t.grass() ? GRASS_RADIUS : t.sword() ? SWORD_RADIUS : RADIUS; }
     /** Playable radius of the small sword arenas (about 68 blocks across). */
     public static final int SWORD_RADIUS = 34;
 
     /** Block name at a local position, or null for air. */
     public static String block(Theme t, int x, int y, int z) {
         if (t == Theme.LOBBY && SpawnData.present()) return y < MIN_Y ? null : SpawnData.at(x, y, z); // a hand-built spawn replaces the generated one
-        if (y < MIN_Y || y > MAX_Y) return null;
+        boolean built = t == Theme.ROYAL && BuildData.ROYAL.present();
+        if (y < MIN_Y || y > (built ? BuildData.ROYAL.top() : MAX_Y)) return null;
         int r = radius(t);
         double d = Math.sqrt((double) x * x + (double) z * z);
         if (d > (t == Theme.STADIUM ? STADIUM_OUTER : r + 3)) return null;
@@ -77,7 +78,7 @@ public final class ArenaShape {
             case DOWNS -> meadow(x, y, z, d, 181);
             case STADIUM -> stadium(x, y, z, d);
             case COURT, GARDEN, HALL -> court(t, x, y, z, d);
-            case ROYAL -> royal(x, y, z, d);
+            case ROYAL -> built ? BuildData.ROYAL.at(x, y, z) : royal(x, y, z, d);
             case DOJO -> dojo(x, y, z, d);
             case LOBBY -> lobby(x, y, z, d);
         };

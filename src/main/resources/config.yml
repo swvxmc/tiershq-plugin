@@ -53,7 +53,7 @@ tiertest:
   # How to apply. Shown to the player.
   how: "Apply in the TierNation Discord with /apply"
 ranked:
-  same-opponent-per-hour: 5
+  same-opponent-per-hour: 0 # 0 = no limit; set e.g. 5 to stop Elo farming against one player
   # On cracked servers ranked stays on while auth is enabled. Set this to true only if a Velocity proxy in online mode checks accounts instead.
   behind-online-mode-proxy: false
 

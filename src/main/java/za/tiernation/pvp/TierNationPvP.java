@@ -243,7 +243,8 @@ public final class TierNationPvP extends JavaPlugin {
         long now = System.currentTimeMillis(); String a = winner.getUniqueId().toString(), b = loser.getUniqueId().toString();
         ratedPairs.values().removeIf(times -> { times.removeIf(t -> now - t > 3_600_000); return times.isEmpty(); });
         List<Long> times = ratedPairs.computeIfAbsent(kit + (a.compareTo(b) < 0 ? a + b : b + a), k -> new ArrayList<>());
-        if (times.size() >= getConfig().getInt("ranked.same-opponent-per-hour", 5)) { for (Player p : List.of(winner, loser)) p.sendMessage(Ui.line("You two have played a lot this hour, so this one didn't change Elo.", NamedTextColor.YELLOW)); return; }
+        int cap = getConfig().getInt("ranked.same-opponent-per-hour", 0); // 0 = no limit (staff check for Elo farming by hand)
+        if (cap > 0 && times.size() >= cap) { for (Player p : List.of(winner, loser)) p.sendMessage(Ui.line("You two have played a lot this hour, so this one didn't change Elo.", NamedTextColor.YELLOW)); return; }
         times.add(now);
         var w = rating(winner, kit); var l = rating(loser, kit); int we = w.elo, le = l.elo;
         w.elo = Elo.after(we, le, true, w.counted()); l.elo = Elo.after(le, we, false, l.counted());

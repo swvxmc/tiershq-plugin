@@ -37,7 +37,7 @@ final class Events implements Listener {
     /* ---------- fighting ---------- */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true) public void damage(EntityDamageEvent e) {
         if (!ours(e.getEntity().getWorld())) return;
-        Entity attacker = e instanceof EntityDamageByEntityEvent by ? source(by.getDamager()) : null;
+        Entity attacker = e instanceof EntityDamageByEntityEvent by ? (by.getDamager() instanceof EnderCrystal && by.getDamageSource().getCausingEntity() != null ? by.getDamageSource().getCausingEntity() : source(by.getDamager())) : null; // a crystal counts as whoever blew it
         if (e.getEntity() instanceof Player victim) { Session s = plugin.session(victim); if (s == null || !s.damage(victim, e, attacker)) e.setCancelled(true); return; }
         if (!(e.getEntity() instanceof Mannequin) && !(e.getEntity() instanceof Slime)) return;
         if (e instanceof EntityDamageByEntityEvent by && attacker instanceof Player p && plugin.session(p) != null && plugin.session(p).owns(e.getEntity())) plugin.session(p).hit(p, by); else e.setCancelled(true);
@@ -138,6 +138,8 @@ final class Events implements Listener {
     }
 
     /** Punching in the drop cage: both players ready skips the countdown. */
+    /** Crystal popping: a training bot's totem went off. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void pop(org.bukkit.event.entity.EntityResurrectEvent e) { Training t = plugin.trainingOf(e.getEntity()); if (t != null) t.totemPopped(); }
     /** Training: W/S/A/D straight from the client, and real jumps. */
     @EventHandler public void input(org.bukkit.event.player.PlayerInputEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t) t.input(e.getInput()); }
     @EventHandler public void jumped(com.destroystokyo.paper.event.player.PlayerJumpEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t) t.jumped(); }

@@ -123,10 +123,10 @@ final class Ui {
     }
     /** Training, sorted by the gamemode each drill is for. */
     static void train(TierNationPvP plugin, Player p) {
-        Menu m = new Menu("Training", 4); int n = 0; Material[] icons = {Material.DIAMOND_SWORD, Material.DIAMOND_AXE, Material.MACE, Material.NETHERITE_SPEAR, Material.TOTEM_OF_UNDYING};
-        for (String cat : Training.Mode.CATEGORIES) { int k = n; List<String> names = new ArrayList<>(); for (Training.Mode mode : Training.Mode.values()) if (mode.category().equals(cat)) names.add("• " + mode.title);
+        Menu m = new Menu("Training", 4); int n = 0; Material[] icons = {Material.DIAMOND_SWORD, Material.DIAMOND_AXE, Material.MACE, Material.NETHERITE_SPEAR, Material.END_CRYSTAL, Material.GOLDEN_APPLE, Material.NETHERITE_SWORD, Material.CLOCK};
+        int ci = -1; for (String cat : Training.Mode.CATEGORIES) { ci++; int k = ci; List<String> names = new ArrayList<>(); for (Training.Mode mode : Training.Mode.values()) if (mode.category().equals(cat)) names.add("• " + mode.title); if (names.isEmpty()) continue;
             List<String> lore = new ArrayList<>(names); lore.add(""); lore.add("Click to open");
-            m.put(11 + n++, icon(icons[k], Component.text(cat, NamedTextColor.GOLD, TextDecoration.BOLD), lore.toArray(String[]::new)), c -> trainCategory(plugin, p, cat)); }
+            m.put(10 + n++, icon(icons[k], Component.text(cat, NamedTextColor.GOLD, TextDecoration.BOLD), lore.toArray(String[]::new)), c -> trainCategory(plugin, p, cat)); }
         m.put(31, icon(Material.ZOMBIE_HEAD, Component.text("Bot fights", NamedTextColor.GREEN), "A full match against a bot"), c -> bot(plugin, p, 3)); p.openInventory(m.inv);
     }
     static void trainCategory(TierNationPvP plugin, Player p, String cat) {

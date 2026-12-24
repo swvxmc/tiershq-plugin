@@ -111,6 +111,8 @@ public final class TierNationPvP extends JavaPlugin {
     Role role(Player p) { Role r = Role.of(profiles.of(p.getUniqueId(), p.getName()).role); return r != null ? r : rankedOpen() && getConfig().getStringList("owners").stream().anyMatch(auth.realName(p)::equalsIgnoreCase) ? Role.OWNER : null; }
     /** Owner, Admin and Staff (and anyone with the admin permission). */
     ChatGuard chat;
+    /** The training drill that owns this bot, if any. */
+    Training trainingOf(org.bukkit.entity.Entity e) { for (Session s : running) if (s instanceof Training t && t.owns(e)) return t; return null; }
     boolean staffUp(Player p) { Role r = role(p); return p.hasPermission("tiernation.admin") || r == Role.OWNER || r == Role.ADMIN || r == Role.STAFF; }
     /** Players fighting this gamemode right now (ranked or casual). */
     int playing(String kit, boolean ranked) { int n = 0; for (Session s : running) if (s instanceof Match m && kit.equals(m.kit()) && m.ranked() == ranked) n += 2; return n; }

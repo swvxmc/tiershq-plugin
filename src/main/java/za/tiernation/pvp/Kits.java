@@ -55,7 +55,8 @@ public final class Kits {
         mode("Speed", Material.SUGAR, "s", "diamond_helmet:P3 diamond_chestplate:P3 iron_leggings:P3 diamond_boots:P3 | - | - x9 / - x9 / - x9 | diamond_sword - x8");
         mode("Creeper", Material.CREEPER_SPAWN_EGG, "ts", "chainmail_helmet:P3 chainmail_chestplate:P3 chainmail_leggings:P3 chainmail_boots:P3,F4 | totem_of_undying | golden_pickaxe:Y5,U3 slow_arrow*10 wind x5 cobblestone*64 creeper_spawn_egg*64 / water_bucket harm_arrow*10 wind x5 cobblestone*64 creeper_spawn_egg*64 / stone_axe:S5,Y5,U3 ender_pearl*16 wind x5 shield creeper_spawn_egg*64 | stone_sword:S5,A2,K2,U3 ender_pearl*16 totem_of_undying crossbow:C1 tnt*32 cobweb*32 golden_apple*64 bow:O1,X2 creeper_spawn_egg*64");
         mode("Bed", Material.RED_BED, "tsd", NETH + " | totem_of_undying | red_bed x7 totem_of_undying x2 / red_bed x7 totem_of_undying ender_pearl*16 / experience_bottle*64 red_bed x4 strength2 speed2 totem_of_undying ender_pearl*16 | netherite_sword:S5,U3,M1,E3,K1 red_bed ender_pearl*16 golden_apple*64 obsidian*64 " + CART_PICK + " red_bed x2 totem_of_undying");
-        mode("Hole Fights", Material.DIAMOND_PICKAXE, "tsd", NETH + " | totem_of_undying | experience_bottle*64 x2 totem_of_undying x5 strength2 speed2 / obsidian*64 golden_apple*64 totem_of_undying x5 strength2 speed2 / cobweb*64 ender_pearl*16 - x5 strength2 speed2 | netherite_sword:S5,U3,M1,E3 netherite_axe:S5,Y5,U3,M1 " + CART_PICK + " golden_apple*64 obsidian*64 cobweb*64 ender_pearl*16 shield:U3,M1 totem_of_undying");
+        // LA Practice style: diamond, team wool, logs, webs, water, Strength II and Turtle Master splashes. Blue wool turns red for the red side.
+        mode("Hole Fights", Material.DIAMOND_PICKAXE, "tsd", "diamond_helmet:P4,U3,M1 diamond_chestplate:P4,U3,M1 diamond_leggings:P4,U3,M1 diamond_boots:P4,U3,M1,F4 | shield:U3,M1 | diamond_sword:S5,U3,M1 turtle2 diamond_pickaxe:Y5,U3,M1 golden_apple*64 blue_wool*64 water_bucket experience_bottle*64 cobweb*64 diamond_axe:S5,Y5,U3,M1 / strength2 x4 totem_of_undying strength2 x4 / strength2 x9 | diamond_sword:S5,U3,M1 turtle2 oak_log*64 golden_apple*64 blue_wool*64 water_bucket water_bucket cobweb*64 strength2");
     }
 
     /** Spears can jab, and so lunge, without waiting for the attack bar. */
@@ -154,7 +155,7 @@ public final class Kits {
         ItemStack special = switch (n[0]) {
             case "strength2" -> potion(Material.SPLASH_POTION, PotionType.STRONG_STRENGTH); case "speed2" -> potion(Material.SPLASH_POTION, PotionType.STRONG_SWIFTNESS);
             case "speed1long" -> potion(Material.SPLASH_POTION, PotionType.LONG_SWIFTNESS); case "fire" -> potion(Material.SPLASH_POTION, PotionType.LONG_FIRE_RESISTANCE);
-            case "heal2" -> potion(Material.SPLASH_POTION, PotionType.STRONG_HEALING); case "regen" -> potion(Material.SPLASH_POTION, PotionType.LONG_REGENERATION);
+            case "heal2" -> potion(Material.SPLASH_POTION, PotionType.STRONG_HEALING); case "turtle2" -> potion(Material.SPLASH_POTION, PotionType.STRONG_TURTLE_MASTER); case "regen" -> potion(Material.SPLASH_POTION, PotionType.LONG_REGENERATION);
             case "wind" -> potion(Material.SPLASH_POTION, PotionType.WIND_CHARGED); case "harm_arrow" -> potion(Material.TIPPED_ARROW, PotionType.STRONG_HARMING);
             case "slow_arrow" -> potion(Material.TIPPED_ARROW, PotionType.STRONG_SLOWNESS); case "slowfall_arrow" -> potion(Material.TIPPED_ARROW, PotionType.LONG_SLOW_FALLING);
             case "@head" -> head();

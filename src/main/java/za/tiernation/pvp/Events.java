@@ -232,7 +232,10 @@ final class Events implements Listener {
     /** Totems and creepers work as normal; mobs only exist when a kit brings them. */
     @EventHandler(ignoreCancelled = true) public void spawn(CreatureSpawnEvent e) {
         if (!ours(e.getLocation().getWorld()) || e.getSpawnReason() == CreatureSpawnEvent.SpawnReason.CUSTOM) return;
-        if (!(e.getSpawnReason() == CreatureSpawnEvent.SpawnReason.SPAWNER_EGG && e.getEntity() instanceof Creeper) || arenaAt(e.getLocation().getBlock()) == null) e.setCancelled(true);
+        if (!(e.getSpawnReason() == CreatureSpawnEvent.SpawnReason.SPAWNER_EGG && e.getEntity() instanceof Creeper) || arenaAt(e.getLocation().getBlock()) == null) { e.setCancelled(true); return; }
+        // Like LA Practice: a placed creeper doesn't walk, it's lit at once and goes off about a second later.
+        Creeper c = (Creeper) e.getEntity(); c.setMaxFuseTicks(plugin.getConfig().getInt("creeper.fuse-ticks", 20)); c.setAI(false); c.setGravity(true);
+        Bukkit.getScheduler().runTask(plugin, () -> { if (c.isValid()) c.ignite(); });
     }
     /** No rain or thunder, ever. */
     @EventHandler(ignoreCancelled = true) public void weather(org.bukkit.event.weather.WeatherChangeEvent e) { if (e.toWeatherState()) e.setCancelled(true); }

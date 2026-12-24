@@ -184,6 +184,7 @@ final class Ui {
         m.put(30, toggle(Material.POPPY, "Friend Requests", "Let players send you friend requests", s.friendRequests), c -> set.accept(() -> s.friendRequests = !s.friendRequests));
         m.put(32, choice(Material.CAKE, "Party Invites", "Who can invite you to a party", WHO[Math.clamp(s.partyInvites, 0, 2)], WHO_COLOR[Math.clamp(s.partyInvites, 0, 2)]), c -> set.accept(() -> s.partyInvites = (s.partyInvites + 1) % 3));
         m.put(31, toggle(Material.BELL, "Queue Alerts", "See in chat when someone queues", s.queueAlerts), c -> set.accept(() -> s.queueAlerts = !s.queueAlerts));
+        m.put(34, toggle(Material.GOAT_HORN, "Chat Pings", "A ding when someone types your name", s.pings), c -> set.accept(() -> s.pings = !s.pings));
         m.put(33, choice(Material.WRITABLE_BOOK, "Direct Messages", "Who can /msg you", WHO[Math.clamp(s.messages, 0, 2)], WHO_COLOR[Math.clamp(s.messages, 0, 2)]), c -> set.accept(() -> s.messages = (s.messages + 1) % 3));
         p.openInventory(m.inv);
     }

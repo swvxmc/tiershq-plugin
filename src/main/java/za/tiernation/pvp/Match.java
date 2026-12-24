@@ -50,7 +50,7 @@ public final class Match implements Session {
         state = State.COUNTDOWN; clock = COUNT_SECONDS * 20; round++; Arrays.fill(dealt, 0); Arrays.fill(landed, false); Arrays.fill(thud, false); Arrays.fill(ready, false); shatter = -1; lastWinner = -1;
         arena.reset();
         for (int i = 0; i < 2; i++) {
-            Player p = players[i]; TierNationPvP.fresh(p, GameMode.SURVIVAL); plugin.kits.give(p, kit);
+            Player p = players[i]; TierNationPvP.fresh(p, GameMode.SURVIVAL); plugin.kits.give(p, kit); if (i == 0) teamWool(p);
             p.teleport(arena.pod(i == 0), PlayerTeleportEvent.TeleportCause.PLUGIN); p.setCooldown(Material.ENDER_PEARL, 0);
         }
     }
@@ -129,6 +129,8 @@ public final class Match implements Session {
         if (ranked) { plugin.rate(a, b, kit); if (test == null) for (Player p : players) if (!(forfeit && p.equals(b))) plugin.requeue(p, kit); } // no auto-requeue after a tier test
     }
     /** After dying you stay where you died and can fly around and watch, but can't touch anything. */
+    /** Kits carry blue wool; the red side builds with red. */
+    static void teamWool(Player p) { var inv = p.getInventory(); for (int k = 0; k < inv.getSize(); k++) { var it = inv.getItem(k); if (it != null && it.getType() == Material.BLUE_WOOL) inv.setItem(k, new org.bukkit.inventory.ItemStack(Material.RED_WOOL, it.getAmount())); } }
     static void ghost(Player p) { TierNationPvP.fresh(p, GameMode.ADVENTURE); p.setAllowFlight(true); p.setFlying(true); p.setCollidable(false); }
     /** Both players punching in the cage skips the rest of the countdown. */
     void punch(Player p) {

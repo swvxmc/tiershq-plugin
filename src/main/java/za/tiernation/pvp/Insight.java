@@ -1,65 +1,121 @@
 package za.tiernation.pvp;
 
+import java.io.File;
 import java.util.*;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
-import org.bukkit.entity.Player;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityResurrectEvent;
+import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.PlayerAnimationEvent;
 import org.bukkit.event.player.PlayerAnimationType;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.BoundingBox;
 import org.bukkit.util.Vector;
 
 /**
- * Insight: watches how you actually fight in 1v1s (like the PvP Insights mod, but on the server) and works out
- * which tier you play like: accuracy, crits, sprint hits (W/S-taps), combos, jump resets, damage trades, reach and
- * for mace kits your smashes. That estimate places you after your placement games instead of everyone starting at
- * LT5, and keeps nudging your Elo when your rank and your play don't match.
+ * Insight: watches how you actually fight in 1v1s and works out which tier you play like, judging each gamemode on the
+ * skills that matter in it (crits and W-taps in Sword, shield breaks in Axe, smashes in Mace, pot timing in Pot, rod and
+ * bow hits in UHC, explosives and totem swaps in Crystal...). It also studies real gameplay: every graded game played by
+ * someone with a tested tier on the website is a sample, and once there are enough, the score-to-tier scale is fitted to
+ * them, so "plays like HT3" means what a tested HT3 actually plays like.
  */
 final class Insight implements Listener {
     /** Live numbers for one player in one match. */
-    static final class Fight { int swings, hits, crits, sprintHits, combo, comboSum, combos, bestCombo, kb, resets, smashes, kbTick = -100; double reachSum, dealt, taken; int reachN; }
-    /** What each number is called and how good it is (0..1). */
+    static final class Fight {
+        int swings, hits, crits, sprintHits, combo, comboSum, combos, bestCombo, kb, resets, smashes, spearHits, disables, pots, goodPots, rods, rodHits, shots, shotHits, pops, retotems, retotemTicks, kbTick = -100, popTick = -1;
+        double reachSum, dealt, taken, smashDmg, blastDealt, blastTaken; int reachN;
+    }
     record Part(String key, String name, double weight) {}
-    static final List<Part> SWORD = List.of(new Part("acc", "Accuracy", 0.17), new Part("crit", "Crits", 0.11), new Part("sprint", "Sprint hits", 0.12), new Part("combo", "Combos", 0.15),
-        new Part("reset", "Jump resets", 0.10), new Part("trade", "Damage trades", 0.20), new Part("reach", "Spacing", 0.05), new Part("rounds", "Rounds won", 0.10));
-    static final List<Part> MACE = List.of(new Part("acc", "Accuracy", 0.15), new Part("smash", "Smashes", 0.20), new Part("combo", "Combos", 0.10), new Part("reset", "Jump resets", 0.08),
-        new Part("trade", "Damage trades", 0.27), new Part("sprint", "Sprint hits", 0.05), new Part("rounds", "Rounds won", 0.15));
+    private static Part p(String key, String name, double w) { return new Part(key, name, w); }
+    /** What each gamemode is judged on, and how much each part counts. */
+    static List<Part> partsFor(String kit) {
+        return switch (kit) {
+            case "Sword" -> List.of(p("acc", "Accuracy", .16), p("crit", "Crits", .12), p("sprint", "W/S-taps", .14), p("combo", "Combos", .16), p("reset", "Jump resets", .12), p("trade", "Trades", .18), p("reach", "Spacing", .04), p("rounds", "Rounds", .08));
+            case "Axe" -> List.of(p("disable", "Shield breaks", .18), p("acc", "Accuracy", .14), p("crit", "Crits", .12), p("sprint", "W/S-taps", .10), p("combo", "Combos", .10), p("trade", "Trades", .20), p("rounds", "Rounds", .16));
+            case "Mace" -> List.of(p("smash", "Smashes", .25), p("smashDmg", "Smash damage", .15), p("acc", "Accuracy", .10), p("combo", "Combos", .05), p("trade", "Trades", .27), p("rounds", "Rounds", .18));
+            case "Spear Mace" -> List.of(p("smash", "Smashes", .20), p("spear", "Spear hits", .15), p("smashDmg", "Smash damage", .10), p("acc", "Accuracy", .10), p("trade", "Trades", .27), p("rounds", "Rounds", .18));
+            case "Rocket Mace" -> List.of(p("smash", "Smashes", .25), p("smashDmg", "Smash damage", .15), p("acc", "Accuracy", .12), p("trade", "Trades", .28), p("rounds", "Rounds", .20));
+            case "NethPot", "Diamond Pot" -> List.of(p("crit", "Crits", .14), p("pot", "Pot timing", .16), p("acc", "Accuracy", .12), p("sprint", "W/S-taps", .12), p("combo", "Combos", .12), p("trade", "Trades", .20), p("rounds", "Rounds", .14));
+            case "SMP", "Diamond SMP", "Money SMP" -> List.of(p("crit", "Crits", .12), p("disable", "Shield breaks", .12), p("totem", "Totem swaps", .14), p("acc", "Accuracy", .10), p("sprint", "W/S-taps", .08), p("combo", "Combos", .10), p("trade", "Trades", .22), p("rounds", "Rounds", .12));
+            case "UHC" -> List.of(p("rod", "Rod hits", .12), p("bow", "Bow hits", .14), p("acc", "Accuracy", .12), p("sprint", "W/S-taps", .10), p("combo", "Combos", .14), p("trade", "Trades", .24), p("rounds", "Rounds", .14));
+            case "Crystal", "OGV", "Diamond Vanilla" -> List.of(p("blast", "Explosives", .26), p("totem", "Totem swaps", .18), p("acc", "Accuracy", .08), p("trade", "Trades", .30), p("rounds", "Rounds", .18));
+            case "Cart" -> List.of(p("blast", "Explosives", .25), p("bow", "Bow hits", .15), p("totem", "Totem swaps", .10), p("trade", "Trades", .30), p("rounds", "Rounds", .20));
+            case "Xbow" -> List.of(p("bow", "Crossbow hits", .25), p("blast", "Explosives", .10), p("totem", "Totem swaps", .10), p("trade", "Trades", .35), p("rounds", "Rounds", .20));
+            case "Creeper", "Bed" -> List.of(p("blast", "Explosives", .20), p("acc", "Accuracy", .15), p("crit", "Crits", .10), p("trade", "Trades", .35), p("rounds", "Rounds", .20));
+            default -> List.of(p("acc", "Accuracy", .20), p("combo", "Combos", .15), p("sprint", "W/S-taps", .10), p("trade", "Trades", .35), p("rounds", "Rounds", .20));
+        };
+    }
     private final TierNationPvP plugin; private final Map<UUID, Fight> live = new HashMap<>();
-    Insight(TierNationPvP plugin) { this.plugin = plugin; }
+    /** Calibration: per gamemode, (score, tested tier index) samples from players with a website tier. */
+    private final Map<String, List<double[]>> samples = new HashMap<>(); private final File file;
 
-    static boolean maceKit(String kit) { return kit.endsWith("Mace"); }
+    Insight(TierNationPvP plugin) {
+        this.plugin = plugin; file = new File(plugin.getDataFolder(), "insight-calibration.yml");
+        var y = YamlConfiguration.loadConfiguration(file);
+        for (String kit : y.getKeys(false)) { List<double[]> l = new ArrayList<>(); for (String s : y.getStringList(kit)) { String[] a = s.split(":"); try { l.add(new double[]{Double.parseDouble(a[0]), Double.parseDouble(a[1])}); } catch (RuntimeException ignored) {} } samples.put(kit, l); }
+        Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20, 1);
+    }
+    private void save() { var y = new YamlConfiguration(); for (var e : samples.entrySet()) y.set(e.getKey(), e.getValue().stream().map(d -> String.format(Locale.ROOT, "%.4f:%.0f", d[0], d[1])).toList()); try { y.save(file); } catch (java.io.IOException e) { plugin.getLogger().warning("Could not save insight calibration: " + e); } }
+
     private Fight of(Player p) { return plugin.session(p) instanceof Match m && m.fighting() ? live.computeIfAbsent(p.getUniqueId(), k -> new Fight()) : null; }
+    private Match same(Player a, Player b) { return plugin.session(a) instanceof Match m && plugin.session(b) == m && m.fighting() ? m : null; }
 
+    /* ---------- watching ---------- */
     @EventHandler(priority = EventPriority.MONITOR) public void swing(PlayerAnimationEvent e) { if (e.getAnimationType() == PlayerAnimationType.ARM_SWING) { Fight f = of(e.getPlayer()); if (f != null) f.swings++; } }
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void hit(EntityDamageByEntityEvent e) {
-        if (!(e.getDamager() instanceof Player a) || !(e.getEntity() instanceof Player v) || e.getCause() != EntityDamageEvent.DamageCause.ENTITY_ATTACK) return;
-        if (!(plugin.session(a) instanceof Match m) || plugin.session(v) != m) return;
-        Fight fa = of(a), fv = of(v); if (fa == null || fv == null) return;
-        fa.hits++; if (e.isCritical()) fa.crits++; if (a.isSprinting()) fa.sprintHits++;
-        if (a.getInventory().getItemInMainHand().getType() == Material.MACE && a.getFallDistance() > 1.5) fa.smashes++;
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void damaged(EntityDamageEvent e) {
+        if (!(e.getEntity() instanceof Player v) || !(e.getDamageSource().getCausingEntity() instanceof Player a) || a.equals(v) || same(a, v) == null) return;
+        Fight fa = of(a), fv = of(v); if (fa == null || fv == null) return; double dmg = e.getFinalDamage();
+        fa.dealt += dmg; fv.taken += dmg;
+        var cause = e.getCause();
+        if (cause == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION || cause == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION) { fa.blastDealt += dmg; fv.blastTaken += dmg; return; }
+        if (cause != EntityDamageEvent.DamageCause.ENTITY_ATTACK || !(e instanceof EntityDamageByEntityEvent by) || !by.getDamager().equals(a)) return;
+        fa.hits++; if (by.isCritical()) fa.crits++; if (a.isSprinting()) fa.sprintHits++;
+        Material held = a.getInventory().getItemInMainHand().getType();
+        if (held == Material.MACE && a.getFallDistance() > 1.5) { fa.smashes++; fa.smashDmg += dmg; }
+        if (held.name().contains("SPEAR")) fa.spearHits++;
         BoundingBox b = v.getBoundingBox(); Vector eye = a.getEyeLocation().toVector();
         double r = eye.distance(new Vector(Math.clamp(eye.getX(), b.getMinX(), b.getMaxX()), Math.clamp(eye.getY(), b.getMinY(), b.getMaxY()), Math.clamp(eye.getZ(), b.getMinZ(), b.getMaxZ())));
         if (r < 6) { fa.reachSum += r; fa.reachN++; }
-        fa.dealt += e.getFinalDamage(); fv.taken += e.getFinalDamage();
         fa.combo++; fa.bestCombo = Math.max(fa.bestCombo, fa.combo);
         if (fv.combo > 0) { fv.comboSum += fv.combo; fv.combos++; fv.combo = 0; }
         fv.kb++; fv.kbTick = Bukkit.getCurrentTick();
     }
     @EventHandler(priority = EventPriority.MONITOR) public void jump(com.destroystokyo.paper.event.player.PlayerJumpEvent e) { Fight f = of(e.getPlayer()); if (f != null && Bukkit.getCurrentTick() - f.kbTick <= 3) { f.resets++; f.kbTick = -100; } }
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void shieldBroke(io.papermc.paper.event.player.PlayerShieldDisableEvent e) { if (e.getDamager() instanceof Player a && same(a, e.getPlayer()) != null) { Fight f = of(a); if (f != null) f.disables++; } }
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void thrown(ProjectileLaunchEvent e) {
+        if (!(e.getEntity().getShooter() instanceof Player p)) return; Fight f = of(p); if (f == null) return;
+        if (e.getEntity() instanceof ThrownPotion t) { boolean heal = t.getEffects().stream().anyMatch(x -> x.getType().equals(PotionEffectType.INSTANT_HEALTH)); if (heal) { f.pots++; if (p.getHealth() <= 13) f.goodPots++; } } // healing when you actually need it
+        else if (e.getEntity() instanceof FishHook) f.rods++;
+        else if (e.getEntity() instanceof AbstractArrow) f.shots++;
+    }
+    @EventHandler(priority = EventPriority.MONITOR) public void landed(ProjectileHitEvent e) {
+        if (!(e.getEntity().getShooter() instanceof Player a) || !(e.getHitEntity() instanceof Player v) || same(a, v) == null) return; Fight f = of(a); if (f == null) return;
+        if (e.getEntity() instanceof FishHook) f.rodHits++; else if (e.getEntity() instanceof AbstractArrow) f.shotHits++;
+    }
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void popped(EntityResurrectEvent e) { if (e.getEntity() instanceof Player p) { Fight f = of(p); if (f != null) { f.pops++; f.popTick = Bukkit.getCurrentTick(); } } }
+    /** Totem swaps: how fast a new totem is in the off hand after a pop. */
+    private void tick() {
+        for (var en : live.entrySet()) { Fight f = en.getValue(); if (f.popTick < 0) continue; Player p = Bukkit.getPlayer(en.getKey()); int since = Bukkit.getCurrentTick() - f.popTick;
+            if (p != null && p.getInventory().getItemInOffHand().getType() == Material.TOTEM_OF_UNDYING) { f.retotems++; f.retotemTicks += since; f.popTick = -1; } else if (since > 80) { f.retotemTicks += 80; f.retotems++; f.popTick = -1; } }
+    }
 
+    /* ---------- grading ---------- */
     private static double clamp(double v) { return Math.max(0, Math.min(1, v)); }
-    /** 0..1 for each part of how this fight went. */
-    static Map<String, Double> parts(Fight f, double roundsShare) {
-        Map<String, Double> m = new LinkedHashMap<>(); int hits = Math.max(1, f.hits); double comboAvg = f.combos == 0 ? f.bestCombo : (f.comboSum + f.combo) / (double) (f.combos + (f.combo > 0 ? 1 : 0));
+    /** 0..1 for each skill in this fight. */
+    static Map<String, Double> grade(Fight f, double roundsShare) {
+        Map<String, Double> m = new LinkedHashMap<>(); int hits = Math.max(1, f.hits);
+        double comboAvg = f.combos == 0 ? f.bestCombo : (f.comboSum + f.combo) / (double) (f.combos + (f.combo > 0 ? 1 : 0));
         m.put("acc", clamp((f.hits / (double) Math.max(1, Math.max(f.swings, f.hits)) - 0.25) / 0.5));
         m.put("crit", clamp(f.crits / (double) hits / 0.5));
         m.put("sprint", clamp((f.sprintHits / (double) hits - 0.2) / 0.6));
@@ -68,49 +124,71 @@ final class Insight implements Listener {
         m.put("trade", clamp((f.dealt / (f.taken + 1) - 0.5) / 1.5));
         m.put("reach", f.reachN == 0 ? 0.5 : 1 - clamp(Math.abs(f.reachSum / f.reachN - 2.85) / 0.8));
         m.put("smash", clamp(f.smashes / (double) hits / 0.4));
+        m.put("smashDmg", f.smashes == 0 ? 0 : clamp(f.smashDmg / f.smashes / 12));
+        m.put("spear", clamp(f.spearHits / (double) hits / 0.4));
+        m.put("disable", clamp(f.disables / (double) hits / 0.15));
+        m.put("pot", f.pots == 0 ? 0.5 : clamp(f.goodPots / (double) f.pots));
+        m.put("totem", f.retotems == 0 ? 0.5 : 1 - clamp((f.retotemTicks / (double) f.retotems - 4) / 40));
+        m.put("rod", f.rods == 0 ? 0.3 : clamp(f.rodHits / (double) f.rods / 0.6));
+        m.put("bow", f.shots == 0 ? 0.3 : clamp(f.shotHits / (double) f.shots / 0.5));
+        m.put("blast", f.blastDealt + f.blastTaken < 1 ? 0.4 : clamp(f.blastDealt / (f.blastTaken + 1) / 2));
         m.put("rounds", clamp(roundsShare));
         return m;
     }
-    static double score(Map<String, Double> parts, String kit) { double s = 0; for (Part p : maceKit(kit) ? MACE : SWORD) s += p.weight() * parts.getOrDefault(p.key(), 0.5); return clamp(s); }
-    /** A 0..1 score as a rank index, LT5 (0) to HT1 (14). */
-    static double index(double score) { return score * (Elo.RANKS.size() - 1); }
+    static double score(Map<String, Double> g, String kit) { double s = 0, w = 0; for (Part p : partsFor(kit)) { s += p.weight() * g.getOrDefault(p.key(), 0.5); w += p.weight(); } return clamp(s / w); }
+    /** Score (0..1) to rank index (LT5 = 0 .. HT1 = 14): a straight line at first, then fitted to tested players' games. */
+    double index(String kit, double score) {
+        double plain = score * (Elo.RANKS.size() - 1); List<double[]> l = samples.get(kit);
+        if (l == null || l.size() < 8 || l.stream().mapToDouble(d -> d[1]).distinct().count() < 3) return plain;
+        double mx = l.stream().mapToDouble(d -> d[0]).average().orElse(0), my = l.stream().mapToDouble(d -> d[1]).average().orElse(0), sxy = 0, sxx = 0;
+        for (double[] d : l) { sxy += (d[0] - mx) * (d[1] - my); sxx += (d[0] - mx) * (d[0] - mx); }
+        if (sxx < 1e-6 || sxy <= 0) return plain;
+        double fit = my + sxy / sxx * (score - mx), trust = Math.min(1, (l.size() - 7) / 20.0);
+        return Math.max(0, Math.min(Elo.RANKS.size() - 1, plain * (1 - trust) + fit * trust));
+    }
     static String tierFor(double index) { return Elo.RANKS.get((int) Math.round(Math.max(0, Math.min(Elo.RANKS.size() - 1, index)))); }
-    /** The Elo in the middle of the rank this index points at. */
     static int eloFor(double index) { String r = tierFor(index); int i = Elo.RANKS.indexOf(r); return i == 0 ? Elo.START : Elo.floor(r) + 30; }
 
-    /** A 1v1 just ended: grade both players and update their estimate for this kit. */
+    /** A 1v1 just ended: grade both players, learn from tested ones, update everyone's estimate for this kit. */
     void finish(Player[] players, int[] rounds, String kit) {
         Fight[] f = {live.remove(players[0].getUniqueId()), live.remove(players[1].getUniqueId())};
-        if (f[0] == null || f[1] == null || f[0].hits + f[1].hits < 6) return; // too short to judge (an early forfeit)
-        int total = Math.max(1, rounds[0] + rounds[1]); double[] perf = new double[2]; List<Map<String, Double>> parts = new ArrayList<>();
-        for (int i = 0; i < 2; i++) { var m = parts(f[i], rounds[i] / (double) total); parts.add(m); perf[i] = index(score(m, kit)); }
+        if (f[0] == null || f[1] == null || f[0].hits + f[1].hits + f[0].pops + f[1].pops < 6 && f[0].blastDealt + f[1].blastDealt < 10) return; // too short to judge
+        int total = Math.max(1, rounds[0] + rounds[1]); double[] sc = new double[2], perf = new double[2]; List<Map<String, Double>> grades = new ArrayList<>();
+        for (int i = 0; i < 2; i++) { var g = grade(f[i], rounds[i] / (double) total); grades.add(g); sc[i] = score(g, kit); perf[i] = index(kit, sc[i]); }
+        boolean learned = false;
+        for (int i = 0; i < 2; i++) { // study real gameplay: a tested player's game is a calibration sample
+            var tested = plugin.tiers(players[i]); String t = tested == null ? null : tested.tiers().get(kit);
+            if (t != null && Elo.RANKS.contains(t)) { samples.computeIfAbsent(kit, k -> new ArrayList<>()).add(new double[]{sc[i], Elo.RANKS.indexOf(t)}); learned = true; }
+        }
+        if (learned) { samples.values().forEach(l -> { while (l.size() > 300) l.removeFirst(); }); save(); }
         for (int i = 0; i < 2; i++) {
-            Player p = players[i]; var r = plugin.rating(p, kit); var o = plugin.rating(players[1 - i], kit);
-            double mine = perf[i];
-            // Against a placed opponent, how you did against them counts too: beating an MT3 cleanly says more than any stat.
+            Player p = players[i]; var r = plugin.rating(p, kit); var o = plugin.rating(players[1 - i], kit); double mine = perf[i];
             if (o.counted() >= Elo.PLACEMENTS) { double theirs = Elo.RANKS.indexOf(Elo.rank(o.elo)) + (rounds[i] > rounds[1 - i] ? 1.2 : -1.2) + (perf[i] - perf[1 - i]) / 6; mine = 0.6 * mine + 0.4 * Math.max(0, Math.min(14, theirs)); }
             double w = r.insightGames < 5 ? 0.5 : 0.25; r.insight = r.insight < 0 ? mine : r.insight * (1 - w) + mine * w; r.insightGames++;
             if (r.insightStats == null) r.insightStats = new HashMap<>();
-            for (var e : parts.get(i).entrySet()) r.insightStats.merge(e.getKey(), e.getValue(), (old, now) -> old * (1 - w) + now * w);
-            p.sendMessage(report(kit, parts.get(i), r.insight, r.insightGames, mine));
+            for (var e : grades.get(i).entrySet()) r.insightStats.merge(e.getKey(), e.getValue(), (old, now) -> old * (1 - w) + now * w);
+            p.sendMessage(report(kit, grades.get(i), r.insight, r.insightGames, mine));
         }
         plugin.profiles.touch();
     }
-    private static TextColor grade(double v) { return v >= 0.75 ? NamedTextColor.GREEN : v >= 0.5 ? NamedTextColor.YELLOW : v >= 0.3 ? NamedTextColor.GOLD : NamedTextColor.RED; }
-    private Component report(String kit, Map<String, Double> parts, double estimate, int games, double thisGame) {
-        Component c = Component.text("Insight · " + kit + ": ", NamedTextColor.AQUA); boolean first = true;
-        for (Part p : maceKit(kit) ? MACE : SWORD) { if (!first) c = c.append(Component.text(" · ", NamedTextColor.DARK_GRAY)); first = false; double v = parts.getOrDefault(p.key(), 0.5); c = c.append(Component.text(p.name() + " " + Math.round(v * 100) + "%", grade(v))); }
-        c = c.append(Component.text("  → this game: ", NamedTextColor.GRAY)).append(Ui.tierTag(tierFor(thisGame)));
-        return c.append(Component.text("  You play like ", NamedTextColor.GRAY)).append(Ui.tierTag(tierFor(estimate))).append(Component.text(" (" + games + " game" + (games == 1 ? "" : "s") + ")", NamedTextColor.DARK_GRAY));
+    private static TextColor colour(double v) { return v >= 0.75 ? NamedTextColor.GREEN : v >= 0.5 ? NamedTextColor.YELLOW : v >= 0.3 ? NamedTextColor.GOLD : NamedTextColor.RED; }
+    private Component parts(String kit, Map<String, Double> g) {
+        Component c = Component.empty(); boolean first = true;
+        for (Part p : partsFor(kit)) { if (!first) c = c.append(Component.text(" · ", NamedTextColor.DARK_GRAY)); first = false; double v = g.getOrDefault(p.key(), 0.5); c = c.append(Component.text(p.name() + " " + Math.round(v * 100) + "%", colour(v))); }
+        return c;
+    }
+    private Component report(String kit, Map<String, Double> g, double estimate, int games, double thisGame) {
+        return Component.text("Insight · " + kit + ": ", NamedTextColor.AQUA).append(parts(kit, g)).append(Component.text("  → this game ", NamedTextColor.GRAY)).append(Ui.tierTag(tierFor(thisGame)))
+            .append(Component.text(", you play like ", NamedTextColor.GRAY)).append(Ui.tierTag(tierFor(estimate))).append(Component.text(" (" + games + " game" + (games == 1 ? "" : "s") + ")", NamedTextColor.DARK_GRAY));
     }
     /** /insight [player] [kit] */
     void show(Player viewer, Player who, String kit) {
         var prof = plugin.profiles.of(who.getUniqueId(), who.getName()); boolean any = false;
         viewer.sendMessage(Component.text("Insight for " + who.getName(), NamedTextColor.AQUA));
         for (var e : prof.ratings.entrySet()) { if (kit != null && !e.getKey().equals(kit)) continue; var r = e.getValue(); if (r.insightGames == 0) continue; any = true;
-            Component line = Component.text(" " + e.getKey() + ": ", NamedTextColor.GOLD).append(Ui.tierTag(tierFor(r.insight))).append(Component.text(" from " + r.insightGames + " games  ", NamedTextColor.DARK_GRAY));
-            if (r.insightStats != null) for (Part p : maceKit(e.getKey()) ? MACE : SWORD) { double v = r.insightStats.getOrDefault(p.key(), 0.5); line = line.append(Component.text(p.name() + " " + Math.round(v * 100) + "% ", grade(v))); }
-            viewer.sendMessage(line); }
+            int n = samples.getOrDefault(e.getKey(), List.of()).size();
+            viewer.sendMessage(Component.text(" " + e.getKey() + ": ", NamedTextColor.GOLD).append(Ui.tierTag(tierFor(r.insight))).append(Component.text(" from " + r.insightGames + " games" + (n >= 8 ? ", scale learned from " + n + " tested games" : ""), NamedTextColor.DARK_GRAY)));
+            if (r.insightStats != null) viewer.sendMessage(Component.text("   ").append(parts(e.getKey(), r.insightStats))); }
         if (!any) viewer.sendMessage(Component.text(" No graded fights yet: play some 1v1s (ranked or casual).", NamedTextColor.GRAY));
     }
     void quit(Player p) { live.remove(p.getUniqueId()); }

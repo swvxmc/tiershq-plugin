@@ -39,20 +39,42 @@ final class AntiCheat implements Listener {
 
     /* ---------- cheat clients ---------- */
     @EventHandler public void join(PlayerJoinEvent e) {
-        Player p = e.getPlayer();
-        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) { checkClient(p); jailOnJoin(p); } }, 60);
+        Player p = e.getPlayer(); seen.remove(p.getUniqueId());
+        // Clients announce their brand and mod channels during login; give them a moment, then look twice.
+        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) { checkClient(p); jailOnJoin(p); } }, 40);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) checkClient(p); }, 200);
     }
     @EventHandler public void channel(PlayerRegisterChannelEvent e) { Bukkit.getScheduler().runTask(plugin, () -> { if (e.getPlayer().isOnline()) checkClient(e.getPlayer()); }); }
+    /** Normal launchers and loaders. Anything else is reported to owners and admins. */
+    private static final Set<String> KNOWN_BRANDS = Set.of("vanilla", "fabric", "forge", "neoforge", "quilt", "lunarclient", "lunar", "badlion", "feather", "labymod", "optifine", "essential", "pvplounge", "salwyrr", "cosmicclient", "lunarclient-prod");
+    /** Mods that aren't hacks but give an edge some servers don't allow: owners and admins are told, nothing else happens. */
+    private static final List<String> WATCH = List.of("freecam", "tweakeroo", "clickcrystals", "inventoryprofilesnext", "ipnext", "autototem", "crystalcore", "anchorassist", "autoclicker", "minihud", "itemscroller", "clientcommands", "xaerominimap", "journeymap", "voxelmap", "fullbright", "elytraswap", "autosprint");
+    private final Map<UUID, Set<String>> seen = new HashMap<>();
+    private static boolean word(String text, String w) { return Arrays.asList(text.split("[^a-z0-9]+")).contains(w); }
+    private boolean mentions(String brand, Set<String> channels, String w) {
+        return word(brand, w) || channels.stream().anyMatch(c -> !c.startsWith("minecraft:") && !c.startsWith("c:") && (c.split(":")[0].replace("-", "").replace("_", "").equals(w) || word(c, w)));
+    }
+    /** Owners, admins and ops: they're the ones who hear about clients. */
+    private void tellTop(Component msg) { for (Player o : Bukkit.getOnlinePlayers()) { Role r = plugin.role(o); if (o.isOp() || o.hasPermission("tiernation.admin") || r == Role.OWNER || r == Role.ADMIN) o.sendMessage(msg); } }
     private void checkClient(Player p) {
         if (!enabled() || plugin.staffUp(p) && plugin.getConfig().getBoolean("anticheat.trust-staff", false)) return;
         String brand = Objects.toString(p.getClientBrandName(), "").toLowerCase(Locale.ROOT);
         Set<String> channels = new TreeSet<>(); for (String c : p.getListeningPluginChannels()) channels.add(c.toLowerCase(Locale.ROOT));
+        Set<String> told = seen.computeIfAbsent(p.getUniqueId(), k -> new HashSet<>()); String who = plugin.auth.realName(p);
         for (String bad : plugin.getConfig().getStringList("anticheat.blocked-clients")) {
-            String b = bad.toLowerCase(Locale.ROOT).trim(); if (b.isEmpty()) continue;
-            // Whole words only, so a normal mod whose name merely contains one of these is never banned.
-            boolean hit = Arrays.asList(brand.split("[^a-z0-9]+")).contains(b) || channels.stream().anyMatch(c -> c.split(":")[0].equals(b) || Arrays.asList(c.split("[^a-z0-9]+")).contains(b) && !c.startsWith("minecraft:") && !c.startsWith("fabric") && !c.startsWith("c:"));
-            if (hit) { punish(p, "Cheat client (" + bad + ")", plugin.getConfig().getString("anticheat.client-action", "ban")); return; }
+            String b = bad.toLowerCase(Locale.ROOT).trim().replace("-", "").replace("_", ""); if (b.isEmpty() || !mentions(brand, channels, b)) continue;
+            String action = plugin.getConfig().getString("anticheat.client-action", "ban");
+            tellTop(Component.text("[AC] ", NamedTextColor.RED, TextDecoration.BOLD).append(Component.text(who + " joined with a hacked client: " + bad + " (" + (brand.isEmpty() ? "no brand" : brand) + ") · " + action, NamedTextColor.RED)));
+            plugin.getLogger().warning("[AC] " + who + " hacked client " + bad + " brand=" + brand + " channels=" + channels);
+            punish(p, "Cheat client (" + bad + ")", action); return;
         }
+        List<String> odd = new ArrayList<>();
+        if (!brand.isEmpty() && KNOWN_BRANDS.stream().noneMatch(k -> word(brand, k) || brand.startsWith(k))) odd.add("unknown client \"" + brand + "\"");
+        for (String w : plugin.getConfig().getStringList("anticheat.watch-mods").isEmpty() ? WATCH : plugin.getConfig().getStringList("anticheat.watch-mods")) if (mentions(brand, channels, w.toLowerCase(Locale.ROOT))) odd.add(w);
+        odd.removeIf(told::contains); if (odd.isEmpty()) return; told.addAll(odd);
+        Component alert = Component.text("[AC] ", NamedTextColor.GOLD, TextDecoration.BOLD).append(Component.text(who + " is using: " + String.join(", ", odd), NamedTextColor.YELLOW))
+            .append(Component.text(" [scan]", NamedTextColor.AQUA).clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/scan " + who)));
+        tellTop(alert); plugin.getLogger().info("[AC] " + who + " uses " + odd + " brand=" + brand + " channels=" + channels);
     }
 
     /* ---------- combat checks ---------- */

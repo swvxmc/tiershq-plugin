@@ -46,6 +46,37 @@ public final class Match implements Session {
     Player[] players() { return players; }
     /** People watching with /spectate: they see the score, and go back to spawn when it ends. */
     final Set<UUID> watchers = new HashSet<>();
+    /** Watchers looking through a player's eyes: watcher to the player whose screen they see. Sneaking flies free again. */
+    final Map<UUID, UUID> pov = new HashMap<>();
+    Player povOf(Player w) { UUID t = pov.get(w.getUniqueId()); Player p = t == null ? null : Bukkit.getPlayer(t); return p != null && (p.equals(players[0]) || p.equals(players[1])) ? p : null; }
+    void watchScreen(Player w, Player t) {
+        pov.put(w.getUniqueId(), t.getUniqueId());
+        if (w.getWorld() != t.getWorld() || w.getLocation().distanceSquared(t.getLocation()) > 9) w.teleport(t.getLocation());
+        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (w.isOnline() && t.isOnline() && w.getGameMode() == GameMode.SPECTATOR && watchers.contains(w.getUniqueId()) && pov.containsKey(w.getUniqueId())) w.setSpectatorTarget(t); }, 2);
+    }
+    /** Their hotbar (held slot in brackets), offhand and health, drawn above the watcher's hotbar. */
+    static Component hud(Player t) {
+        var inv = t.getInventory(); Component c = Component.empty();
+        for (int i = 0; i < 9; i++) { var it = inv.getItem(i); boolean sel = i == inv.getHeldItemSlot();
+            c = c.append(Component.text(sel ? "[" : " ", NamedTextColor.YELLOW)).append(itemIcon(it));
+            if (it != null && it.getAmount() > 1) c = c.append(Component.text(it.getAmount(), NamedTextColor.GRAY));
+            c = c.append(Component.text(sel ? "]" : " ", NamedTextColor.YELLOW)); }
+        c = c.append(Component.text("  ")).append(itemIcon(inv.getItemInOffHand()));
+        double hp = t.getHealth() + t.getAbsorptionAmount();
+        return c.append(Component.text("  \u2764 " + (Math.round(hp * 10) / 10.0), t.getAbsorptionAmount() > 0 ? NamedTextColor.GOLD : NamedTextColor.RED));
+    }
+    static Component itemIcon(org.bukkit.inventory.ItemStack it) {
+        if (it == null || it.getType().isAir()) return Component.text("\u00b7", NamedTextColor.DARK_GRAY);
+        Material m = it.getType(); String k = m.getKey().getKey();
+        if (m == Material.SHIELD) return Component.text("\u26e8", NamedTextColor.WHITE);
+        if (m == Material.PLAYER_HEAD) return Component.text("\u263b", NamedTextColor.GOLD);
+        String atlas = "items", tex = "item/" + k;
+        if (m == Material.CROSSBOW) tex = "item/crossbow_standby";
+        else if (m == Material.TNT) { atlas = "blocks"; tex = "block/tnt_side"; }
+        else if (m == Material.RESPAWN_ANCHOR) { atlas = "blocks"; tex = "block/respawn_anchor_side0"; }
+        else if (m.isBlock() && !java.util.Set.of(Material.COBWEB, Material.LANTERN, Material.LADDER, Material.TORCH, Material.SCAFFOLDING).contains(m) && !k.endsWith("_sapling")) { atlas = "blocks"; tex = "block/" + k; }
+        return Component.object(net.kyori.adventure.text.object.ObjectContents.sprite(net.kyori.adventure.key.Key.key("minecraft:" + atlas), net.kyori.adventure.key.Key.key("minecraft:" + tex))).color(NamedTextColor.WHITE);
+    }
     List<String[]> watchInfo() { return List.of(new String[]{"spectating", kit}, new String[]{players[0].getName(), "" + score[0]}, new String[]{players[1].getName(), "" + score[1]}, new String[]{"first to", "" + toWin}); }
     boolean open(TierNationPvP plugin) { return plugin.settings(players[0]).spectators && plugin.settings(players[1]).spectators; }
     @Override public ArenaWorld.Arena arena() { return arena; }
@@ -103,6 +134,9 @@ public final class Match implements Session {
             if (!arena.inside(p.getLocation())) { p.setFallDistance(0); int x = i == 0 ? -10 : 10; p.teleport(arena.at(x + 0.5, ArenaShape.ground(arena.theme, x, 0) + 1, 0.5, i == 0 ? -90 : 90)); }
         }
         if (clock % 20 == 0) for (Player p : players) p.sendActionBar(scoreLine(p)); // heads and score above the hotbar
+        for (UUID id : watchers) { Player w = Bukkit.getPlayer(id); if (w == null || w.getGameMode() != GameMode.SPECTATOR) continue; Player t = povOf(w);
+            if (t != null) { if (clock % 10 == 0 && w.getSpectatorTarget() != t) watchScreen(w, t); if (clock % 2 == 0) w.sendActionBar(hud(t)); }
+            else if (clock % 20 == 0) w.sendActionBar(scoreLine(w)); }
         if (clock <= 0) {
             // Time is up: whoever dealt more damage takes the round, an exact tie is replayed.
             if (dealt[0] == dealt[1]) { for (Player p : players) p.sendMessage(Ui.line("Exact tie. Replaying the round.", NamedTextColor.YELLOW)); round--; beginRound(); } else win(dealt[0] > dealt[1] ? 0 : 1, "on damage");

@@ -144,7 +144,10 @@ final class Events implements Listener {
     /** Crystal popping: a training bot's totem went off. */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void pop(org.bukkit.event.entity.EntityResurrectEvent e) { Training t = plugin.trainingOf(e.getEntity()); if (t != null) t.totemPopped(); }
     /** Training: W/S/A/D straight from the client, and real jumps. */
-    @EventHandler public void input(org.bukkit.event.player.PlayerInputEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t) t.input(e.getInput()); }
+    @EventHandler public void input(org.bukkit.event.player.PlayerInputEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t) t.input(e.getInput());
+        if (e.getInput().isSneak()) { Match w = plugin.watching(e.getPlayer()); if (w != null) w.pov.remove(e.getPlayer().getUniqueId()); } } // sneak: stop watching their screen, fly free
+    @EventHandler public void startWatch(com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent e) {
+        Match w = plugin.watching(e.getPlayer()); if (w != null && e.getNewSpectatorTarget() instanceof Player t && plugin.session(t) == w) w.pov.put(e.getPlayer().getUniqueId(), t.getUniqueId()); }
     @EventHandler public void jumped(com.destroystokyo.paper.event.player.PlayerJumpEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t) t.jumped(); }
     @EventHandler public void punch(PlayerAnimationEvent e) { if (e.getAnimationType() != PlayerAnimationType.ARM_SWING) return; Session s = plugin.session(e.getPlayer()); if (s instanceof Match m) m.punch(e.getPlayer()); else if (s instanceof Training t) t.swing(); }
     @EventHandler public void slotChange(PlayerItemHeldEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t) t.slot(); }

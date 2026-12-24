@@ -83,10 +83,14 @@ public final class TierNationPvP extends JavaPlugin {
     }
     /** Out of a session without moving them (used by Requeue after a match). */
     void detach(Player p) { sessions.remove(p.getUniqueId()); }
+    private static Component spectateHelp(Player t) {
+        return Component.text("Watching " + t.getName() + "'s screen. ", NamedTextColor.GRAY).append(Component.text("[Inventory]", NamedTextColor.GOLD, net.kyori.adventure.text.format.TextDecoration.BOLD).clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/spectate inv")).hoverEvent(Component.text("See their whole inventory, live")))
+            .append(Component.text(" Sneak to fly free, click a player to see their screen again.", NamedTextColor.GRAY));
+    }
     /** The match this player is watching with /spectate, if any. */
     Match watching(Player p) { for (Session s : running) if (s instanceof Match m && m.watchers.contains(p.getUniqueId())) return m; return null; }
     void toLobby(Player p) {
-        for (Session s : running) if (s instanceof Match m) m.watchers.remove(p.getUniqueId());
+        for (Session s : running) if (s instanceof Match m) { m.watchers.remove(p.getUniqueId()); m.pov.remove(p.getUniqueId()); }
         sessions.remove(p.getUniqueId()); 
         if (!p.isOnline()) return;
         fresh(p, GameMode.ADVENTURE); p.teleport(arenas.lobby()); p.setPlayerWeather(WeatherType.DOWNFALL); // snow falls in spawn
@@ -436,7 +440,12 @@ public final class TierNationPvP extends JavaPlugin {
             case "accept" -> accept(p, a);
             case "insight" -> { Player t = a.length == 0 ? p : Bukkit.getPlayerExact(a[0]); if (t == null) { p.sendMessage(Ui.bad("That player isn't online.")); break; } String k = a.length > 1 ? Kits.find(String.join("", Arrays.copyOfRange(a, 1, a.length))) : null; insight.show(p, t, k); }
             case "stats" -> { Player t = a.length == 0 ? p : Bukkit.getPlayerExact(a[0]); if (t == null) { p.sendMessage(Ui.bad("That player isn't online.")); break; } p.sendMessage(Ui.line("", NamedTextColor.WHITE).append(badge(t)).append(Component.text(t.getName(), NamedTextColor.GOLD))); int shown = 0; for (String k : Kits.MODES.keySet()) { var r = rating(t, k); if (r.played() == 0) continue; shown++; p.sendMessage(Component.text(k + ": " + r.elo + " " + Elo.rank(r.elo) + ", " + r.wins + "W " + r.losses + "L", NamedTextColor.GRAY)); } if (shown == 0) p.sendMessage(Component.text("No ranked matches yet.", NamedTextColor.GRAY)); }
-            case "spectate" -> { Player t = a.length == 0 ? null : Bukkit.getPlayerExact(a[0]); if (session(p) != null) p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); else if (t == null || !(session(t) instanceof Match)) p.sendMessage(Ui.bad("That player isn't in a match.")); else if (!p.hasPermission("tiernation.admin") && !((Match) session(t)).open(this)) p.sendMessage(Ui.bad("One of those players turned spectators off.")); else { Match m = (Match) session(t); queue.leave(p.getUniqueId()); fresh(p, GameMode.SPECTATOR); p.teleport(t.getLocation()); m.watchers.add(p.getUniqueId()); p.sendMessage(Ui.line("Spectating " + m.watchInfo().get(1)[0] + " vs " + m.watchInfo().get(2)[0] + " (" + m.kit() + ", first to " + m.watchInfo().get(3)[1] + "). /leave to go back.", NamedTextColor.GREEN)); } }
+            case "spectate" -> {
+                if (a.length > 0 && a[0].equalsIgnoreCase("inv")) { Match wm = watching(p); Player t = wm == null ? null : wm.povOf(p); if (t == null && wm != null && a.length > 1) { Player o = Bukkit.getPlayerExact(a[1]); if (o != null && session(o) == wm) t = o; }
+                    if (t == null) p.sendMessage(Ui.bad("Watch someone's screen first: /spectate <player>")); else p.openInventory(t.getInventory()); return true; }
+                Player t = a.length == 0 ? null : Bukkit.getPlayerExact(a[0]); Match was = watching(p);
+                if (was != null && t != null && session(t) == was) { was.watchScreen(p, t); p.sendMessage(spectateHelp(t)); return true; }
+                if (session(p) != null) p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); else if (t == null || !(session(t) instanceof Match)) p.sendMessage(Ui.bad("That player isn't in a match.")); else if (!p.hasPermission("tiernation.admin") && !((Match) session(t)).open(this)) p.sendMessage(Ui.bad("One of those players turned spectators off.")); else { if (was != null) { was.watchers.remove(p.getUniqueId()); was.pov.remove(p.getUniqueId()); } Match m = (Match) session(t); queue.leave(p.getUniqueId()); fresh(p, GameMode.SPECTATOR); p.teleport(t.getLocation()); m.watchers.add(p.getUniqueId()); p.sendMessage(Ui.line("Spectating " + m.watchInfo().get(1)[0] + " vs " + m.watchInfo().get(2)[0] + " (" + m.kit() + ", first to " + m.watchInfo().get(3)[1] + "). /leave to go back.", NamedTextColor.GREEN)); m.watchScreen(p, t); p.sendMessage(spectateHelp(t)); } }
             case "tnkit" -> kitCommand(p, a);
             default -> { return false; }
         }

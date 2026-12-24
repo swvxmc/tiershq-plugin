@@ -47,6 +47,7 @@ final class WebSite {
         List<Map<String, Object>> modes = new ArrayList<>();
         for (Kits.Mode m : Kits.MODES.values()) modes.add(Map.of("name", m.name(), "icon", m.icon().getKey().getKey(), "sub", m.sub() || m.draft()));
         s.put("modes", modes); s.put("ranks", Elo.RANKS);
+        Map<String, String> skins = new HashMap<>(); for (var p : plugin.profiles.all().values()) if (p.name != null && p.skin != null && !p.skin.isBlank()) skins.put(p.name.toLowerCase(Locale.ROOT), p.skin); s.put("skins", skins); // whose skin each player wears (/skin)
         Map<String, String> colours = new LinkedHashMap<>(); for (String r : Elo.RANKS) colours.put(r, Ui.tierColor(r).asHexString()); s.put("colours", colours);
         int total = 0; for (var p : plugin.profiles.all().values()) if (p.ratings.values().stream().anyMatch(r -> r.played() > 0)) total++; s.put("rankedPlayers", total);
         summary = gson.toJson(s);
@@ -84,7 +85,7 @@ final class WebSite {
         Map<String, String> ps = new HashMap<>();
         for (var e : plugin.profiles.all().entrySet()) {
             var p = e.getValue(); if (p.name == null || p.name.equals("?")) continue;
-            Map<String, Object> o = new LinkedHashMap<>(); o.put("name", p.name); o.put("role", p.role); o.put("online", online.contains(p.name));
+            Map<String, Object> o = new LinkedHashMap<>(); o.put("name", p.name); o.put("skin", p.skin == null || p.skin.isBlank() ? p.name : p.skin); o.put("role", p.role); o.put("online", online.contains(p.name));
             Map<String, Object> rs = new LinkedHashMap<>(); for (var r : p.ratings.entrySet()) if (r.getValue().played() > 0) rs.put(r.getKey(), Map.of("elo", r.getValue().elo, "rank", r.getValue().counted() < Elo.PLACEMENTS ? "Placing" : Elo.rank(r.getValue().elo), "wins", r.getValue().wins, "losses", r.getValue().losses));
             o.put("ratings", rs);
             Map<String, Object> ffa = new LinkedHashMap<>(); for (var f : p.ffa.entrySet()) ffa.put(f.getKey(), Map.of("kills", f.getValue().kills, "deaths", f.getValue().deaths, "best", f.getValue().best)); o.put("ffa", ffa);

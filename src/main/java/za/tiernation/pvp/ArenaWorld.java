@@ -16,7 +16,7 @@ public final class ArenaWorld {
     private final BitSet used = new BitSet(); private final Random random = new Random();
 
     /** Raise this whenever the shapes change, so old saved chunks are never mixed with new maps. */
-    private static final int MAPS = 17;
+    private static final int MAPS = 18;
 
     public ArenaWorld(String name) {
         world = new WorldCreator(name + "_v" + MAPS).generator(new Generator()).generateStructures(false).createWorld();
@@ -36,7 +36,7 @@ public final class ArenaWorld {
     static int centreZ(int slot) { return (slot / 8) * SPACING; }
     static int slotAt(int x, int z) { int cx = Math.floorDiv(x + SPACING / 2, SPACING), cz = Math.floorDiv(z + SPACING / 2, SPACING); int s = cz * 8 + cx; return cx < 0 || cx > 7 || cz < 0 || s > RANKED_SLOTS + DOJO_SLOTS ? -1 : s; }
 
-    public Location lobby() { return new Location(world, 0.5, FLOOR + 1, -24.5, 0, 0); }
+    public Location lobby() { return SpawnData.present() ? new Location(world, SpawnData.SPAWN_X, FLOOR + 1, SpawnData.SPAWN_Z, 0, 0) : new Location(world, 0.5, FLOOR + 1, -24.5, 0, 0); }
     /** A free arena, picked at random so matches move between maps. Null when everything is busy. */
     public Arena take(boolean dojo) { return take(dojo, null, null); }
     /** A free arena for this gamemode (null kit: any training room). want: that map, if it allows the gamemode. Maps made for the gamemode come first. */
@@ -148,7 +148,8 @@ public final class ArenaWorld {
             if (slot < 0) return;
             Theme theme = theme(slot); int ox = chunkX * 16 - centreX(slot), oz = chunkZ * 16 - centreZ(slot), r = theme == Theme.STADIUM ? ArenaShape.STADIUM_OUTER : ArenaShape.radius(theme) + 4;
             if (Math.abs(ox + 8) > r + 8 || Math.abs(oz + 8) > r + 8) return;
-            for (int bx = 0; bx < 16; bx++) for (int bz = 0; bz < 16; bz++) for (int y = ArenaShape.MIN_Y; y <= ArenaShape.MAX_Y; y++) {
+            int top = theme == Theme.LOBBY ? Math.max(ArenaShape.MAX_Y, SpawnData.top()) : ArenaShape.MAX_Y;
+            for (int bx = 0; bx < 16; bx++) for (int bz = 0; bz < 16; bz++) for (int y = ArenaShape.MIN_Y; y <= top; y++) {
                 String name = ArenaShape.block(theme, ox + bx, y, oz + bz);
                 if (name == null) continue;
                 if (name.indexOf('[') >= 0) data.setBlock(bx, FLOOR + y, bz, states.computeIfAbsent(name, n -> Bukkit.createBlockData("minecraft:" + n.toLowerCase(java.util.Locale.ROOT))));

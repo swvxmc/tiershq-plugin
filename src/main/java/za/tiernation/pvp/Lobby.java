@@ -19,6 +19,7 @@ final class Lobby {
         for (int x = -10; x <= 10; x++) for (int z = -10; z <= 10; z++) { world.getChunkAt(x, z); world.addPluginChunkTicket(x, z, plugin); }
         // Saved copies can only exist after a crash. Clear them so nothing is doubled.
         for (Entity e : world.getEntities()) if (!(e instanceof Player) && ArenaWorld.slotAt(e.getLocation().getBlockX(), e.getLocation().getBlockZ()) == 0) e.remove();
+        if (SpawnData.present()) { custom(); return; }
         play = host(-12, "Play", "Ranked and casual", NamedTextColor.RED, Material.NETHERITE_SPEAR, "NETHERITE");
         train = host(12, "Training", "Drills with scores", NamedTextColor.GREEN, Material.DIAMOND_SWORD, "DIAMOND");
         bots = host(-6, -17, "Bot Fights", "Four levels, four gamemodes", NamedTextColor.DARK_GREEN, Material.NETHERITE_AXE, "IRON");
@@ -28,6 +29,21 @@ final class Lobby {
         for (int k = 0; k < 4; k++) text(0.5 + at[k][0], 2.2, ArenaShape.PIT_Z + 0.5 + at[k][1], 1.1f, Component.empty().append(Kits.sprite(Ffa.KITS.get(k))).append(Component.text(" " + Ffa.KITS.get(k), TextColor.fromHexString(pitColor[k]), TextDecoration.BOLD)));
         text(0.5, 4.2, ArenaShape.PIT_Z + 0.5, 1.6f, Component.text("FFA", NamedTextColor.GOLD, TextDecoration.BOLD).append(Component.text("\nJump in a colour to fight", NamedTextColor.WHITE).decoration(TextDecoration.BOLD, false)));
         left = text(-9.5, 3.4, -13, 1.1f, Component.empty()); right = text(10.5, 3.4, -13, 1.1f, Component.empty()); boards();
+    }
+    /** The hand-built spawn: hosts round the plaza facing spawn, a title over the centrepiece, a label over each portal. */
+    private void custom() {
+        play = host(-10, 1, 20, "Play", "Ranked and casual", NamedTextColor.RED, Material.NETHERITE_SPEAR, "NETHERITE");
+        train = host(11, 1, 20, "Training", "Drills with scores", NamedTextColor.GREEN, Material.DIAMOND_SWORD, "DIAMOND");
+        bots = host(-5, 1, 25, "Bot Fights", "Four levels, four gamemodes", NamedTextColor.DARK_GREEN, Material.NETHERITE_AXE, "IRON");
+        boards = host(6, 1, 25, "Leaderboards", "Top players in every gamemode", NamedTextColor.GOLD, Material.GOLDEN_HELMET, "GOLDEN");
+        text(0.5, 29, 0.5, 3.2f, Component.text("Tiers", NamedTextColor.WHITE, TextDecoration.BOLD).append(Component.text("HQ", TextColor.color(0xFF3B3B), TextDecoration.BOLD)).append(Component.text("\n" + Kits.MODES.size() + " gamemodes, ranked and casual", NamedTextColor.WHITE).decoration(TextDecoration.BOLD, false)));
+        for (int i = 0; i < SpawnData.PORTALS.length; i++) text(SpawnData.PORTALS[i][0], 12.5, SpawnData.PORTALS[i][1], 1.6f, Component.text(SpawnData.PORTAL_NAMES[i], TextColor.fromHexString(SpawnData.PORTAL_COLOURS[i]), TextDecoration.BOLD).append(Component.text("\nWalk in", NamedTextColor.GRAY).decoration(TextDecoration.BOLD, false)));
+        left = text(-15.5, 4.2, 27, 1.1f, Component.empty()); right = text(16.5, 4.2, 27, 1.1f, Component.empty()); boards();
+    }
+    private Mannequin host(int x, int y, int z, String name, String about, TextColor color, Material held, String armor) {
+        Mannequin m = host(x, z, name, about, color, held, armor);
+        double dx = SpawnData.SPAWN_X - (x + 0.5), dz = SpawnData.SPAWN_Z - (z + 0.5); float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        Location l = m.getLocation(); l.setY(ArenaWorld.FLOOR + y); l.setYaw(yaw); m.teleport(l); m.setBodyYaw(yaw); return m;
     }
     private Mannequin host(int x, String name, String about, TextColor color, Material held, String armor) { return host(x, ArenaShape.PORTAL_Z - 4, name, about, color, held, armor); }
     private Mannequin host(int x, int z, String name, String about, TextColor color, Material held, String armor) {
@@ -61,6 +77,7 @@ final class Lobby {
         if (++ticks % 50 == 0) boards();
         for (Player p : world.getPlayers()) {
             if (plugin.session(p) != null || p.getGameMode() == GameMode.SPECTATOR) continue;
+            if (SpawnData.present()) { customPortals(p); continue; }
             Location l = p.getLocation(); double side = Math.abs(Math.abs(l.getX() - 0.5) - ArenaShape.PORTAL_X), z = l.getZ();
             boolean in = side < 2.4 && z > ArenaShape.PORTAL_Z - 1.2 && z < ArenaShape.PORTAL_Z + 2.4 && l.getY() < ArenaWorld.FLOOR + 6;
             if (!in) inPortal.remove(p.getUniqueId()); else if (inPortal.add(p.getUniqueId())) { p.playSound(p, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1, 1); if (l.getX() < 0) Ui.play(plugin, p); else Ui.train(plugin, p); }
@@ -71,7 +88,19 @@ final class Lobby {
                 if (plugin.session(p) == null) p.teleport(plugin.arenas.lobby());
             }
         }
-        if (ticks % 5 == 0) for (Player p : world.getPlayers()) if (plugin.session(p) == null) { p.spawnParticle(Particle.CRIMSON_SPORE, -ArenaShape.PORTAL_X + 0.5, ArenaWorld.FLOOR + 3.5, ArenaShape.PORTAL_Z - 0.5, 8, 1.2, 1.8, 0.2, 0); p.spawnParticle(Particle.HAPPY_VILLAGER, ArenaShape.PORTAL_X + 0.5, ArenaWorld.FLOOR + 3.5, ArenaShape.PORTAL_Z - 0.5, 5, 1.2, 1.8, 0.2, 0); }
+        if (ticks % 5 == 0 && SpawnData.present()) for (Player p : world.getPlayers()) if (plugin.session(p) == null) for (int i = 0; i < SpawnData.PORTALS.length; i++) p.spawnParticle(Particle.END_ROD, SpawnData.PORTALS[i][0], ArenaWorld.FLOOR + 4, SpawnData.PORTALS[i][1], 2, 1.2, 2, 1.2, 0.01);
+        if (ticks % 5 == 0 && !SpawnData.present()) for (Player p : world.getPlayers()) if (plugin.session(p) == null) { p.spawnParticle(Particle.CRIMSON_SPORE, -ArenaShape.PORTAL_X + 0.5, ArenaWorld.FLOOR + 3.5, ArenaShape.PORTAL_Z - 0.5, 8, 1.2, 1.8, 0.2, 0); p.spawnParticle(Particle.HAPPY_VILLAGER, ArenaShape.PORTAL_X + 0.5, ArenaWorld.FLOOR + 3.5, ArenaShape.PORTAL_Z - 0.5, 5, 1.2, 1.8, 0.2, 0); }
+    }
+    /** Walking into one of the build's portals opens its menu, once per visit. Falling off the island brings you back. */
+    private void customPortals(Player p) {
+        Location l = p.getLocation(); int hit = -1;
+        for (int i = 0; i < SpawnData.PORTALS.length; i++) if (Math.hypot(l.getX() - SpawnData.PORTALS[i][0], l.getZ() - SpawnData.PORTALS[i][1]) < 3.2 && l.getY() < ArenaWorld.FLOOR + 6) hit = i;
+        if (hit < 0) inPortal.remove(p.getUniqueId());
+        else if (inPortal.add(p.getUniqueId())) {
+            p.playSound(p, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1, 1);
+            switch (hit) { case 0 -> Ui.queue(plugin, p, true); case 1 -> Ui.queue(plugin, p, false); case 2 -> Ui.train(plugin, p); case 3 -> Ui.ffa(plugin, p); default -> Ui.bot(plugin, p, 3); }
+        }
+        if (l.getY() < ArenaWorld.FLOOR - 40) { p.setFallDistance(0); p.teleport(plugin.arenas.lobby()); }
     }
     /** Someone clicked an entity in the lobby. True when it was one of the hosts. */
     boolean use(Player p, Entity e) {

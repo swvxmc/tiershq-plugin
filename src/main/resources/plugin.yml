@@ -1,5 +1,5 @@
 name: TierNationPvP
-version: 3.7.2
+version: 3.8.0
 main: za.tiernation.pvp.TierNationPvP
 api-version: '1.21.11'
 description: Website tiers in game, ranked 1v1s with a drop start, bots and drills.

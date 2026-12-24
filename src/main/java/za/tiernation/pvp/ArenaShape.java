@@ -58,6 +58,7 @@ public final class ArenaShape {
 
     /** Block name at a local position, or null for air. */
     public static String block(Theme t, int x, int y, int z) {
+        if (t == Theme.LOBBY && SpawnData.present()) return y < MIN_Y ? null : SpawnData.at(x, y, z); // a hand-built spawn replaces the generated one
         if (y < MIN_Y || y > MAX_Y) return null;
         int r = radius(t);
         double d = Math.sqrt((double) x * x + (double) z * z);

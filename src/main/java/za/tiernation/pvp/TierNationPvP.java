@@ -39,7 +39,7 @@ public final class TierNationPvP extends JavaPlugin {
         kits.instantLunge = getConfig().getBoolean("combat.no-spear-cooldown", false); if (getConfig().getBoolean("combat.attribute-swapping", true)) allowSwapping();
         lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this); ac = new AntiCheat(this); social = new Social(this); customKits = new CustomKits(this); web = new WebSite(this); web.start(); getServer().getPluginManager().registerEvents(customKits, this); getServer().getScheduler().runTaskTimer(this, ac::track, 1, 1); getServer().getScheduler().runTaskTimer(this, ac::decay, 400, 400); getServer().getScheduler().runTaskLater(this, ac::prepareJail, 200);
 
-        getServer().getPluginManager().registerEvents(new Events(this), this); getServer().getPluginManager().registerEvents(auth, this); getServer().getPluginManager().registerEvents(ac, this); chat = new ChatGuard(this); getServer().getPluginManager().registerEvents(chat, this); insight = new Insight(this); getServer().getPluginManager().registerEvents(insight, this);
+        getServer().getPluginManager().registerEvents(new Events(this), this); getServer().getPluginManager().registerEvents(auth, this); getServer().getPluginManager().registerEvents(ac, this); chat = new ChatGuard(this); getServer().getPluginManager().registerEvents(chat, this); insight = new Insight(this); getServer().getPluginManager().registerEvents(insight, this); matchLog = new MatchLog(getDataFolder().toPath().resolve("matches.json"));
         var timer = getServer().getScheduler();
         timer.runTaskTimer(this, () -> { for (Session s : List.copyOf(running)) try { s.tick(); } catch (RuntimeException e) { getLogger().log(java.util.logging.Level.SEVERE, "A match or drill hit an error and was closed", e); crash(s); } }, 1, 1);
         timer.runTaskTimer(this, this::matchmake, 20, 10); timer.runTaskTimer(this, lobby::tick, 20, 4); timer.runTaskTimer(this, boards::healthTick, 20, 2); timer.runTaskTimer(this, this::aboveTick, 20, 10); timer.runTaskTimer(this, boards::panels, 20, 20); timer.runTaskTimer(this, () -> { for (World w : Bukkit.getWorlds()) if (w.hasStorm() || w.isThundering()) { w.setStorm(false); w.setThundering(false); w.setClearWeatherDuration(Integer.MAX_VALUE); } }, 20, 100);
@@ -110,7 +110,7 @@ public final class TierNationPvP extends JavaPlugin {
     /** A role given with /role. Accounts under owners in config.yml are owner until they get another one. */
     Role role(Player p) { Role r = Role.of(profiles.of(p.getUniqueId(), p.getName()).role); return r != null ? r : rankedOpen() && getConfig().getStringList("owners").stream().anyMatch(auth.realName(p)::equalsIgnoreCase) ? Role.OWNER : null; }
     /** Owner, Admin and Staff (and anyone with the admin permission). */
-    ChatGuard chat; Insight insight;
+    ChatGuard chat; Insight insight; MatchLog matchLog;
     /** The training drill that owns this bot, if any. */
     Training trainingOf(org.bukkit.entity.Entity e) { for (Session s : running) if (s instanceof Training t && t.owns(e)) return t; return null; }
     boolean staffUp(Player p) { Role r = role(p); return p.hasPermission("tiernation.admin") || r == Role.OWNER || r == Role.ADMIN || r == Role.STAFF; }

@@ -102,9 +102,13 @@ final class WebSite {
                 case "/api/summary" -> json(x, summary);
                 case "/api/leaderboards" -> json(x, boards);
                 case "/api/training" -> json(x, training);
+                case "/api/matches" -> { String m = param(q, "mode"); json(x, gson.toJson(plugin.matchLog.recent(m.isEmpty() || !Kits.MODES.containsKey(m) ? null : m, 100))); }
                 case "/api/player" -> { String name = param(q, "name").toLowerCase(Locale.ROOT); String p = players.get(name); if (p == null) json(x, 404, "{\"error\":\"not found\"}"); else json(x, p); }
                 case "/api/search" -> { String part = param(q, "q").toLowerCase(Locale.ROOT); List<String> hits = new ArrayList<>(); if (part.length() >= 2) for (String n : players.keySet()) if (n.contains(part) && hits.size() < 8) hits.add(gson.fromJson(players.get(n), Map.class).get("name").toString()); json(x, gson.toJson(hits)); }
-                default -> send(x, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8));
+                default -> {
+                    String mode = path.startsWith("/modes/") && path.endsWith(".png") ? URLDecoder.decode(path.substring(7, path.length() - 4), StandardCharsets.UTF_8) : null;
+                    if (mode != null && Kits.MODES.containsKey(mode)) { x.getResponseHeaders().set("Cache-Control", "max-age=86400"); send(x, 200, "image/png", resource("web/modes/" + mode + ".png")); } // only real gamemode names: no path tricks
+                    else send(x, 404, "text/plain", "Not found".getBytes(StandardCharsets.UTF_8)); }
             }
         } catch (RuntimeException e) { plugin.getLogger().fine("Website: " + e); }
     }

@@ -148,7 +148,10 @@ public final class Match implements Session {
         a.playSound(a, Sound.ITEM_GOAT_HORN_SOUND_0, 1, 1); if (b.isOnline()) b.playSound(b, Sound.ITEM_GOAT_HORN_SOUND_3, 1, 1); // winner: ponder, loser: feel
         for (Player p : players) if (p.isOnline() && plugin.session(p) == this) { ghost(p); var i = p.getInventory(); i.setItem(0, Ui.hotbar(Material.PAPER, "Requeue", (ranked ? "Ranked " : "") + kit + " again")); i.setItem(1, Ui.hotbar(Material.BARRIER, "Back to Lobby", "Go to spawn now")); i.setHeldItemSlot(0); }
         plugin.insight.finish(players, score, kit); // grade both players before Elo is worked out
+        int[] before = {plugin.rating(players[0], kit).elo, plugin.rating(players[1], kit).elo};
         if (ranked) { plugin.rate(a, b, kit); if (test == null) for (Player p : players) if (!(forfeit && p.equals(b))) plugin.requeue(p, kit); } // no auto-requeue after a tier test
+        if (!(forfeit && Math.max(score[0], score[1]) == 0)) { int[] now = {plugin.rating(players[0], kit).elo, plugin.rating(players[1], kit).elo}; // for the website's Matches page
+            plugin.matchLog.add(new MatchLog.Entry(kit, ranked, plugin.auth.realName(players[0]), plugin.auth.realName(players[1]), score[0], score[1], now[0], now[1], ranked ? now[0] - before[0] : 0, ranked ? now[1] - before[1] : 0, System.currentTimeMillis())); }
     }
     /** After dying you stay where you died and can fly around and watch, but can't touch anything. */
     /** Kits carry blue wool; the red side builds with red. */

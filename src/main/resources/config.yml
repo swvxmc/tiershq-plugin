@@ -77,4 +77,4 @@ trims: [owner, admin, staff, media]
 site:
   enabled: true
   port: 8080
-  discord: ""
+  discord: "https://discord.gg/NemsecefBe" # TiersHQ-official support channel

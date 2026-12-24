@@ -4,6 +4,7 @@ import java.util.*;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.*;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.command.*;
@@ -171,7 +172,9 @@ public final class TierNationPvP extends JavaPlugin {
     }
     private Component tierBadge(Player p) {
         if (!settings(p).tag) return Component.empty();
-        Session s = session(p); var t = shownTier(p, s == null ? null : s.kit()); if (t == null) return Component.empty();
+        Session s = session(p);
+        if (s instanceof Match m && m.ranked()) { String rt = m.rankText(p); String rk = rt.split(" ")[0]; return Component.empty().append(Kits.sprite(m.kit())).append(Component.text(" " + rt, rt.startsWith("Placements") ? NamedTextColor.GRAY : Ui.tierColor(rk), net.kyori.adventure.text.format.TextDecoration.BOLD)); } // PvPHQ: "LT4 | 52 TR" over players in ranked
+        var t = shownTier(p, s == null ? null : s.kit()); if (t == null) return Component.empty();
         var e = tiers(p); var prof = profiles.of(p.getUniqueId(), null);
         var lines = Component.text(auth.realName(p) + "'s tiers", NamedTextColor.GOLD);
         for (var x : shownTiers(p).entrySet()) { String web = e == null ? null : e.tiers().get(x.getKey()); boolean ranked = !x.getValue().equals(web);
@@ -180,6 +183,19 @@ public final class TierNationPvP extends JavaPlugin {
         return Component.empty().append(Kits.sprite(t.getKey())).append(Component.text(retired ? " R" : " ", NamedTextColor.GRAY)).append(Component.text(t.getValue(), Ui.tierColor(t.getValue()), net.kyori.adventure.text.format.TextDecoration.BOLD)).hoverEvent(HoverEvent.showText(lines)).append(Component.text(" "));
     }
     /** Tab list and the name above the head. */
+    /** Inventories as they were at the end of the last round, for the [Click] in round reports. Kept 10 minutes. */
+    private final Map<String, Object[]> snaps = new HashMap<>();
+    void snapshot(Player p) { var inv = p.getInventory(); ItemStack[] c = inv.getContents().clone(); for (int i = 0; i < c.length; i++) if (c[i] != null) c[i] = c[i].clone(); snaps.put(p.getName().toLowerCase(Locale.ROOT), new Object[]{c, p.getHealth(), p.getFoodLevel(), System.currentTimeMillis(), p.getName(), p.getActivePotionEffects().stream().map(x -> x.getType().getKey().getKey() + " " + (x.getAmplifier() + 1) + " (" + x.getDuration() / 20 + "s)").toList()}); }
+    void matchInv(Player v, String name) {
+        Object[] s = snaps.get(name.toLowerCase(Locale.ROOT)); if (s == null || System.currentTimeMillis() - (long) s[3] > 600_000) { v.sendMessage(Ui.bad("No recent inventory for " + name + ".")); return; }
+        ItemStack[] c = (ItemStack[]) s[0]; Ui.Menu m = new Ui.Menu(s[4] + "'s inventory", 6);
+        for (int i = 9; i < 36; i++) m.put(i - 9, c[i], null); for (int i = 0; i < 9; i++) m.put(27 + i, c[i], null); // inventory, then hotbar
+        for (int i = 0; i < 4; i++) m.put(36 + i, c[39 - i], null); m.put(40, c[40], null); // armour and off hand
+        m.put(43, Ui.icon(Material.GLISTERING_MELON_SLICE, Component.text(Math.round((double) s[1] * 10) / 10.0 + " \u2764", NamedTextColor.RED), "Health when the round ended"), null);
+        m.put(44, Ui.icon(Material.COOKED_BEEF, Component.text(s[2] + " food", NamedTextColor.GOLD)), null);
+        @SuppressWarnings("unchecked") List<String> fx = (List<String>) s[5]; m.put(42, Ui.icon(Material.POTION, Component.text("Effects", NamedTextColor.LIGHT_PURPLE), fx.isEmpty() ? new String[]{"None"} : fx.toArray(String[]::new)), null);
+        v.openInventory(m.inv);
+    }
     void tag(Player p) {
         Component badge = badge(p); p.playerListName(badge.append(Component.text(p.getName(), NamedTextColor.WHITE)));
         // Each viewer picks how they see tiers: in front of names, or floating above them (then only the rank badge stays in front).
@@ -210,7 +226,7 @@ public final class TierNationPvP extends JavaPlugin {
         if (p.getGameMode() == GameMode.SPECTATOR) toLobby(p);
         lastQueue.put(p.getUniqueId(), Matchmaker.key(kit, ranked));
         queue.join(Matchmaker.key(kit, ranked), p.getUniqueId(), rating(p, kit).elo, System.currentTimeMillis()); matchmake(); // instant if someone is already waiting
-        p.sendMessage(Ui.line("Queued for " + (ranked ? "ranked " : "casual ") + kit + ". /leave to stop.", NamedTextColor.GREEN));
+        p.sendMessage(Component.text("TiersHQ » ", TextColor.color(0xF6C343)).append(Component.text("You are now in the " + (ranked ? "ranked" : "unranked") + " queue for " + kit, NamedTextColor.GREEN)));
         // Let spawn know, with a button to join the same queue.
         long now = System.currentTimeMillis(); if (queue.entry(p.getUniqueId()) != null && now - queueShout.getOrDefault(p.getUniqueId(), 0L) > 15_000) { queueShout.put(p.getUniqueId(), now);
             Component c = Component.text("⚔ ", NamedTextColor.GOLD).append(Component.text(p.getName(), NamedTextColor.WHITE)).append(Component.text(" joined the " + (ranked ? "Ranked " : "Unranked ") + kit + " queue ", NamedTextColor.GRAY)).append(Component.text("[Queue]", NamedTextColor.GREEN, net.kyori.adventure.text.format.TextDecoration.BOLD).clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/play " + kit.replace(" ", "") + (ranked ? "" : " casual"))).hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(Component.text("Join the same queue", NamedTextColor.GRAY))));
@@ -218,7 +234,8 @@ public final class TierNationPvP extends JavaPlugin {
     }
     private void matchmake() {
         long now = System.currentTimeMillis();
-        for (Player p : Bukkit.getOnlinePlayers()) { var e = queue.entry(p.getUniqueId()); if (e != null) p.sendActionBar(Component.text((waitingForArena ? "All arenas are busy  " : "Searching  ") + (now - e.since()) / 1000 + "s", NamedTextColor.YELLOW)); }
+        for (Player p : Bukkit.getOnlinePlayers()) { var e = queue.entry(p.getUniqueId()); if (e == null) continue; String q = lastQueue.getOrDefault(p.getUniqueId(), ""); boolean r = q.startsWith("R:"); String k = q.length() > 2 ? q.substring(2) : "";
+            p.sendActionBar(Component.text("\u2694 " + (r ? "Ranked" : "Unranked") + " » ", r ? TextColor.color(0xF6C343) : NamedTextColor.YELLOW).append(Component.text(k + " | " + getConfig().getString("region", "ZA") + " | " + (now - e.since()) / 1000 + "s", NamedTextColor.WHITE)).append(Component.text(waitingForArena ? " (all arenas busy)" : " (/leave to leave)", NamedTextColor.GRAY))); }
         waitingForArena = false;
         for (var pair : queue.pairUp(now)) {
             Player a = Bukkit.getPlayer(pair.a()), b = Bukkit.getPlayer(pair.b()); String kit = pair.queue().substring(2); boolean ranked = pair.queue().startsWith("R:");
@@ -441,6 +458,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "accept" -> accept(p, a);
             case "insight" -> { Player t = a.length == 0 ? p : Bukkit.getPlayerExact(a[0]); if (t == null) { p.sendMessage(Ui.bad("That player isn't online.")); break; } String k = a.length > 1 ? Kits.find(String.join("", Arrays.copyOfRange(a, 1, a.length))) : null; insight.show(p, t, k); }
             case "stats" -> { Player t = a.length == 0 ? p : Bukkit.getPlayerExact(a[0]); if (t == null) { p.sendMessage(Ui.bad("That player isn't online.")); break; } p.sendMessage(Ui.line("", NamedTextColor.WHITE).append(badge(t)).append(Component.text(t.getName(), NamedTextColor.GOLD))); int shown = 0; for (String k : Kits.MODES.keySet()) { var r = rating(t, k); if (r.played() == 0) continue; shown++; p.sendMessage(Component.text(k + ": " + r.elo + " " + Elo.rank(r.elo) + ", " + r.wins + "W " + r.losses + "L", NamedTextColor.GRAY)); } if (shown == 0) p.sendMessage(Component.text("No ranked matches yet.", NamedTextColor.GRAY)); }
+            case "matchinv" -> { if (sender instanceof Player viewer && a.length > 0) matchInv(viewer, a[0]); return true; }
             case "spectate" -> {
                 if (a.length > 0 && a[0].equalsIgnoreCase("inv")) { Match wm = watching(p); Player t = wm == null ? null : wm.povOf(p); if (t == null && wm != null && a.length > 1) { Player o = Bukkit.getPlayerExact(a[1]); if (o != null && session(o) == wm) t = o; }
                     if (t == null) p.sendMessage(Ui.bad("Watch someone's screen first: /spectate <player>")); else if (wm.pov.containsKey(p.getUniqueId())) p.sendMessage(Ui.line("Press E: your inventory is a live copy of theirs.", NamedTextColor.GRAY)); else p.openInventory(t.getInventory()); return true; }

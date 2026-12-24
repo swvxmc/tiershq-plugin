@@ -65,6 +65,7 @@ final class KitEditor {
     }
     void open(Player p, String kit) {
         if (plugin.session(p) != null) { p.sendMessage(Ui.bad("Edit kits in spawn.")); return; }
+        toKits(p);
         ItemStack[] items = plugin.kits.copy(kit); for (int i = 0; i < 41; i++) { if (items[i] == null || !movable(i)) continue; int from = i; items[i].editMeta(x -> x.getPersistentDataContainer().set(FROM, PersistentDataType.INTEGER, from)); }
         items = arrange(items, plugin.profiles.of(p.getUniqueId(), p.getName()).layouts.get(kit)); trim(p, kit, items); ItemStack[] shown = items;
         Ui.Menu m = new Ui.Menu("Layout Editor", 3); m.editor = kit;
@@ -74,6 +75,12 @@ final class KitEditor {
         m.put(22, Ui.icon(Material.BOOK, Component.text(kit, NamedTextColor.AQUA), "Move your items around below.", "It saves when you close this."), null);
         m.put(24, Ui.icon(Material.LIME_DYE, Component.text("Save", NamedTextColor.GREEN), "Save and close"), c -> p.closeInventory());
         p.getInventory().setContents(shown); p.openInventory(m.inv);
+    }
+    /** Editing a kit takes you into the kit shop in spawn (unless you're already in there). */
+    private void toKits(Player p) {
+        if (!SpawnData.present()) return; Location at = new Location(plugin.arenas.lobby().getWorld(), SpawnData.KITS_X, ArenaWorld.FLOOR + SpawnData.KITS_Y, SpawnData.KITS_Z, SpawnData.KITS_YAW, 10);
+        if (p.getWorld() == at.getWorld() && p.getLocation().distanceSquared(at) < 7 * 7) return;
+        p.setFallDistance(0); p.teleport(at); p.playSound(p, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 1.4f);
     }
     private void refreshOff(Ui.Menu m, Player p) { ItemStack i = m.inv.getItem(6); if (i == null) return; i.editMeta(x -> { var l = new ArrayList<>(x.lore()); l.set(l.size() - 1, Ui.plain("Now: " + name(p.getInventory().getItemInOffHand()), NamedTextColor.GRAY)); x.lore(l); }); }
     private static String name(ItemStack i) { return i == null || i.isEmpty() ? "empty" : i.getType().name().toLowerCase(Locale.ROOT).replace('_', ' '); }

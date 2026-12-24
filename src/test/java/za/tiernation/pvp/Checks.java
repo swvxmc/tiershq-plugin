@@ -8,8 +8,8 @@ public class Checks {
   static boolean solid(String b){ return b!=null; }
   public static void main(String[] a) throws Exception {
     // Rank animations
-    is(RankShow.of(1150,1165,3)==null&&RankShow.of(1165,1180,9)==null,"no animation in placements or inside a rank");
-    is(RankShow.of(1180,1200,5).kind()==RankShow.Kind.PLACED&&RankShow.of(1150,1165,9).kind()==RankShow.Kind.RANK_UP&&RankShow.of(1165,1150,9).kind()==RankShow.Kind.DEMOTED,"placed, up, down");
+    is(RankShow.of(1150,1165,3)==null&&RankShow.of(1165,1180,14)==null,"no animation in placements or inside a rank");
+    is(RankShow.of(1180,1200,10).kind()==RankShow.Kind.PLACED&&RankShow.of(1150,1165,14).kind()==RankShow.Kind.RANK_UP&&RankShow.of(1165,1150,14).kind()==RankShow.Kind.DEMOTED,"placed, up, down");
     var plain=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
     for(RankShow.Kind k:RankShow.Kind.values()){ boolean up=k!=RankShow.Kind.DEMOTED; RankShow r=k==RankShow.Kind.PLACED?new RankShow(k,"LT5","MT4",1000,1248):up?new RankShow(k,"HT4","LT3",1334,1351):new RankShow(k,"HT4","MT4",1283,1271); boolean same=true,smooth=true; int big=0; Set<String> subs=new HashSet<>();
       for(int t=0;t<=RankShow.LENGTH;t++){ if(plain.serialize(r.big(t)).length()!=k.word.length())same=false; subs.add(plain.serialize(r.small(t))); if(t>0){int step=r.at(t)-r.at(t-1); if(up?step<0:step>0)smooth=false; big=Math.max(big,Math.abs(step));} }

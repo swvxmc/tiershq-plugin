@@ -4,7 +4,7 @@ import java.util.List;
 
 /** Rating maths. No Bukkit here, so it can be tested on its own. */
 public final class Elo {
-    public static final int START = 1000, FLOOR = 100, PLACEMENTS = 5;
+    public static final int START = 1000, FLOOR = 100, PLACEMENTS = 10; // PvPHQ: 10 placement matches before your rank shows
     /** The tested tiers on the website. It has no mid tiers. */
     public static final List<String> TIERS = List.of("HT1", "LT1", "HT2", "LT2", "HT3", "LT3", "HT4", "LT4", "HT5", "LT5");
     private static final int[] SEED = {1850, 1730, 1670, 1550, 1490, 1370, 1310, 1190, 1130, 1010};
@@ -30,6 +30,8 @@ public final class Elo {
     public static int floor(String rank) { int i = RANKS.indexOf(rank); return i <= 0 ? 0 : MT5 + (i - 1) * STEP; }
     /** The next rank up, or null at HT1. */
     public static String next(String rank) { int i = RANKS.indexOf(rank); return i < 0 || i >= RANKS.size() - 1 ? null : RANKS.get(i + 1); }
+    /** PvPHQ's "TR": how far into its rank a rating is (0 at the bottom of the rank). */
+    public static int tr(int elo) { return Math.max(0, elo - floor(rank(elo))); }
     /** In-game rank for a rating. It is earned in ranked matches and never changes the tested tier on the website. */
     public static String rank(int elo) { return RANKS.get(elo < MT5 ? 0 : Math.min(RANKS.size() - 1, 1 + (elo - MT5) / STEP)); }
 }

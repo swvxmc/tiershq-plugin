@@ -13,6 +13,8 @@ final class SpawnData {
     static final double TITLE_X = 0.5, TITLE_Y = 6.5, TITLE_Z = 12.5;
     /** Portal fronts: x, z, and what they open. */
     static final double[][] PORTALS = {{-0.5, 68}, {-16.5, 55.5}, {16, 57}, {9, 65}, {-10, 64}};
+    /** Inside the KIT SHOP building (north-west of the plaza), facing its back wall: where the kit editor takes you. */
+    static final double KITS_X = -32.5, KITS_Y = 1, KITS_Z = -29.5; static final float KITS_YAW = 180;
     /** The FFA drop between the two "FFA / Jump in!" signs (block x and z, inclusive). Falling in works like a portal. */
     static final int[] FFA_DROP = {-4, 27, 4, 35};
     static final String[] PORTAL_NAMES = {"Ranked", "Casual", "Training", "FFA", "Bot Fights"};

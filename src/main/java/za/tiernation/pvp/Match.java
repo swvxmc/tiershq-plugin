@@ -3,6 +3,7 @@ package za.tiernation.pvp;
 import java.util.*;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextColor;
 import org.bukkit.*;
 import org.bukkit.entity.*;
 import org.bukkit.event.entity.EntityDamageEvent;
@@ -24,7 +25,7 @@ public final class Match implements Session {
     Match(TierNationPvP plugin, ArenaWorld.Arena arena, Player red, Player blue, String kit, boolean ranked, int firstTo, Boolean resets, Test test) {
         this.plugin = plugin; this.resets = resets; this.test = test; this.arena = arena; this.kit = kit; this.ranked = ranked; players = new Player[]{red, blue};
         toWin = firstTo; roundTicks = 20 * Math.max(30, plugin.getConfig().getInt("match.round-seconds", 480)); arena.terrain = Kits.mode(kit).terrain();
-        for (Player p : players) p.sendMessage(Ui.line(ranked ? "Ranked " + kit : kit, NamedTextColor.GOLD).append(Component.text(" vs " + other(p).getName() + " on " + arena.theme.title + ", first to " + toWin, NamedTextColor.GRAY)));
+        for (Player p : players) matchFound(p);
         if (test != null) for (Player p : players) p.sendMessage(Ui.line("Tier test: " + test.label(), NamedTextColor.LIGHT_PURPLE));
         arena.load().whenComplete((ok, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (state != State.LOADING) return;
@@ -162,7 +163,8 @@ public final class Match implements Session {
             if (clock > 0 && clock % 20 == 3) arena.dropFloor(false);
             if (clock <= 0) {
                 state = State.FIGHT; clock = roundTicks; shatter = 0;
-                for (Player p : players) { p.setFallDistance(0); Ui.title(p, Component.text("⚔ FIGHT ⚔", NamedTextColor.GREEN, net.kyori.adventure.text.format.TextDecoration.BOLD), Component.text(round == 1 ? "Good luck!" : "Round #" + round, NamedTextColor.WHITE), 0, 30, 10); p.playSound(p, Sound.ENTITY_BREEZE_WIND_BURST, 1, 0.8f); }
+                boolean dm = toWin > 1 && score[0] == toWin - 1 && score[1] == toWin - 1; deathmatch |= dm;
+                for (Player p : players) { p.setFallDistance(0); if (dm) Ui.title(p, Ui.banner("DEATHMATCH", TextColor.color(0xFF6B6B), "\u2716"), Component.text("Next Kill Wins!", TextColor.color(0xFF9B9B)), 0, 40, 10); else Ui.title(p, Component.text("⚔ FIGHT ⚔", NamedTextColor.GREEN, net.kyori.adventure.text.format.TextDecoration.BOLD), Component.text(round == 1 ? "Good luck!" : "Round #" + round, NamedTextColor.WHITE), 0, 30, 10); p.playSound(p, Sound.ENTITY_BREEZE_WIND_BURST, 1, 0.8f); }
             }
             return;
         }
@@ -207,10 +209,61 @@ public final class Match implements Session {
     private void win(int w, String how) {
         score[w]++; lastWinner = w; state = State.BREAK; clock = 60;
         Player loser = players[1 - w];
+        plugin.snapshot(players[w]); plugin.snapshot(loser); behind[w] = Math.max(behind[w], score[1 - w] - (score[w] - 1)); // how far down the round winner was
+        report(score[w] >= toWin ? "MATCH REPORT" : "ROUND REPORT", w);
         burst(loser.getLocation()); deathSound(plugin, loser.getLocation(), players[w]); ghost(loser); players[w].setFireTicks(0);
         if (test != null && test.ft3() && toWin < 3 && players[w].getUniqueId().equals(test.testee())) { toWin = 3; for (Player p : players) p.sendMessage(Ui.line(players[w].getName() + " won a round, so this test is now FT3.", NamedTextColor.LIGHT_PURPLE)); }
         if (score[w] >= toWin) { finish(w, false); return; } // the last round: straight to the result, then the lobby
         for (Player p : players) { boolean won = p.equals(players[w]); Ui.title(p, Ui.banner(won ? "ROUND WON" : "ROUND LOST", won ? NamedTextColor.GREEN : NamedTextColor.RED, "\u2694"), Ui.score("Score: ", score[index(p)], score[1 - index(p)], how), 2, 35, 8); }
+    }
+
+    private boolean deathmatch; private final int[] behind = new int[2];
+    /** PvPHQ's chat card when a match is found: ranked or unranked, who, your record against them, your streak. */
+    private void matchFound(Player p) {
+        Player o = other(p); int[] rec = plugin.matchLog.record(plugin.auth.realName(p), plugin.auth.realName(o)); var r = plugin.rating(p, kit);
+        TextColor gold = TextColor.color(0xF6C343);
+        p.sendMessage(Component.text("\u2716 " + (ranked ? "RANKED" : "UNRANKED") + " MATCH \u2716", ranked ? gold : NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.BOLD).append(Component.text("  " + kit + " · " + arena.theme.title + " · first to " + toWin, NamedTextColor.DARK_GRAY).decoration(net.kyori.adventure.text.format.TextDecoration.BOLD, false)));
+        p.sendMessage(Component.text(" \u2022 Opponent: ", NamedTextColor.GRAY).append(Component.text(o.getName(), NamedTextColor.WHITE)).append(ranked ? Component.text("  (" + rankText(o) + ")", NamedTextColor.DARK_GRAY) : Component.empty()));
+        p.sendMessage(Component.text(" \u2022 Record: ", NamedTextColor.GRAY).append(Component.text(rec[0], NamedTextColor.GREEN)).append(Component.text(" - ", NamedTextColor.GRAY)).append(Component.text(rec[1], NamedTextColor.RED)));
+        p.sendMessage(Component.text(" \u2022 Your Streak: ", NamedTextColor.GRAY).append(Component.text(r.streak, r.streak > 0 ? NamedTextColor.GOLD : NamedTextColor.WHITE)));
+    }
+    /** "LT4 | 52 TR", or how many placement games are left. */
+    String rankText(Player p) { var r = plugin.rating(p, kit); return r.counted() < Elo.PLACEMENTS ? "Placements " + r.counted() + "/" + Elo.PLACEMENTS : Elo.rank(r.elo) + " | " + Elo.tr(r.elo) + " TR"; }
+    /** PvPHQ's round and match report in chat. [Click] opens that player's inventory as it was when the round ended. */
+    private void report(String title, int w) {
+        Player win = players[w], lose = players[1 - w]; double hp = Math.round(Math.max(0, win.getHealth()) * 10) / 10.0;
+        for (Player p : players) { if (!p.isOnline()) continue;
+            p.sendMessage(Component.text("\uD83C\uDFC6 " + title + " \uD83C\uDFC6", TextColor.color(0xF6C343), net.kyori.adventure.text.format.TextDecoration.BOLD));
+            p.sendMessage(Component.text(" \u2022 Winner: ", NamedTextColor.GRAY).append(Component.text(win.getName(), NamedTextColor.GREEN)).append(Component.text(" (" + hp + " \u2764)", NamedTextColor.RED)).append(Component.text(" ")).append(click(win)));
+            p.sendMessage(Component.text(" \u2022 Loser: ", NamedTextColor.GRAY).append(Component.text(lose.getName(), NamedTextColor.RED)).append(Component.text(" ")).append(click(lose)));
+            p.sendMessage(Component.text(" \u2022 Score: ", NamedTextColor.GRAY).append(Component.text(score[w] + "-" + score[1 - w], NamedTextColor.WHITE)));
+            p.sendMessage(Component.text(" \u2022 First to: ", NamedTextColor.GRAY).append(Component.text(toWin, NamedTextColor.WHITE))); }
+    }
+    private static Component click(Player p) { return Component.text("[Click]", NamedTextColor.AQUA).clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/matchinv " + p.getName())).hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(Component.text("See " + p.getName() + "'s inventory", NamedTextColor.GRAY))); }
+    /** "Ranked Victory" plus placement progress, or the Elo change and rank once placed. */
+    private void summary(Player p, boolean won, int before) {
+        var r = plugin.rating(p, kit); int change = r.elo - before;
+        p.sendMessage(Component.text("Ranked " + (won ? "Victory" : "Defeat"), won ? TextColor.color(0xF6C343) : NamedTextColor.RED, net.kyori.adventure.text.format.TextDecoration.BOLD));
+        if (r.counted() <= Elo.PLACEMENTS && r.played() <= Elo.PLACEMENTS) {
+            int left = Elo.PLACEMENTS - r.counted();
+            p.sendMessage(Component.text(" \u2022 Placement Match: " + Math.min(r.counted(), Elo.PLACEMENTS) + "/" + Elo.PLACEMENTS, NamedTextColor.GRAY));
+            p.sendMessage(Component.text(left > 0 ? " " + left + " placement match" + (left == 1 ? "" : "es") + " remaining..." : " Placed! You're " + Elo.rank(r.elo) + " in " + kit + ".", left > 0 ? NamedTextColor.GRAY : NamedTextColor.GREEN));
+        } else {
+            p.sendMessage(Component.text(" \u2022 Rating: ", NamedTextColor.GRAY).append(Component.text(r.elo, NamedTextColor.WHITE)).append(Component.text(" (" + (change >= 0 ? "+" : "") + change + ")", change >= 0 ? NamedTextColor.GREEN : NamedTextColor.RED)));
+            p.sendMessage(Component.text(" \u2022 Rank: ", NamedTextColor.GRAY).append(Component.text(Elo.rank(r.elo), Ui.tierColor(Elo.rank(r.elo)))).append(Component.text(" | " + Elo.tr(r.elo) + " TR", NamedTextColor.WHITE)));
+        }
+    }
+    /** A few PvPHQ-style achievements, each unlocked once. */
+    private void achievements(Player winner, int w, int[] eloBefore) {
+        if (eloBefore[1] - eloBefore[0] >= 150) unlock(winner, "giant_slayer", "Giant Slayer", "Beat someone 150+ Elo above you");
+        if (deathmatch) unlock(winner, "sweat_detected", "Sweat Detected", "Win a deathmatch");
+        if (behind[w] >= 2) unlock(winner, "comeback", "Comeback King", "Win a match after being two rounds down");
+        if (score[1 - w] == 0 && toWin >= 3) unlock(winner, "flawless", "Flawless", "Win a first to 3 without dropping a round");
+    }
+    private void unlock(Player p, String id, String name, String how) {
+        var prof = plugin.profiles.of(p.getUniqueId(), null); if (prof.achievements == null) prof.achievements = new HashSet<>(); if (!prof.achievements.add(id)) return; plugin.profiles.touch();
+        p.sendMessage(Component.text("\uD83C\uDFC6 Achievement Unlocked: ", TextColor.color(0xF6C343)).append(Component.text(name, NamedTextColor.GOLD).hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(Component.text(how, NamedTextColor.GRAY)))));
+        p.playSound(p, Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.6f, 1.2f);
     }
 
     private void finish(int w, boolean forfeit) {
@@ -219,15 +272,16 @@ public final class Match implements Session {
         Player a = players[w], b = players[1 - w];
         String result = Math.max(score[0], score[1]) + "-" + Math.min(score[0], score[1]);
         if (forfeit) result = "forfeit";
-        Component away = Component.text("Teleporting to lobby...", NamedTextColor.WHITE);
+        Component away = toWin > 1 ? Ui.score("Final Score: ", score[w], score[1 - w], null) : Component.text("Teleporting to lobby...", NamedTextColor.WHITE), awayB = toWin > 1 ? Ui.score("Final Score: ", score[1 - w], score[w], null) : away;
         Ui.title(a, Ui.banner("VICTORY", NamedTextColor.GOLD, "\u2605"), forfeit ? Component.text("They left · Teleporting to lobby...", NamedTextColor.GRAY) : away, 2, 50, 8);
-        if (b.isOnline()) Ui.title(b, Ui.banner("DEFEAT", NamedTextColor.RED, "\u2620"), forfeit ? Component.text("You left", NamedTextColor.GRAY) : away, 2, 50, 8);
-        if (!forfeit) for (Player p : players) if (p.isOnline()) p.sendMessage(Ui.score("Final Score: ", score[index(p)], score[1 - index(p)], null));
+        if (b.isOnline()) Ui.title(b, Ui.banner("DEFEAT", NamedTextColor.RED, "\u2620"), forfeit ? Component.text("You left", NamedTextColor.GRAY) : awayB, 2, 50, 8);
         a.playSound(a, Sound.ITEM_GOAT_HORN_SOUND_0, 1, 1); if (b.isOnline()) b.playSound(b, Sound.ITEM_GOAT_HORN_SOUND_3, 1, 1); // winner: ponder, loser: feel
         for (Player p : players) if (p.isOnline() && plugin.session(p) == this) { ghost(p); var i = p.getInventory(); i.setItem(0, Ui.hotbar(Material.PAPER, "Requeue", (ranked ? "Ranked " : "") + kit + " again")); i.setItem(1, Ui.hotbar(Material.BARRIER, "Back to Lobby", "Go to spawn now")); i.setHeldItemSlot(0); }
         plugin.insight.finish(players, score, kit); // grade both players before Elo is worked out
         int[] before = {plugin.rating(players[0], kit).elo, plugin.rating(players[1], kit).elo};
+        int[] eloBefore = {plugin.rating(a, kit).elo, plugin.rating(b, kit).elo};
         if (ranked) { plugin.rate(a, b, kit); if (test == null) for (Player p : players) if (!(forfeit && p.equals(b))) plugin.requeue(p, kit); } // no auto-requeue after a tier test
+        if (ranked) { summary(a, true, eloBefore[0]); if (b.isOnline()) summary(b, false, eloBefore[1]); if (!forfeit) achievements(a, w, eloBefore); }
         if (!(forfeit && Math.max(score[0], score[1]) == 0)) { int[] now = {plugin.rating(players[0], kit).elo, plugin.rating(players[1], kit).elo}; // for the website's Matches page
             plugin.matchLog.add(new MatchLog.Entry(kit, ranked, plugin.auth.realName(players[0]), plugin.auth.realName(players[1]), score[0], score[1], now[0], now[1], ranked ? now[0] - before[0] : 0, ranked ? now[1] - before[1] : 0, System.currentTimeMillis())); }
     }

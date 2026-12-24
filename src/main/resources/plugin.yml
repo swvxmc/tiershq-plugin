@@ -1,5 +1,5 @@
 name: TierNationPvP
-version: 3.10.0
+version: 3.11.0
 main: za.tiernation.pvp.TierNationPvP
 api-version: '1.21.11'
 description: Website tiers in game, ranked 1v1s with a drop start, bots and drills.
@@ -53,6 +53,7 @@ commands:
   insight: { description: "How you fight, graded, and the tier you play like", usage: "/insight [player] [gamemode]" }
   leaderboards: { description: "Leaderboard menu", aliases: [lb, leaderboard] }
   top: { description: "Leaderboard", usage: "/top [kit]" }
+  matchinv: { description: "See a player's inventory from the last round report", usage: "/matchinv <player>" }
   spectate: { description: "Watch a match", usage: "/spectate <player>", aliases: [spec] }
   tier: { description: "Choose who shows their website tier", usage: "/tier <show|allow|remove|list|reload> [player]", permission: tiernation.admin }
   tnkit: { description: "Edit kits", usage: "/tnkit <load|save|reset> <kit>", permission: tiernation.admin }

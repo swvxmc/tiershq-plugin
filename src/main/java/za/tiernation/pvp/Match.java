@@ -252,6 +252,7 @@ public final class Match implements Session {
             p.sendMessage(Component.text(" \u2022 Rating: ", NamedTextColor.GRAY).append(Component.text(r.elo, NamedTextColor.WHITE)).append(Component.text(" (" + (change >= 0 ? "+" : "") + change + ")", change >= 0 ? NamedTextColor.GREEN : NamedTextColor.RED)));
             p.sendMessage(Component.text(" \u2022 Rank: ", NamedTextColor.GRAY).append(Component.text(Elo.rank(r.elo), Ui.tierColor(Elo.rank(r.elo)))).append(Component.text(" | " + Elo.tr(r.elo) + " TR", NamedTextColor.WHITE)));
         }
+        String note = plugin.perfNote.get(p.getUniqueId()); if (note != null) p.sendMessage(Component.text(" \u2022 Insight: ", NamedTextColor.GRAY).append(Component.text(note, NamedTextColor.AQUA)));
     }
     /** A few PvPHQ-style achievements, each unlocked once. */
     private void achievements(Player winner, int w, int[] eloBefore) {

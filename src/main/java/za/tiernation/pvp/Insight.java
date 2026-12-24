@@ -35,6 +35,7 @@ final class Insight implements Listener {
     static final class Fight {
         int swings, hits, crits, sprintHits, combo, comboSum, combos, bestCombo, kb, resets, smashes, spearHits, disables, pots, goodPots, rods, rodHits, shots, shotHits, pops, retotems, retotemTicks, kbTick = -100, popTick = -1;
         double reachSum, dealt, taken, smashDmg, blastDealt, blastTaken; int reachN;
+        /** ticks spent actually fighting (not countdowns or breaks), for swings per second and health lost per minute */ int start = -1, ticks;
     }
     record Part(String key, String name, double weight) {}
     private static Part p(String key, String name, double w) { return new Part(key, name, w); }
@@ -61,16 +62,29 @@ final class Insight implements Listener {
     private final TierNationPvP plugin; private final Map<UUID, Fight> live = new HashMap<>();
     /** Calibration: per gamemode, (score, tested tier index) samples from players with a website tier. */
     private final Map<String, List<double[]>> samples = new HashMap<>(); private final File file;
+    /** The learned model: tested players' games here plus fights measured from YouTube videos (see insight-trainer/). */
+    final InsightModel model;
+    /** What each player's last graded game looked like (rank index), per gamemode, and the note shown after ranked. */
+    private final Map<String, Double> lastPerf = new HashMap<>();
 
     Insight(TierNationPvP plugin) {
         this.plugin = plugin; file = new File(plugin.getDataFolder(), "insight-calibration.yml");
         var y = YamlConfiguration.loadConfiguration(file);
         for (String kit : y.getKeys(false)) { List<double[]> l = new ArrayList<>(); for (String s : y.getStringList(kit)) { String[] a = s.split(":"); try { l.add(new double[]{Double.parseDouble(a[0]), Double.parseDouble(a[1])}); } catch (RuntimeException ignored) {} } samples.put(kit, l); }
         Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20, 1);
+        model = new InsightModel(new File(plugin.getDataFolder(), "insight-samples.json").toPath(), plugin.getResource("insight/video-samples.json"));
+        plugin.getLogger().info("Insight model: " + model.liveCount(null) + " tested games, " + model.videoCount(null) + " video fights");
+    }
+    /** This game's level (rank index) for the player, or NaN if the game wasn't graded. */
+    double lastPerf(UUID id, String kit) { return lastPerf.getOrDefault(id + "|" + kit, Double.NaN); }
+    /** Insight's judgement of one fight: the hand-made scale, blended with the learned model as it earns trust. */
+    double judge(String kit, Map<String, Double> grade, double handScore) {
+        double hand = index(kit, handScore), learned = model.predict(kit, grade);
+        if (Double.isNaN(learned)) return hand; double t = model.trust(kit); return hand * (1 - t) + learned * t;
     }
     private void save() { var y = new YamlConfiguration(); for (var e : samples.entrySet()) y.set(e.getKey(), e.getValue().stream().map(d -> String.format(Locale.ROOT, "%.4f:%.0f", d[0], d[1])).toList()); try { y.save(file); } catch (java.io.IOException e) { plugin.getLogger().warning("Could not save insight calibration: " + e); } }
 
-    private Fight of(Player p) { return plugin.session(p) instanceof Match m && m.fighting() ? live.computeIfAbsent(p.getUniqueId(), k -> new Fight()) : null; }
+    private Fight of(Player p) { return plugin.session(p) instanceof Match m && m.fighting() ? live.computeIfAbsent(p.getUniqueId(), k -> { Fight f = new Fight(); f.start = Bukkit.getCurrentTick(); return f; }) : null; }
     private Match same(Player a, Player b) { return plugin.session(a) instanceof Match m && plugin.session(b) == m && m.fighting() ? m : null; }
 
     /* ---------- watching ---------- */
@@ -108,6 +122,7 @@ final class Insight implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void popped(EntityResurrectEvent e) { if (e.getEntity() instanceof Player p) { Fight f = of(p); if (f != null) { f.pops++; f.popTick = Bukkit.getCurrentTick(); } } }
     /** Totem swaps: how fast a new totem is in the off hand after a pop. */
     private void tick() {
+        for (var en : live.entrySet()) { Player fp = Bukkit.getPlayer(en.getKey()); if (fp != null && plugin.session(fp) instanceof Match mm && mm.fighting()) en.getValue().ticks++; } // only time actually fighting counts
         for (var en : live.entrySet()) { Fight f = en.getValue(); if (f.popTick < 0) continue; Player p = Bukkit.getPlayer(en.getKey()); int since = Bukkit.getCurrentTick() - f.popTick;
             if (p != null && p.getInventory().getItemInOffHand().getType() == Material.TOTEM_OF_UNDYING) { f.retotems++; f.retotemTicks += since; f.popTick = -1; } else if (since > 80) { f.retotemTicks += 80; f.retotems++; f.popTick = -1; } }
     }
@@ -135,6 +150,8 @@ final class Insight implements Listener {
         m.put("bow", f.shots == 0 ? 0.3 : clamp(f.shotHits / (double) f.shots / 0.5));
         m.put("blast", f.blastDealt + f.blastTaken < 1 ? 0.4 : clamp(f.blastDealt / (f.blastTaken + 1) / 2));
         m.put("rounds", clamp(roundsShare));
+        // the two things a YouTube video can also measure (insight-trainer/extract.py does the same maths), so video fights and server fights line up
+        if (f.ticks >= 200) { double sec = f.ticks / 20.0; m.put("cps", clamp((f.swings / sec - 0.5) / 3)); m.put("taken", 1 - clamp(f.taken / (sec / 60) / 40)); }
         return m;
     }
     static double score(Map<String, Double> g, String kit) { double s = 0, w = 0; for (Part p : partsFor(kit)) { s += p.weight() * g.getOrDefault(p.key(), 0.5); w += p.weight(); } return clamp(s / w); }
@@ -162,15 +179,16 @@ final class Insight implements Listener {
         Fight[] f = {live.remove(players[0].getUniqueId()), live.remove(players[1].getUniqueId())};
         if (f[0] == null || f[1] == null || f[0].hits + f[1].hits + f[0].pops + f[1].pops < 6 && f[0].blastDealt + f[1].blastDealt < 10) return; // too short to judge
         int total = Math.max(1, rounds[0] + rounds[1]); double[] sc = new double[2], perf = new double[2]; List<Map<String, Double>> grades = new ArrayList<>();
-        for (int i = 0; i < 2; i++) { var g = grade(f[i], rounds[i] / (double) total); grades.add(g); sc[i] = score(g, kit); perf[i] = index(kit, sc[i]); }
+        for (int i = 0; i < 2; i++) { var g = grade(f[i], rounds[i] / (double) total); grades.add(g); sc[i] = score(g, kit); perf[i] = judge(kit, g, sc[i]); }
         boolean learned = false;
         for (int i = 0; i < 2; i++) { // study real gameplay: a tested player's game is a calibration sample
             var tested = plugin.tiers(players[i]); String t = tested == null ? null : tested.tiers().get(kit);
-            if (t != null && Elo.RANKS.contains(t)) { samples.computeIfAbsent(kit, k -> new ArrayList<>()).add(new double[]{sc[i], Elo.RANKS.indexOf(t)}); learned = true; }
+            if (t != null && Elo.RANKS.contains(t)) { samples.computeIfAbsent(kit, k -> new ArrayList<>()).add(new double[]{sc[i], Elo.RANKS.indexOf(t)}); model.addLive(kit, Elo.RANKS.indexOf(t), grades.get(i)); learned = true; }
         }
         if (learned) { samples.values().forEach(l -> { while (l.size() > 300) l.removeFirst(); }); save(); }
         for (int i = 0; i < 2; i++) {
             Player p = players[i]; var r = plugin.rating(p, kit); var o = plugin.rating(players[1 - i], kit); double mine = perf[i];
+            lastPerf.put(p.getUniqueId() + "|" + kit, perf[i]);
             // Like a tier test: the score against someone of a known tier says the most. Winning 4-2 against a tier is worth a step up (as bridge tests work), a close loss keeps you near it.
             int known = knownIndex(players[1 - i], kit, o);
             if (known >= 0) { double share = rounds[i] / (double) total, theirs = known + Math.max(-3, Math.min(3, (share - 0.5) * 6)) + (perf[i] - perf[1 - i]) / 8; mine = 0.55 * mine + 0.45 * Math.max(0, Math.min(14, theirs)); }
@@ -200,6 +218,7 @@ final class Insight implements Listener {
             viewer.sendMessage(Component.text(" " + e.getKey() + ": ", NamedTextColor.GOLD).append(Ui.tierTag(tierFor(r.insight))).append(Component.text(" from " + r.insightGames + " games" + (n >= 8 ? ", scale learned from " + n + " tested games" : ""), NamedTextColor.DARK_GRAY)));
             if (r.insightStats != null) viewer.sendMessage(Component.text("   ").append(parts(e.getKey(), r.insightStats))); }
         if (!any) viewer.sendMessage(Component.text(" No graded fights yet: play some 1v1s (ranked or casual).", NamedTextColor.GRAY));
+        var fit = model.fit(kit != null ? kit : "*"); if (fit != null) viewer.sendMessage(Component.text(" Model" + (kit != null ? " for " + kit : "") + ": " + model.liveCount(kit) + " tested games + " + model.videoCount(kit) + " video fights, typical error ±" + String.format(Locale.ROOT, "%.1f", fit.rmse()) + " tiers, trust " + Math.round(model.trust(kit != null ? kit : "*") * 100) + "%", NamedTextColor.DARK_AQUA));
     }
     void quit(Player p) { live.remove(p.getUniqueId()); }
 }

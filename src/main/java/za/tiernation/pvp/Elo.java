@@ -4,7 +4,7 @@ import java.util.List;
 
 /** Rating maths. No Bukkit here, so it can be tested on its own. */
 public final class Elo {
-    public static final int START = 1000, FLOOR = 100, PLACEMENTS = 10; // PvPHQ: 10 placement matches before your rank shows
+    public static final int START = 1000, FLOOR = 100, PLACEMENTS = 5; // placement games before your rank shows (Insight places you)
     /** The tested tiers on the website. It has no mid tiers. */
     public static final List<String> TIERS = List.of("HT1", "LT1", "HT2", "LT2", "HT3", "LT3", "HT4", "LT4", "HT5", "LT5");
     private static final int[] SEED = {1850, 1730, 1670, 1550, 1490, 1370, 1310, 1190, 1130, 1010};
@@ -26,6 +26,12 @@ public final class Elo {
         return (int) Math.max(FLOOR, mine + change);
     }
 
+    /**
+     * Insight's say in a ranked result: how much of the normal Elo change you get, from how well you played against your rank.
+     * perf and rank are rank indexes (LT5 = 0 .. HT1 = 14). Playing two tiers above your rank and winning: about +30%; losing while
+     * playing two tiers above it: about 30% less lost. Playing below your rank does the opposite. Always between 0.5x and 1.6x.
+     */
+    public static double performance(double perf, int rank, boolean won) { if (Double.isNaN(perf)) return 1; double d = Math.max(-4, Math.min(4, perf - rank)); return Math.max(0.5, Math.min(1.6, won ? 1 + 0.15 * d : 1 - 0.15 * d)); }
     /** Lowest Elo of a rank. */
     public static int floor(String rank) { int i = RANKS.indexOf(rank); return i <= 0 ? 0 : MT5 + (i - 1) * STEP; }
     /** The next rank up, or null at HT1. */

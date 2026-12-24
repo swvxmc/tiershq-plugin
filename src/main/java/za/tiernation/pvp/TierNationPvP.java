@@ -301,6 +301,10 @@ public final class TierNationPvP extends JavaPlugin {
         times.add(now);
         var w = rating(winner, kit); var l = rating(loser, kit); int we = w.elo, le = l.elo;
         w.elo = Elo.after(we, le, true, w.counted()); l.elo = Elo.after(le, we, false, l.counted());
+        // Insight: after placements, how well each of you played against your rank scales the Elo change
+        perfNote.remove(winner.getUniqueId()); perfNote.remove(loser.getUniqueId());
+        if (w.counted() >= Elo.PLACEMENTS) w.elo = we + scaled(winner, kit, we, w.elo - we, true);
+        if (l.counted() >= Elo.PLACEMENTS) l.elo = Math.max(Elo.FLOOR, le + scaled(loser, kit, le, l.elo - le, false));
         w.wins++; w.streak = Math.max(1, w.streak + 1); l.losses++; l.streak = 0;
         calibrate(winner, w, we, kit); calibrate(loser, l, le, kit);
         profiles.touch(); save(false);
@@ -317,12 +321,21 @@ public final class TierNationPvP extends JavaPlugin {
     /** Right after the VICTORY or DEFEAT title, still in the arena. */
     /** Insight: your last placement game puts you at the tier you actually play like (not everyone at LT5);
      *  after that, if your rank is 2+ tiers off how you play, Elo moves 50% faster toward it. */
+    /** Notes for the post-match summary: "played like HT4, +20% Elo". */
+    final Map<UUID, String> perfNote = new HashMap<>();
+    private int scaled(Player p, String kit, int before, int change, boolean won) {
+        double perf = insight.lastPerf(p.getUniqueId(), kit); if (Double.isNaN(perf)) return change;
+        double m = Elo.performance(perf, Elo.RANKS.indexOf(Elo.rank(before)), won); int out = (int) Math.round(change * m); out = won ? Math.max(1, out) : Math.min(-1, out);
+        int pct = (int) Math.round((m - 1) * 100); perfNote.put(p.getUniqueId(), "played like " + Insight.tierFor(perf) + (pct == 0 ? "" : ", " + (won ? (pct > 0 ? "+" : "") + pct + "% Elo" : (pct > 0 ? pct + "% less lost" : -pct + "% more lost"))));
+        return out;
+    }
     private void calibrate(Player p, Profiles.Rating r, int before, String kit) {
         if (r.insight < 0 || r.insightGames == 0 || r.placed) return;
-        if (r.counted() == Elo.PLACEMENTS) { int target = Insight.eloFor(r.insight); r.elo = (int) Math.round(0.65 * target + 0.35 * r.elo);
+        if (r.counted() == Elo.PLACEMENTS) { int target = Insight.eloFor(r.insight); r.elo = (int) Math.round(0.75 * target + 0.25 * r.elo); // placements: Insight decides most of where you start
             p.sendMessage(Ui.line("Placements done! From how you fight, Insight placed you at ", NamedTextColor.AQUA).append(Ui.tierTag(Elo.rank(r.elo))).append(Component.text(" in " + kit + ".", NamedTextColor.AQUA))); return; }
-        if (r.counted() > Elo.PLACEMENTS && r.insightGames >= 5) { double off = r.insight - Elo.RANKS.indexOf(Elo.rank(r.elo)); int change = r.elo - before;
-            if (off >= 2 && change > 0 || off <= -2 && change < 0) r.elo = Math.max(Elo.FLOOR, before + (int) Math.round(change * 1.5)); }
+        // after placements: if your long-run Insight level is 3+ tiers away from your rank, results that move you towards it count 25% more
+        if (r.counted() > Elo.PLACEMENTS && r.insightGames >= 8) { double off = r.insight - Elo.RANKS.indexOf(Elo.rank(r.elo)); int change = r.elo - before;
+            if (off >= 3 && change > 0 || off <= -3 && change < 0) r.elo = Math.max(Elo.FLOOR, before + (int) Math.round(change * 1.25)); }
     }
     private final Map<UUID, List<Runnable>> waiting = new HashMap<>();
     private boolean fighting(Player p) { Session s = session(p); return s != null && !s.over(); }

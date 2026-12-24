@@ -8,8 +8,8 @@ public class Checks {
   static boolean solid(String b){ return b!=null; }
   public static void main(String[] a) throws Exception {
     // Rank animations
-    is(RankShow.of(1150,1165,3)==null&&RankShow.of(1165,1180,14)==null,"no animation in placements or inside a rank");
-    is(RankShow.of(1180,1200,10).kind()==RankShow.Kind.PLACED&&RankShow.of(1150,1165,14).kind()==RankShow.Kind.RANK_UP&&RankShow.of(1165,1150,14).kind()==RankShow.Kind.DEMOTED,"placed, up, down");
+    is(RankShow.of(1150,1165,3)==null&&RankShow.of(1165,1180,9)==null,"no animation in placements or inside a rank");
+    is(RankShow.of(1180,1200,5).kind()==RankShow.Kind.PLACED&&RankShow.of(1150,1165,9).kind()==RankShow.Kind.RANK_UP&&RankShow.of(1165,1150,9).kind()==RankShow.Kind.DEMOTED,"placed, up, down");
     var plain=net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
     for(RankShow.Kind k:RankShow.Kind.values()){ boolean up=k!=RankShow.Kind.DEMOTED; RankShow r=k==RankShow.Kind.PLACED?new RankShow(k,"LT5","MT4",1000,1248):up?new RankShow(k,"HT4","LT3",1334,1351):new RankShow(k,"HT4","MT4",1283,1271); boolean same=true,smooth=true; int big=0; Set<String> subs=new HashSet<>();
       for(int t=0;t<=RankShow.LENGTH;t++){ if(plain.serialize(r.big(t)).length()!=k.word.length())same=false; subs.add(plain.serialize(r.small(t))); if(t>0){int step=r.at(t)-r.at(t-1); if(up?step<0:step>0)smooth=false; big=Math.max(big,Math.abs(step));} }
@@ -61,6 +61,14 @@ public class Checks {
     is(pr.drill(p,"Juan","AIM:1",20)==2&&pr.drill(p,"Juan","AIM:1",10)==0&&pr.drill(p,"Juan","AIM:1",25)==2,"drill bests"); pr.save().run(); is(pr.save()==null,"nothing to save twice");
     Profiles b=new Profiles(file); is(b.rating(p,"Juan","Sword","HT1").elo==1500,"seed ignored after a match"); is(b.allowed().containsKey(p)&&b.top("Sword",5).size()==1,"reloaded");
     Files.writeString(file,"{broken"); boolean threw=false; try{new Profiles(file);}catch(Exception e){threw=true;} is(threw,"broken file refused");
+    // Insight model: learns tiers from skills (here tier ~ accuracy and trades), predicts in order, survives missing skills
+    { InsightModel im=new InsightModel(null,null); java.util.Random rnd=new java.util.Random(7);
+      for(int i=0;i<80;i++){ double t=rnd.nextInt(15); java.util.Map<String,Double> f=new java.util.HashMap<>(); f.put("acc",Math.min(1,t/14*0.8+0.1+rnd.nextGaussian()*0.05)); f.put("trade",Math.min(1,Math.max(0,t/14+rnd.nextGaussian()*0.08))); f.put("crit",0.5+rnd.nextGaussian()*0.1); f.put("rounds",0.5); im.addLive("Sword",t,f); }
+      double lo=im.predict("Sword",java.util.Map.of("acc",0.15,"trade",0.1)), hi=im.predict("Sword",java.util.Map.of("acc",0.85,"trade",0.95)), mid=im.predict("Sword",java.util.Map.of("acc",0.5));
+      is(lo<4&&hi>10&&mid>lo&&mid<hi&&im.fit("Sword").rmse()<2.5&&im.trust("Sword")>0.5,"insight model learns tiers ("+String.format("%.1f %.1f %.1f",lo,mid,hi)+")");
+      is(Double.isNaN(new InsightModel(null,null).predict("Axe",java.util.Map.of("acc",0.5))),"no model without samples");
+      var json=new java.io.ByteArrayInputStream("[{\"kit\":\"Mace\",\"tier\":12,\"weight\":0.5,\"f\":{\"acc\":0.8}},{\"kit\":null,\"tier\":3}]".getBytes()); is(new InsightModel(null,json).videoCount(null)==1,"video samples load, bad ones skipped"); }
+    is(Elo.performance(8,6,true)>1.25&&Elo.performance(8,6,false)<0.75&&Elo.performance(4,6,true)<0.75&&Elo.performance(Double.NaN,6,true)==1&&Elo.performance(20,0,true)==1.6,"insight scales Elo by performance");
     // Knockback sync: a player 0.4 above the ground falling at 0.3/tick lands within 2 ticks; one 5 up does not; standing still a block up takes ~4 ticks
     is(NetSync.fallsTo(65.4,-0.3,65.0,2)&&!NetSync.fallsTo(70,-0.3,65,2)&&!NetSync.fallsTo(66,0,65,3)&&NetSync.fallsTo(66,0,65,5),"knockback sync fall prediction");
     // Website feed

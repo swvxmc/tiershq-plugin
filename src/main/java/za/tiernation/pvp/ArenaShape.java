@@ -52,7 +52,7 @@ public final class ArenaShape {
     /** True for a block that belongs to a drop room (it vanishes once both players have dropped). */
     public static boolean isPod(Theme t, int x, int y, int z) { return t.ordinal() < Theme.RANKED_COUNT && pod(t, x, y, z) != null; }
 
-    public static int radius(Theme t) { if (t == Theme.ROYAL && BuildData.ROYAL.present()) return BuildData.ROYAL.reach(); return t == Theme.DOJO ? SMALL_RADIUS : t == Theme.LOBBY ? LOBBY_RADIUS : t.grass() ? GRASS_RADIUS : t.sword() ? SWORD_RADIUS : RADIUS; }
+    public static int radius(Theme t) { if (t == Theme.ROYAL && BuildData.ROYAL.present()) return BuildData.ROYAL.reach(); if (t == Theme.LOBBY && SpawnData.present()) return SpawnData.reach(); return t == Theme.DOJO ? SMALL_RADIUS : t == Theme.LOBBY ? LOBBY_RADIUS : t.grass() ? GRASS_RADIUS : t.sword() ? SWORD_RADIUS : RADIUS; }
     /** Playable radius of the small sword arenas (about 68 blocks across). */
     public static final int SWORD_RADIUS = 34;
 

@@ -15,6 +15,8 @@ final class SpawnData {
     private static final BuildData BUILD = new BuildData("/spawn/aurora.bin.gz");
     static boolean present() { return BUILD.present(); }
     static int top() { return BUILD.top(); }
+    /** How far the build reaches from the middle (the mountains go out to the edge of the lobby's square). */
+    static int reach() { return BUILD.reach(); }
     /** The block here, or null for air. */
     static String at(int x, int y, int z) { return BUILD.at(x, y, z); }
 }

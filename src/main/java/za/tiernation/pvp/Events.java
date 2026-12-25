@@ -220,6 +220,13 @@ final class Events implements Listener {
     @EventHandler public void drop(PlayerDropItemEvent e) { Session s = plugin.session(e.getPlayer()); if (ours(e.getPlayer().getWorld()) && !staff(e.getPlayer()) && !(s instanceof Match m && m.active(e.getPlayer())) && !CustomKits.inRoom(e.getPlayer().getLocation())) e.setCancelled(true); }
     @EventHandler public void food(FoodLevelChangeEvent e) { if (e.getEntity() instanceof Player p && ours(p.getWorld()) && !(plugin.session(p) instanceof Match || plugin.session(p) instanceof TeamFight t && !t.over())) e.setCancelled(true); }
 
+    /** Anchor speed drill: right-clicking a charged anchor with anything but glowstone blows it (overworld). */
+    @EventHandler(priority = EventPriority.MONITOR) public void anchorUse(PlayerInteractEvent e) {
+        if (e.getAction() != org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK || e.getHand() != org.bukkit.inventory.EquipmentSlot.HAND || e.getClickedBlock() == null || e.getClickedBlock().getType() != Material.RESPAWN_ANCHOR) return;
+        if (!(plugin.session(e.getPlayer()) instanceof Training t) || !(e.getClickedBlock().getBlockData() instanceof org.bukkit.block.data.type.RespawnAnchor a) || a.getCharges() == 0) return;
+        if (e.getItem() != null && e.getItem().getType() == Material.GLOWSTONE) return; // that charges it
+        t.anchorBlown(e.getClickedBlock());
+    }
     /* ---------- the map: only blocks placed this round can be broken, and everything is put back ---------- */
     private ArenaWorld.Arena arenaAt(Block b) { for (Player p : b.getWorld().getPlayers()) { Session s = plugin.session(p); if (s != null && s.arena().slot == ArenaWorld.slotAt(b.getX(), b.getZ())) return s.arena(); } return null; }
     private boolean mayBuild(Player p, Block b) { Session s = plugin.session(p); return s != null && s.building() && s.active(p) && b.getY() <= BUILD_LIMIT && s.arena().inside(b.getLocation()); }

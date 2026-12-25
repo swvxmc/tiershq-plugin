@@ -19,7 +19,7 @@ public final class TeamFight implements Session {
     TeamFight(TierNationPvP plugin, ArenaWorld.Arena arena, String kit, String name, List<List<Player>> teams) {
         this.plugin = plugin; this.arena = arena; this.kit = kit; this.name = name; this.teams = teams; arena.terrain = Kits.mode(kit).terrain();
         for (int t = 0; t < teams.size(); t++) for (Player p : teams.get(t)) team.put(p, t);
-        for (Player p : team.keySet()) p.sendMessage(Ui.line(name + ": " + kit + " on " + arena.theme.title, NamedTextColor.GOLD));
+        for (Player p : team.keySet()) { Events.clearChat(p); p.sendMessage(Ui.line(name + ": " + kit + " on " + arena.theme.title + " · match chat: only this fight sees what you type", NamedTextColor.GOLD)); }
         if (teams.size() == 2) for (Player p : team.keySet()) p.sendMessage(Ui.line(names(teams.get(0)), NamedTextColor.RED).append(Component.text(" vs ", NamedTextColor.GRAY)).append(Component.text(names(teams.get(1)), NamedTextColor.BLUE)));
         arena.load().whenComplete((ok, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (state != State.LOADING) return;

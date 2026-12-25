@@ -25,7 +25,7 @@ public final class Match implements Session {
     Match(TierNationPvP plugin, ArenaWorld.Arena arena, Player red, Player blue, String kit, boolean ranked, int firstTo, Boolean resets, Test test) {
         this.plugin = plugin; this.resets = resets; this.test = test; this.arena = arena; this.kit = kit; this.ranked = ranked; players = new Player[]{red, blue};
         toWin = firstTo; roundTicks = 20 * Math.max(30, plugin.getConfig().getInt("match.round-seconds", 480)); arena.terrain = Kits.mode(kit).terrain();
-        for (Player p : players) matchFound(p);
+        for (Player p : players) { Events.clearChat(p); p.sendMessage(Ui.line("Match chat: only you two can see what you type here.", NamedTextColor.GOLD)); matchFound(p); }
         if (test != null) for (Player p : players) p.sendMessage(Ui.line("Tier test: " + test.label(), NamedTextColor.LIGHT_PURPLE));
         arena.load().whenComplete((ok, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (state != State.LOADING) return;
@@ -234,7 +234,6 @@ public final class Match implements Session {
         score[w]++; lastWinner = w; state = State.BREAK; clock = 60;
         Player loser = players[1 - w];
         plugin.snapshot(players[w]); plugin.snapshot(loser); behind[w] = Math.max(behind[w], score[1 - w] - (score[w] - 1)); // how far down the round winner was
-        report(score[w] >= toWin ? "MATCH REPORT" : "ROUND REPORT", w);
         burst(loser.getLocation()); deathSound(plugin, loser.getLocation(), players[w]); ghost(loser); players[w].setFireTicks(0);
         if (test != null && test.ft3() && toWin < 3 && players[w].getUniqueId().equals(test.testee())) { toWin = 3; for (Player p : players) p.sendMessage(Ui.line(players[w].getName() + " won a round, so this test is now FT3.", NamedTextColor.LIGHT_PURPLE)); }
         if (score[w] >= toWin) { finish(w, false); return; } // the last round: straight to the result, then the lobby
@@ -253,15 +252,18 @@ public final class Match implements Session {
     }
     /** "LT4 | 52 TR", or how many placement games are left. */
     String rankText(Player p) { var r = plugin.rating(p, kit); return r.counted() < Elo.PLACEMENTS ? "Placements " + r.counted() + "/" + Elo.PLACEMENTS : Elo.rank(r.elo) + " | " + Elo.tr(r.elo) + " TR"; }
-    /** PvPHQ's round and match report in chat. [Click] opens that player's inventory as it was when the round ended. */
-    private void report(String title, int w) {
+    /** One match report when the match ends, laid out like an announcement. [Click] opens that player's inventory as it was at the end. */
+    private void report(int w, boolean forfeit) {
         Player win = players[w], lose = players[1 - w]; double hp = Math.round(Math.max(0, win.getHealth()) * 10) / 10.0;
-        for (Player p : players) { if (!p.isOnline()) continue;
-            p.sendMessage(Component.text("\uD83C\uDFC6 " + title + " \uD83C\uDFC6", TextColor.color(0xF6C343), net.kyori.adventure.text.format.TextDecoration.BOLD));
-            p.sendMessage(Component.text(" \u2022 Winner: ", NamedTextColor.GRAY).append(Component.text(win.getName(), NamedTextColor.GREEN)).append(Component.text(" (" + hp + " \u2764)", NamedTextColor.RED)).append(Component.text(" ")).append(click(win)));
-            p.sendMessage(Component.text(" \u2022 Loser: ", NamedTextColor.GRAY).append(Component.text(lose.getName(), NamedTextColor.RED)).append(Component.text(" ")).append(click(lose)));
-            p.sendMessage(Component.text(" \u2022 Score: ", NamedTextColor.GRAY).append(Component.text(score[w] + "-" + score[1 - w], NamedTextColor.WHITE)));
-            p.sendMessage(Component.text(" \u2022 First to: ", NamedTextColor.GRAY).append(Component.text(toWin, NamedTextColor.WHITE))); }
+        TextColor gold = TextColor.color(0xF6C343);
+        Component bar = Component.text("                                        ", gold, net.kyori.adventure.text.format.TextDecoration.STRIKETHROUGH);
+        Component head = Component.text("  \uD83C\uDFC6 MATCH REPORT ", gold, net.kyori.adventure.text.format.TextDecoration.BOLD)
+            .append(Component.text((test != null ? "Tier test" : ranked ? "Ranked" : "Unranked") + " " + kit, NamedTextColor.GRAY).decoration(net.kyori.adventure.text.format.TextDecoration.BOLD, false));
+        Component winner = Component.text("  Winner: ", NamedTextColor.GRAY).append(Component.text(win.getName(), NamedTextColor.GREEN)).append(Component.text(" (" + hp + " \u2764) ", NamedTextColor.RED)).append(click(win));
+        Component loser = Component.text("  Loser: ", NamedTextColor.GRAY).append(Component.text(lose.getName(), NamedTextColor.RED)).append(Component.text(" ")).append(click(lose));
+        Component sc = Component.text("  Score: ", NamedTextColor.GRAY).append(forfeit ? Component.text("Forfeit (" + score[w] + "-" + score[1 - w] + ")", NamedTextColor.WHITE) : Component.text(score[w] + "-" + score[1 - w], NamedTextColor.WHITE))
+            .append(Component.text("  ·  first to " + toWin + "  ·  " + arena.theme.title, NamedTextColor.DARK_GRAY));
+        for (Player p : players) { if (!p.isOnline()) continue; p.sendMessage(bar); p.sendMessage(head); p.sendMessage(winner); p.sendMessage(loser); p.sendMessage(sc); p.sendMessage(bar); }
     }
     private static Component click(Player p) { return Component.text("[Click]", NamedTextColor.AQUA).clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/matchinv " + p.getName())).hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(Component.text("See " + p.getName() + "'s inventory", NamedTextColor.GRAY))); }
     /** "Ranked Victory" plus placement progress, or the Elo change and rank once placed. */
@@ -295,6 +297,7 @@ public final class Match implements Session {
         if (state == State.OVER) return;
         state = State.OVER; clock = 20 * 3; // three seconds to pick, then everyone goes to spawn
         Player a = players[w], b = players[1 - w];
+        report(w, forfeit); // one report for the whole match
         String result = Math.max(score[0], score[1]) + "-" + Math.min(score[0], score[1]);
         if (forfeit) result = "forfeit";
         Component away = toWin > 1 ? Ui.score("Final Score: ", score[w], score[1 - w], null) : Component.text("Teleporting to lobby...", NamedTextColor.WHITE), awayB = toWin > 1 ? Ui.score("Final Score: ", score[1 - w], score[w], null) : away;

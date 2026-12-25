@@ -32,7 +32,15 @@ final class Events implements Listener {
     @EventHandler(ignoreCancelled = true) public void chat(AsyncChatEvent e) {
         // Chat runs off the main thread, so use the tab name that was prepared on it.
         Component name = e.getPlayer().playerListName();
-        e.renderer(ChatRenderer.viewerUnaware((source, display, message) -> name.append(Component.text(": ", NamedTextColor.DARK_GRAY)).append(message.colorIfAbsent(NamedTextColor.WHITE))));
+        // Every match has its own private chat: only the players in it see it, and they don't get the lobby's chat while fighting.
+        Session mine = plugin.session(e.getPlayer()); boolean inMatch = privateChat(mine);
+        e.viewers().removeIf(v -> v instanceof Player o && (inMatch ? plugin.session(o) != mine : privateChat(plugin.session(o))));
+        Component tag = inMatch ? Component.text("[Match] ", NamedTextColor.GOLD) : Component.empty();
+        e.renderer(ChatRenderer.viewerUnaware((source, display, message) -> tag.append(name).append(Component.text(": ", NamedTextColor.DARK_GRAY)).append(message.colorIfAbsent(NamedTextColor.WHITE))));
+    }
+    static boolean privateChat(Session s) { return s instanceof Match || s instanceof TeamFight; }
+    /** Pushes old chat off the screen, so a match chat starts empty. */
+    static void clearChat(Player p) { for (int i = 0; i < 100; i++) p.sendMessage(Component.empty());
     }
 
     /* ---------- fighting ---------- */

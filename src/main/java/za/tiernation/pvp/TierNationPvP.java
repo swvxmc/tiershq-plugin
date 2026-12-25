@@ -26,7 +26,7 @@ public final class TierNationPvP extends JavaPlugin {
     }
     final Matchmaker queue = new Matchmaker();
     Kits kits; Profiles profiles; TierFeed feed; ArenaWorld arenas; Lobby lobby; Boards boards; KitEditor editor; PearlCatch catcher; Auth auth; Nicks nicks; Skins skins; AntiCheat ac; Social social; CustomKits customKits; WebSite web; private final Map<String, Ffa> ffas = new HashMap<>();
-    private final Map<UUID, Session> sessions = new HashMap<>(); private final Set<Session> running = new LinkedHashSet<>();
+    private final Map<UUID, Session> sessions = new java.util.concurrent.ConcurrentHashMap<>(); private final Set<Session> running = new LinkedHashSet<>(); // sessions: read from the chat thread too
     /** Live 1v1 matches, oldest first, for the spectate menu. */
     List<Match> liveMatches() { List<Match> l = new ArrayList<>(); for (Session s : running) if (s instanceof Match m && m.players()[0].isOnline() && m.players()[1].isOnline()) l.add(m); return l; }
     private final Map<UUID, Request> requests = new HashMap<>(); private final Map<String, List<Long>> ratedPairs = new HashMap<>();
@@ -38,7 +38,7 @@ public final class TierNationPvP extends JavaPlugin {
         catch (Exception e) { getLogger().log(java.util.logging.Level.SEVERE, "players.json could not be read, so the plugin is stopping to protect it. players.json.bak is the copy before the last save.", e); getServer().getPluginManager().disablePlugin(this); return; }
         kits = new Kits(new java.io.File(getDataFolder(), "kits.yml"));
         feed = new TierFeed(getConfig().isString("website") ? getConfig().getString("website") : "https://mctiernation.duckdns.org", getDataFolder().toPath().resolve("tiers-cache.json")); feed.loadCache();
-        arenas = new ArenaWorld(getConfig().getString("world", "tiernation_pvp"));
+        arenas = new ArenaWorld(getConfig().getString("world", "tiernation_pvp")); arenas.prebuild(this);
         kits.instantLunge = getConfig().getBoolean("combat.no-spear-cooldown", false); if (getConfig().getBoolean("combat.attribute-swapping", true)) allowSwapping();
         HidePasswords.install(this); // before anyone can log in
         lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this); ac = new AntiCheat(this); social = new Social(this); customKits = new CustomKits(this); web = new WebSite(this); web.start(); getServer().getPluginManager().registerEvents(customKits, this); getServer().getScheduler().runTaskTimer(this, ac::track, 1, 1); getServer().getScheduler().runTaskTimer(this, ac::decay, 400, 400); getServer().getScheduler().runTaskLater(this, ac::prepareJail, 200);

@@ -11,12 +11,12 @@ import za.tiernation.pvp.ArenaShape.Theme;
 
 /** The world that holds the lobby and every arena. Slot 0 is the lobby; each other slot is one arena, 384 blocks apart. */
 public final class ArenaWorld {
-    static final int SPACING = 384, FLOOR = 64, RANKED_SLOTS = 35, DOJO_SLOTS = 30;
+    static final int SPACING = 384, FLOOR = 64, RANKED_SLOTS = 120, DOJO_SLOTS = 80; // 10 of every match map and 80 training rooms, ready for launch
     public final World world;
     private final BitSet used = new BitSet(); private final Random random = new Random();
 
     /** Raise this whenever the shapes change, so old saved chunks are never mixed with new maps. */
-    private static final int MAPS = 21; // 21: deep layered ground under every arena
+    private static final int MAPS = 22; // 21: deep layered ground under every arena; 22: 200 arenas
 
     public ArenaWorld(String name) {
         world = new WorldCreator(name + "_v" + MAPS).generator(new Generator()).generateStructures(false).createWorld();
@@ -37,6 +37,33 @@ public final class ArenaWorld {
     static int slotAt(int x, int z) { int cx = Math.floorDiv(x + SPACING / 2, SPACING), cz = Math.floorDiv(z + SPACING / 2, SPACING); int s = cz * 8 + cx; return cx < 0 || cx > 7 || cz < 0 || s > RANKED_SLOTS + DOJO_SLOTS ? -1 : s; }
 
     public Location lobby() { return SpawnData.present() ? new Location(world, SpawnData.SPAWN_X, FLOOR + SpawnData.SPAWN_Y, SpawnData.SPAWN_Z, SpawnData.SPAWN_YAW, SpawnData.SPAWN_PITCH) : new Location(world, 0.5, FLOOR + 1, -24.5, 0, 0); }
+    /**
+     * Builds every arena ahead of time, a few chunks at a time in the background, so nobody's match waits on map generation.
+     * Built chunks are saved to disk, so this only does real work the first time; after that it just checks and finishes.
+     */
+    public void prebuild(org.bukkit.plugin.Plugin plugin) {
+        java.util.ArrayDeque<long[]> todo = new java.util.ArrayDeque<>();
+        for (int slot = 1; slot <= RANKED_SLOTS + DOJO_SLOTS; slot++) {
+            Theme t = theme(slot); int r = (t == Theme.STADIUM ? ArenaShape.STADIUM_OUTER : ArenaShape.radius(t) + 4) + 8, cx = centreX(slot), cz = centreZ(slot);
+            for (int x = (cx - r) >> 4; x <= (cx + r) >> 4; x++) for (int z = (cz - r) >> 4; z <= (cz + r) >> 4; z++) todo.add(new long[]{x, z, slot});
+        }
+        int total = todo.size(); int[] inFlight = {0}, done = {0}, built = {0}; long start = System.currentTimeMillis();
+        plugin.getLogger().info("Checking " + (RANKED_SLOTS + DOJO_SLOTS) + " arenas (" + total + " chunks) and building any that are missing in the background.");
+        Bukkit.getScheduler().runTaskTimer(plugin, task -> {
+            if (Bukkit.getAverageTickTime() > 35) return; // the server is busy: wait
+            while (inFlight[0] < 6 && !todo.isEmpty()) {
+                long[] c = todo.poll(); int x = (int) c[0], z = (int) c[1];
+                if (world.isChunkGenerated(x, z)) { done[0]++; continue; }
+                inFlight[0]++; built[0]++;
+                world.getChunkAtAsync(x, z, true).whenComplete((ch, err) -> { inFlight[0]--; done[0]++; });
+            }
+            if (todo.isEmpty() && inFlight[0] == 0) {
+                task.cancel();
+                plugin.getLogger().info(built[0] == 0 ? "All " + (RANKED_SLOTS + DOJO_SLOTS) + " arenas are ready." : "Built " + built[0] + " arena chunks in " + (System.currentTimeMillis() - start) / 1000 + " s: all " + (RANKED_SLOTS + DOJO_SLOTS) + " arenas are ready.");
+            }
+        }, 200, 1);
+    }
+
     /** A free arena, picked at random so matches move between maps. Null when everything is busy. */
     public Arena take(boolean dojo) { return take(dojo, null, null); }
     /** A free arena for this gamemode (null kit: any training room). want: that map, if it allows the gamemode. Maps made for the gamemode come first. */

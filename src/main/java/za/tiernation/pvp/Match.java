@@ -138,6 +138,7 @@ public final class Match implements Session {
             Player p = players[i]; TierNationPvP.fresh(p, GameMode.SURVIVAL); plugin.kits.give(p, kit); if (i == 0) teamWool(p);
             p.teleport(arena.pod(i == 0), PlayerTeleportEvent.TeleportCause.PLUGIN); p.setCooldown(Material.ENDER_PEARL, 0);
         }
+        if (arena.gated() && special == null && !hole()) for (int i = 0; i < 2; i++) landed[i] = thud[i] = true; // behind a gate: you walk out when it opens, no drop
         if (special != null) { special.build(); for (int i = 0; i < 2; i++) { players[i].teleport(special.spawn(i), PlayerTeleportEvent.TeleportCause.PLUGIN); landed[i] = thud[i] = true; } }
         if (hole()) { holeBox(); for (int i = 0; i < 2; i++) { players[i].teleport(arena.at((i == 0 ? -POCKET : POCKET) + 0.5, 1, 0.5, i == 0 ? -90 : 90), PlayerTeleportEvent.TeleportCause.PLUGIN); landed[i] = thud[i] = true; } }
     }
@@ -160,10 +161,10 @@ public final class Match implements Session {
         if (state == State.LOADING || state == State.OVER) { if (state == State.OVER && --clock <= 0) close(); return; }
         clock--;
         if (state == State.COUNTDOWN) {
-            if (clock > 0 && clock % 20 == 0) { int s = clock / 20; for (Player p : players) { if (s <= 5) Ui.title(p, Component.text(s, s == 1 ? NamedTextColor.GREEN : NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.BOLD), ready[index(p)] ? Component.text("Ready! Waiting for " + other(p).getName(), NamedTextColor.GREEN) : Component.text("Punch to start now", NamedTextColor.GRAY), 0, 22, 0); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f, s <= 3 ? 1.6f : 1.2f); } arena.flashFloor(s <= 2); }
+            if (clock > 0 && clock % 20 == 0) { int s = clock / 20; for (Player p : players) { if (s <= 5) Ui.title(p, Component.text(s, s == 1 ? NamedTextColor.GREEN : NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.BOLD), ready[index(p)] ? Component.text("Ready! Waiting for " + other(p).getName(), NamedTextColor.GREEN) : Component.text(arena.gated() ? "Hit the gate to ready up!" : "Punch to start now", arena.gated() ? NamedTextColor.YELLOW : NamedTextColor.GRAY), 0, 22, 0); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f, s <= 3 ? 1.6f : 1.2f); } arena.flashFloor(s <= 2); }
             if (clock > 0 && clock % 20 == 3) arena.dropFloor(false);
             if (clock <= 0) {
-                state = State.FIGHT; clock = roundTicks; shatter = 0;
+                state = State.FIGHT; clock = roundTicks; shatter = 0; if (special == null && !hole()) arena.openGates();
                 boolean dm = toWin > 1 && score[0] == toWin - 1 && score[1] == toWin - 1; deathmatch |= dm;
                 for (Player p : players) { p.setFallDistance(0); if (dm) Ui.title(p, Ui.banner("DEATHMATCH", TextColor.color(0xFF6B6B), "\u2716"), Component.text("Next Kill Wins!", TextColor.color(0xFF9B9B)), 0, 40, 10); else Ui.title(p, Component.text("⚔ FIGHT ⚔", NamedTextColor.GREEN, net.kyori.adventure.text.format.TextDecoration.BOLD), Component.text(round == 1 ? "Good luck!" : "Round #" + round, NamedTextColor.WHITE), 0, 30, 10); p.playSound(p, Sound.ENTITY_BREEZE_WIND_BURST, 1, 0.8f); }
             }

@@ -79,7 +79,7 @@ final class Lobby {
         if (++ticks % 50 == 0) boards();
         for (Player p : world.getPlayers()) {
             if (plugin.session(p) != null || p.getGameMode() == GameMode.SPECTATOR) continue;
-            plugin.refillToys(p);
+            plugin.refillToys(p); keepIn(p);
             if (SpawnData.present()) { customPortals(p); continue; }
             Location l = p.getLocation(); double side = Math.abs(Math.abs(l.getX() - 0.5) - ArenaShape.PORTAL_X), z = l.getZ();
             boolean in = side < 2.4 && z > ArenaShape.PORTAL_Z - 1.2 && z < ArenaShape.PORTAL_Z + 2.4 && l.getY() < ArenaWorld.FLOOR + 6;
@@ -110,6 +110,17 @@ final class Lobby {
             p.setFallDistance(0); p.teleport(plugin.arenas.lobby()); p.playSound(p, Sound.ENTITY_PLAYER_SPLASH_HIGH_SPEED, 1, 1.2f); Ui.ffa(plugin, p);
         }
         if (l.getY() < ArenaWorld.FLOOR - 40) { p.setFallDistance(0); p.teleport(plugin.arenas.lobby()); }
+    }
+    /** Spawn's edge: anyone flying out (elytra, rockets, wind charges) is pushed back in, and brought back if they still get far out. */
+    static final int EDGE = 185, LOST = 222, CEILING = 185;
+    private void keepIn(Player p) {
+        Location l = p.getLocation(); double dx = l.getX() - 0.5, dz = l.getZ() - 0.5, d = Math.hypot(dx, dz);
+        if (d > 450) return; // somewhere else on purpose (the kit room, a check box)
+        if (d > LOST || l.getY() > ArenaWorld.FLOOR + CEILING + 30) { p.setGliding(false); p.setFallDistance(0); p.teleport(plugin.arenas.lobby()); p.sendActionBar(Component.text("You can't leave spawn", NamedTextColor.RED)); return; }
+        org.bukkit.util.Vector v = p.getVelocity(); boolean push = false;
+        if (d > EDGE) { double out = (v.getX() * dx + v.getZ() * dz) / d; if (out > -0.6) { v = v.subtract(new org.bukkit.util.Vector(dx / d, 0, dz / d).multiply(out + 0.9)); push = true; } }
+        if (l.getY() > ArenaWorld.FLOOR + CEILING && v.getY() > -0.4) { v.setY(-0.5); push = true; }
+        if (push) { p.setVelocity(v); p.sendActionBar(Component.text("You can't leave spawn", NamedTextColor.RED)); }
     }
     /** Someone clicked an entity in the lobby. True when it was one of the hosts. */
     boolean use(Player p, Entity e) {

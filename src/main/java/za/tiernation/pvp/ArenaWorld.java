@@ -88,7 +88,9 @@ public final class ArenaWorld {
         public boolean terrain;
         private Arena(int slot) { this.slot = slot; theme = theme(slot); x = centreX(slot); z = centreZ(slot); }
         public Location at(double dx, double dy, double dz, float yaw) { return new Location(world, x + dx, FLOOR + dy, z + dz, yaw, 0); }
-        public Location pod(boolean red) { return at((red ? -1 : 1) * ArenaShape.podX(theme) + 0.5, ArenaShape.POD_Y + 1, 0.5, red ? -90 : 90); }
+        /** True on maps where you start behind a gate in the wall (no drop room). */
+        public boolean gated() { return ArenaShape.gated(theme); }
+        public Location pod(boolean red) { if (gated()) return at((red ? -ArenaShape.GATE_ROOM_X : ArenaShape.GATE_ROOM_X) + 0.5, ArenaShape.GATE_ROOM_Y, 0.5, red ? -90 : 90); return at((red ? -1 : 1) * ArenaShape.podX(theme) + 0.5, ArenaShape.POD_Y + 1, 0.5, red ? -90 : 90); }
         public boolean inside(Location l) { return l.getWorld() == world && l.getY() > FLOOR + ArenaShape.MIN_Y && l.getY() < FLOOR + ArenaShape.MAX_Y + 25 && Math.hypot(l.getX() - x, l.getZ() - z) < ArenaShape.radius(theme) + 3; }
         private Location key(Block b) { return b.getLocation(); }
         /** Call before a block changes. */
@@ -97,7 +99,7 @@ public final class ArenaWorld {
         private final List<org.bukkit.entity.BlockDisplay> doors = new ArrayList<>();
         /** Puts the solid floor back (or takes it away) under both drop rooms. */
         public void dropFloor(boolean open) {
-            if (theme.ordinal() >= Theme.RANKED_COUNT) return;
+            if (theme.ordinal() >= Theme.RANKED_COUNT || gated()) return;
             if (!open) { for (var d : doors) d.remove(); doors.clear(); }
             Material m = open ? Material.AIR : Material.valueOf(ArenaShape.FLOOR_BLOCK);
             for (int side = -1; side <= 1; side += 2) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
@@ -105,7 +107,7 @@ public final class ArenaWorld {
         }
         /** The cages vanish a moment after the drop, with a puff of smoke, and come back for the next round. */
         public void cages(boolean on) {
-            if (theme.ordinal() >= Theme.RANKED_COUNT) return; int px = ArenaShape.podX(theme);
+            if (theme.ordinal() >= Theme.RANKED_COUNT || gated()) return; int px = ArenaShape.podX(theme);
             for (int side = -1; side <= 1; side += 2) {
                 for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) for (int dy = -3; dy <= 12; dy++) {
                     int lx = side * px + dx, ly = ArenaShape.POD_Y + dy; Block b = world.getBlockAt(x + lx, FLOOR + ly, z + dz);
@@ -123,7 +125,7 @@ public final class ArenaWorld {
          * The halves are display blocks rotating on hinges at the two sides; the real floor is gone at once so you drop.
          */
         public void shatter(int ring) {
-            if (ring != 0 || theme.ordinal() >= Theme.RANKED_COUNT) return;
+            if (ring != 0 || theme.ordinal() >= Theme.RANKED_COUNT || gated()) return;
             var data = Bukkit.createBlockData(Material.valueOf(ArenaShape.FLOOR_BLOCK));
             for (int side = -1; side <= 1; side += 2) {
                 double cx = x + side * ArenaShape.podX(theme) - 1, cz = z, top = FLOOR + ArenaShape.POD_Y + 1;
@@ -155,9 +157,37 @@ public final class ArenaWorld {
             for (var e : changed.entrySet()) e.getKey().getBlock().setBlockData(e.getValue(), false);
             changed.clear(); placed.clear();
             if (theme.ordinal() < Theme.RANKED_COUNT) { cages(true); dropFloor(false); }
+            closeGates();
             for (Entity e : world.getNearbyEntities(at(0, 20, 0, 0), ArenaShape.radius(theme) + 8, 90, ArenaShape.radius(theme) + 8)) if (!(e instanceof Player)) e.remove();
         }
-        public void release() { reset(); used.clear(slot); }
+        public void release() { reset(); for (var d : bars) d.remove(); bars.clear(); used.clear(slot); }
+        private final List<org.bukkit.entity.BlockDisplay> bars = new ArrayList<>();
+        /** The portcullis in each gate: dark oak bars (5 upright, 3 across) in front of the invisible wall. */
+        public void closeGates() {
+            for (var d : bars) d.remove(); bars.clear(); if (!gated()) return;
+            var wood = Bukkit.createBlockData(Material.DARK_OAK_PLANKS); int h = ArenaShape.GATE_Y1 - ArenaShape.GATE_Y0 + 1, w = ArenaShape.GATE_Z1 - ArenaShape.GATE_Z0 + 1;
+            for (int side = -1; side <= 1; side += 2) {
+                double gx = x + side * ArenaShape.GATE_X + 0.38, y0 = FLOOR + ArenaShape.GATE_Y0, z0 = z + ArenaShape.GATE_Z0;
+                for (int i = 0; i < w; i++) bars.add(bar(gx, y0, z0 + i + 0.38, wood, new org.joml.Vector3f(0.24f, h, 0.24f)));
+                for (double k : new double[]{0.9, 2.4, 3.9}) bars.add(bar(gx - 0.02, y0 + k, z0, wood, new org.joml.Vector3f(0.28f, 0.22f, w)));
+                for (int i = 0; i < w; i++) bars.add(bar(gx, y0 - 0.35, z0 + i + 0.38, wood, new org.joml.Vector3f(0.24f, 0.4f, 0.24f))); // the spiked bottom
+            }
+        }
+        private org.bukkit.entity.BlockDisplay bar(double bx, double by, double bz, BlockData data, org.joml.Vector3f size) {
+            return world.spawn(new Location(world, bx, by, bz), org.bukkit.entity.BlockDisplay.class, d -> { d.setBlock(data); d.setPersistent(false); d.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(), new org.joml.Quaternionf(), size, new org.joml.Quaternionf())); });
+        }
+        /** FIGHT: the portcullis slides up into the wall and the invisible wall behind it goes (it comes back next round). */
+        public void openGates() {
+            if (!gated()) return; int h = ArenaShape.GATE_Y1 - ArenaShape.GATE_Y0 + 1;
+            for (var d : bars) { d.setInterpolationDelay(0); d.setInterpolationDuration(14); var t = d.getTransformation(); d.setTransformation(new org.bukkit.util.Transformation(new org.joml.Vector3f(0, h + 0.6f, 0), t.getLeftRotation(), t.getScale(), t.getRightRotation())); }
+            for (int side = -1; side <= 1; side += 2) {
+                for (int gz = ArenaShape.GATE_Z0; gz <= ArenaShape.GATE_Z1; gz++) for (int gy = ArenaShape.GATE_Y0; gy <= ArenaShape.GATE_Y1; gy++) {
+                    Block b = world.getBlockAt(x + side * ArenaShape.GATE_X, FLOOR + gy, z + gz); if (b.getType() == Material.BARRIER) { remember(b, b.getBlockData(), false); b.setType(Material.AIR, false); } }
+                Location c = new Location(world, x + side * ArenaShape.GATE_X + 0.5, FLOOR + ArenaShape.GATE_Y0 + 2, z + 0.5);
+                world.playSound(c, Sound.BLOCK_CHAIN_PLACE, 1.2f, 0.6f); world.playSound(c, Sound.BLOCK_PISTON_EXTEND, 1f, 0.6f); world.playSound(c, Sound.BLOCK_IRON_DOOR_OPEN, 1f, 0.5f);
+            }
+            Bukkit.getScheduler().runTaskLater(plugin(), () -> { for (var d : bars) d.remove(); bars.clear(); }, 20);
+        }
         /** Loads the ground before anyone falls onto it. */
         public CompletableFuture<Void> load() {
             int r = (ArenaShape.radius(theme) >> 4) + 1; List<CompletableFuture<?>> all = new ArrayList<>();

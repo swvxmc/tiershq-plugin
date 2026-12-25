@@ -50,7 +50,13 @@ public final class ArenaShape {
     public static int podX(Theme t) { return t.sword() ? SWORD_POD_X : POD_X; }
     public static final int SWORD_POD_X = 18;
     /** True for a block that belongs to a drop room (it vanishes once both players have dropped). */
-    public static boolean isPod(Theme t, int x, int y, int z) { return t.ordinal() < Theme.RANKED_COUNT && pod(t, x, y, z) != null; }
+    public static boolean isPod(Theme t, int x, int y, int z) { return t.ordinal() < Theme.RANKED_COUNT && !gated(t) && pod(t, x, y, z) != null; }
+    /** Maps where you start behind a gate in the wall instead of in a drop room (the real Castle Court: a room behind each side wall). */
+    public static boolean gated(Theme t) { return t == Theme.CASTLE && BuildData.CASTLE.present(); }
+    /** The gate openings on gated maps: x of the opening (either side), its z from GATE_Z0 to GATE_Z1 and y from GATE_Y0 to GATE_Y1. */
+    public static final int GATE_X = 63, GATE_Z0 = -2, GATE_Z1 = 2, GATE_Y0 = 2, GATE_Y1 = 6;
+    /** Where you stand in the gate room, facing the gate: x (either side, as a block), y of your feet. */
+    public static final int GATE_ROOM_X = 68, GATE_ROOM_Y = 2;
 
     /** The packed build that replaces this map's generated one, if any. */
     static BuildData built(Theme t) { BuildData b = t == Theme.ROYAL ? BuildData.ROYAL : t == Theme.HQ ? BuildData.HQ : t == Theme.CASTLE ? BuildData.CASTLE : null; return b != null && b.present() ? b : null; }
@@ -68,7 +74,7 @@ public final class ArenaShape {
         int r = radius(t);
         double d = Math.sqrt((double) x * x + (double) z * z);
         if (d > (t == Theme.STADIUM ? STADIUM_OUTER : r + 3)) return null;
-        if (t.ordinal() < Theme.RANKED_COUNT) {
+        if (t.ordinal() < Theme.RANKED_COUNT && !gated(t)) {
             String pod = pod(t, x, y, z);
             if (pod != null) return pod;
         }

@@ -65,10 +65,31 @@ final class Events implements Listener {
     /** A wind charge reset: the fall stops dead (no launch back up), fall damage is gone, sideways speed is kept. */
     static void stopFall(Player p) { org.bukkit.util.Vector v = p.getVelocity(); p.setFallDistance(0); p.setVelocity(v.setY(0)); }
     private static void bounce(Player p) { stopFall(p); }
+    /**
+     * The Minemen wind charge reset, timed from their footage: in the air, fire a wind charge down (under your feet) and all your
+     * momentum stalls: you hang still for STALL_TICKS (0.6 s, measured frame by frame), fall damage is gone, then you drop normally.
+     * The charge is used up on the spot (no launch). A hit taken during the stall (real knockback) ends it early, as does landing.
+     */
+    static final int STALL_TICKS = 12; static final float STALL_PITCH = 50;
+    private final java.util.Set<java.util.UUID> stalling = new java.util.HashSet<>();
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void windThrown(ProjectileLaunchEvent e) {
-        if (!(e.getEntity() instanceof org.bukkit.entity.WindCharge) || !(e.getEntity().getShooter() instanceof Player p) || p.isOnGround()) return;
-        Session s = plugin.session(p); if (s == null || !Boolean.TRUE.equals(s.windResets()) || p.getLocation().getPitch() < 45) return;
-        resetPending.put(p.getUniqueId(), System.currentTimeMillis() + 1500);
+        if (!(e.getEntity() instanceof org.bukkit.entity.WindCharge charge) || !(e.getEntity().getShooter() instanceof Player p) || p.isOnGround() || p.isGliding() || p.isInWater() || p.isInsideVehicle()) return;
+        Session s = plugin.session(p); if (s == null || !Boolean.TRUE.equals(s.windResets()) || p.getLocation().getPitch() < STALL_PITCH) return;
+        Location feet = p.getLocation(); charge.remove(); // used up right under you: no burst, no launch
+        p.getWorld().spawnParticle(Particle.GUST_EMITTER_SMALL, feet.clone().add(0, -0.3, 0), 1); p.getWorld().playSound(feet, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 0.9f, 1.15f);
+        stall(p);
+    }
+    private void stall(Player p) {
+        java.util.UUID id = p.getUniqueId(); if (!stalling.add(id)) return;
+        stopFall(p); p.setVelocity(new org.bukkit.util.Vector());
+        new org.bukkit.scheduler.BukkitRunnable() { int t = 0;
+            @Override public void run() {
+                org.bukkit.util.Vector v = p.getVelocity();
+                // over: time's up, they left, landed, or a hit knocked them (anything bigger than one tick of gravity)
+                if (++t > STALL_TICKS || !p.isOnline() || p.isOnGround() || plugin.session(p) == null || Math.abs(v.getX()) > 0.3 || Math.abs(v.getZ()) > 0.3 || v.getY() > 0.3) { stalling.remove(id); p.setFallDistance(0); cancel(); return; }
+                p.setVelocity(new org.bukkit.util.Vector()); p.setFallDistance(0); // hang still
+            }
+        }.runTaskTimer(plugin, 1, 1);
     }
     /** Safety net: landed before your downward wind charge burst? No fall damage, and the bounce, exactly as if it had. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true) public void windLanding(EntityDamageEvent e) {

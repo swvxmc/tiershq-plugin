@@ -28,8 +28,8 @@ final class PearlCatch {
         if (p.getEyeLocation().getDirection().angle(t.aim) > SAME_LINE) return;
         pearls.remove(p.getUniqueId()); // one catch per pearl
         EnderPearl pearl = t.pearl;
-        // Minemen wind charge reset: pearl and wind charge both thrown (near) straight down. The charge bursts on your pearl right under
-        // you instead of catching onto it: the pearl is used up (no teleport), your fall stops dead with no fall damage, and you pop up a little.
+        // Minemen wind charge reset: a wind charge fired down in the air stalls you (see Events.windThrown), so a pearl thrown down
+        // just before it is not caught onto: no teleport down.
         Session session = plugin.session(p); boolean reset = t.aim.getY() < -0.85 && p.getEyeLocation().getDirection().getY() < -0.85 && session != null && Boolean.TRUE.equals(session.windResets());
         new BukkitRunnable() {
             int life = 0; Vector lastCharge = charge.getLocation().toVector(), lastPearl = pearl.getLocation().toVector();
@@ -41,13 +41,7 @@ final class PearlCatch {
                 for (int k = 0; k <= 4; k++) { double f = k / 4.0; Vector c = lastCharge.clone().multiply(1 - f).add(nowCharge.clone().multiply(f)), q = lastPearl.clone().multiply(1 - f).add(nowPearl.clone().multiply(f)); closest = Math.min(closest, c.distance(q)); }
                 lastCharge = nowCharge; lastPearl = nowPearl;
                 Vector gap = nowPearl.clone().subtract(nowCharge); double d = gap.length();
-                if (reset && closest <= CATCH_R + 0.3) {
-                    // The burst happens on the pearl, right below you, and only stops your fall: no launch back up. Your sideways speed stays.
-                    Location at = pearl.getLocation(); pearl.remove(); charge.remove();
-                    p.getWorld().spawnParticle(Particle.GUST_EMITTER_SMALL, at, 1); p.getWorld().playSound(at, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1, 1.1f);
-                    if (p.isOnline()) { Events.stopFall(p); Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) Events.stopFall(p); }); }
-                    cancel(); return;
-                }
+                if (reset) { cancel(); return; } // pearl + wind charge straight down in a resets match: that's the reset (the wind charge stalls you), never a catch down onto the pearl
                 if (!reset && closest <= CATCH_R && pearl.getLocation().distance(p.getLocation()) >= MIN_DISTANCE) {
                     // Caught: you go to the pearl right where it is, mid-air, as if it had landed there, and the wind charge bursts on the spot.
                     Vector carry = pearl.getVelocity().clone(); Vector flat = carry.clone().setY(0); if (flat.length() > 1.2) flat.normalize().multiply(1.2); carry = flat.setY(carry.getY());

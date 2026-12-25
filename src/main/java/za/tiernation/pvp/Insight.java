@@ -36,6 +36,7 @@ final class Insight implements Listener {
         int swings, hits, crits, sprintHits, combo, comboSum, combos, bestCombo, kb, resets, smashes, spearHits, disables, pots, goodPots, rods, rodHits, shots, shotHits, pops, retotems, retotemTicks, kbTick = -100, popTick = -1;
         double reachSum, dealt, taken, smashDmg, blastDealt, blastTaken; int reachN;
         /** ticks spent actually fighting (not countdowns or breaks), for swings per second and health lost per minute */ int start = -1, ticks;
+        /** aim: ticks with the opponent within 6 blocks, and how many of those had the crosshair on them (the video reader measures the same) */ int aimTicks, aimOn;
     }
     record Part(String key, String name, double weight) {}
     private static Part p(String key, String name, double w) { return new Part(key, name, w); }
@@ -125,11 +126,19 @@ final class Insight implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void popped(EntityResurrectEvent e) { if (e.getEntity() instanceof Player p) { Fight f = of(p); if (f != null) { f.pops++; f.popTick = Bukkit.getCurrentTick(); } } }
     /** Totem swaps: how fast a new totem is in the off hand after a pop. */
     private void tick() {
-        for (var en : live.entrySet()) { Player fp = Bukkit.getPlayer(en.getKey()); if (fp != null && plugin.session(fp) instanceof Match mm && mm.fighting()) en.getValue().ticks++; } // only time actually fighting counts
+        for (var en : live.entrySet()) { Player fp = Bukkit.getPlayer(en.getKey()); if (fp != null && plugin.session(fp) instanceof Match mm && mm.fighting()) { Fight f = en.getValue(); f.ticks++; aim(fp, mm.other(fp), f); } } // only time actually fighting counts
         for (var en : live.entrySet()) { Fight f = en.getValue(); if (f.popTick < 0) continue; Player p = Bukkit.getPlayer(en.getKey()); int since = Bukkit.getCurrentTick() - f.popTick;
             if (p != null && p.getInventory().getItemInOffHand().getType() == Material.TOTEM_OF_UNDYING) { f.retotems++; f.retotemTicks += since; f.popTick = -1; } else if (since > 80) { f.retotemTicks += 80; f.retotems++; f.popTick = -1; } }
     }
 
+    /** Is the crosshair on the opponent? Their hitbox, a little wider (as the video reader allows), while they're within 6 blocks. */
+    private static void aim(Player p, Player o, Fight f) {
+        if (o == null || !o.isOnline() || o.getWorld() != p.getWorld()) return;
+        var eye = p.getEyeLocation(); double d = eye.distance(o.getLocation().add(0, 0.9, 0)); if (d > 6) return;
+        f.aimTicks++;
+        var box = o.getBoundingBox().expand(0.18, 0.05, 0.18);
+        if (box.rayTrace(eye.toVector(), eye.getDirection(), 8) != null) f.aimOn++;
+    }
     /* ---------- grading ---------- */
     private static double clamp(double v) { return Math.max(0, Math.min(1, v)); }
     /** 0..1 for each skill in this fight. */
@@ -153,6 +162,7 @@ final class Insight implements Listener {
         m.put("bow", f.shots == 0 ? 0.3 : clamp(f.shotHits / (double) f.shots / 0.5));
         m.put("blast", f.blastDealt + f.blastTaken < 1 ? 0.4 : clamp(f.blastDealt / (f.blastTaken + 1) / 2));
         m.put("rounds", clamp(roundsShare));
+        if (f.aimTicks >= 100) m.put("aim", f.aimOn / (double) f.aimTicks);
         // the two things a YouTube video can also measure (insight-trainer/extract.py does the same maths), so video fights and server fights line up
         if (f.ticks >= 200) { double sec = f.ticks / 20.0; m.put("cps", clamp((f.swings / sec - 0.5) / 3)); m.put("taken", 1 - clamp(f.taken / (sec / 60) / 40)); }
         return m;

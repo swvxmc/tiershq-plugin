@@ -117,7 +117,8 @@ final class WebSite {
                 String name = param(q, "name"), role = param(q, "role");
                 if (name.isEmpty() || !Set.of("media", "vip", "booster", "tester", "none").contains(role)) { send(x, 400, "text/plain", "Bad request".getBytes(StandardCharsets.UTF_8)); return; } // the bot can't hand out or take away staff ranks
                 Bukkit.getScheduler().runTask(plugin, () -> { UUID id = plugin.profiles.find(name); String now = id == null ? null : plugin.profiles.of(id, null).role;
-                    if (now != null && Set.of("owner", "admin", "staff").contains(now)) return; plugin.roleCommand(Bukkit.getConsoleSender(), new String[]{name, role}); });
+                    if (id == null) return;
+                    plugin.roleCommand(Bukkit.getConsoleSender(), role.equals("none") ? new String[]{name, "remove", "booster"} : new String[]{name, role}); }); // ranks add up; "none" (a boost ended) only takes away Booster
                 json(x, "{\"ok\":true}");
             }
             case "online" -> { String name = param(q, "name"); json(x, "{\"online\":" + (Bukkit.getPlayerExact(name) != null) + "}"); }

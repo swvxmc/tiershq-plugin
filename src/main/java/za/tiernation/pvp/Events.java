@@ -91,6 +91,16 @@ final class Events implements Listener {
         if (plugin.catcher.recentPearl(p)) return; // a wind charge right after your own pearl is a pearl catch, not a reset
         if (justJumped(p)) return; // jump + wind charge: the normal boost
         Location feet = p.getLocation(); charge.remove(); // used up right under you: no burst, no launch
+        // Removing it makes the game treat the throw as failed (no item used, no cooldown), so use it up here like a real throw
+        boolean main = p.getInventory().getItemInMainHand().getType() == Material.WIND_CHARGE;
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!p.isOnline()) return;
+            p.setCooldown(Material.WIND_CHARGE, 10);
+            if (p.getGameMode() == org.bukkit.GameMode.CREATIVE) return;
+            var inv = p.getInventory(); var it = main ? inv.getItemInMainHand() : inv.getItemInOffHand();
+            if (it.getType() != Material.WIND_CHARGE) { it = main ? inv.getItemInOffHand() : inv.getItemInMainHand(); if (it.getType() != Material.WIND_CHARGE) return; }
+            it.setAmount(it.getAmount() - 1);
+        });
         p.getWorld().spawnParticle(Particle.GUST_EMITTER_SMALL, feet.clone().add(0, -0.3, 0), 1); p.getWorld().playSound(feet, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 0.9f, 1.15f);
         stall(p);
     }
@@ -203,7 +213,7 @@ final class Events implements Listener {
     /** Rod combos: a fishing hook hit a training bot. */
     @EventHandler(ignoreCancelled = true) public void hooked(org.bukkit.event.entity.ProjectileHitEvent e) { if (e.getEntity() instanceof FishHook h && h.getShooter() instanceof Player p && e.getHitEntity() != null && plugin.session(p) instanceof Training t && t.owns(e.getHitEntity())) t.rodded(); }
     /** Crystal popping: a training bot's totem went off. */
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void pop(org.bukkit.event.entity.EntityResurrectEvent e) { Training t = plugin.trainingOf(e.getEntity()); if (t != null) t.totemPopped(); }
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void pop(org.bukkit.event.entity.EntityResurrectEvent e) { Training t = plugin.trainingOf(e.getEntity()); if (t != null) t.totemPopped(); for (Player p : e.getEntity().getWorld().getPlayers()) if (plugin.session(p) instanceof BotFight b && b.owns(e.getEntity())) b.botPopped(); }
     /** Training: W/S/A/D straight from the client, and real jumps. */
     @EventHandler public void input(org.bukkit.event.player.PlayerInputEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t) t.input(e.getInput());
         if (e.getInput().isSneak()) { Match w = plugin.watching(e.getPlayer()); if (w != null) { java.util.UUID t = w.pov.remove(e.getPlayer().getUniqueId()); if (t != null) Match.unwatch(plugin, e.getPlayer(), t, true); } } } // sneak: stop watching their screen, fly free

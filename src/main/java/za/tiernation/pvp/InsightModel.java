@@ -20,7 +20,7 @@ import java.util.*;
  */
 final class InsightModel {
     /** Every skill Insight can grade, in a fixed order. opp: how strong the opponent was (their known tier / 14), so beating a HT3 counts for more than beating a LT5. */
-    static final List<String> KEYS = List.of("acc", "crit", "sprint", "combo", "reset", "trade", "reach", "smash", "smashDmg", "spear", "disable", "pot", "totem", "rod", "bow", "blast", "rounds", "cps", "taken", "opp");
+    static final List<String> KEYS = List.of("acc", "crit", "sprint", "combo", "reset", "trade", "reach", "smash", "smashDmg", "spear", "disable", "pot", "totem", "rod", "bow", "blast", "rounds", "cps", "taken", "opp", "aim");
     static final double LIVE_WEIGHT = 1.0, MIN_SAMPLES = 8;
     /** Ridge strengths tried; the one with the lowest cross-validated error wins. */
     static final double[] LAMBDAS = {0.25, 1, 4, 16, 64, 256};

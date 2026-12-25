@@ -23,16 +23,25 @@ final class KitEditor {
     /** Rainbow trims cycle through these trim materials in game (red, orange, yellow, green, cyan, blue, purple). */
     static final List<String> RAINBOW = List.of("redstone", "copper", "gold", "emerald", "diamond", "lapis", "amethyst");
     private static final NamespacedKey RAINBOW_TAG = new NamespacedKey("tiernation", "rainbow");
-    /** How often (ticks) rainbow armor moves to the next colour. */
-    static final int RAINBOW_TICKS = 6;
-    private int rainbowStep;
+    /** The rainbow timer runs every 2 ticks; each player's speed picks how many of those per colour step. */
+    static final int RAINBOW_TICKS = 2; static final int[] RAINBOW_SPEEDS = {6, 3, 2, 1}; static final String[] SPEED_NAMES = {"Slow", "Normal", "Fast", "Very fast"};
+    private int rainbowStep; private final Map<UUID, Integer> rainbowAt = new HashMap<>();
+    /** The colours this player's rainbow uses: their own pick, else the server's (config rainbow.colors), else the classic seven. */
+    List<String> rainbowColors(Player p) {
+        var pr = plugin.profiles.of(p.getUniqueId(), p.getName());
+        List<String> l = pr.rainbowColors != null && pr.rainbowColors.size() >= 2 ? pr.rainbowColors : plugin.getConfig().getStringList("rainbow.colors");
+        l = l.stream().filter(c -> MATERIALS.containsKey(c) && !c.equals("rainbow")).toList(); return l.size() >= 2 ? l : RAINBOW;
+    }
     /** Moves every worn rainbow-trimmed piece to the next colour, each piece one step on from the one above it, so a colour wave runs down the armor. */
     void rainbowTick() {
         rainbowStep++; Registry<TrimMaterial> reg = RegistryAccess.registryAccess().getRegistry(RegistryKey.TRIM_MATERIAL);
         for (Player p : Bukkit.getOnlinePlayers()) {
+            var pr = plugin.profiles.of(p.getUniqueId(), p.getName()); int every = RAINBOW_SPEEDS[Math.clamp(pr.rainbowSpeed, 0, 3)];
+            if (rainbowStep % every != 0) continue;
+            int step = rainbowAt.merge(p.getUniqueId(), 1, Integer::sum); List<String> colours = rainbowColors(p);
             ItemStack[] armor = p.getInventory().getArmorContents(); boolean changed = false; // boots, leggings, chestplate, helmet
             for (int i = 0; i < armor.length; i++) { ItemStack a = armor[i]; if (a == null || !(a.getItemMeta() instanceof ArmorMeta m) || !m.hasTrim() || !m.getPersistentDataContainer().has(RAINBOW_TAG)) continue;
-                TrimMaterial next = reg.get(Key.key(RAINBOW.get(Math.floorMod(rainbowStep + (3 - i), RAINBOW.size())))); if (next == null) continue;
+                TrimMaterial next = reg.get(Key.key(colours.get(Math.floorMod(step + (pr.rainbowWave ? 3 - i : 0), colours.size())))); if (next == null) continue;
                 m.setTrim(new ArmorTrim(next, m.getTrim().getPattern())); a.setItemMeta(m); armor[i] = a; changed = true; }
             if (changed) p.getInventory().setArmorContents(armor);
         }
@@ -52,7 +61,7 @@ final class KitEditor {
     }
 
     /* ---------- trims ---------- */
-    boolean mayTrim(Player p) { Role r = plugin.role(p); return plugin.staffUp(p) || r != null && plugin.getConfig().getStringList("trims").contains(r.id()); } // staff and up always
+    boolean mayTrim(Player p) { var allowed = plugin.getConfig().getStringList("trims"); return plugin.staffUp(p) || plugin.roles(p).stream().anyMatch(r -> allowed.contains(r.id())); } // staff and up always
     /** Players without a trim rank never keep trimmed armor: worn, in the inventory or picked up. Runs every half second and when a rank changes. */
     void strip(Player p) {
         if (mayTrim(p)) return; var inv = p.getInventory(); boolean changed = false;
@@ -118,7 +127,23 @@ final class KitEditor {
             pr.trimsPerKit = !pr.trimsPerKit; plugin.profiles.touch();
             p.sendMessage(Ui.line(pr.trimsPerKit ? "Trims are now per gamemode. Open a kit in the Kit Editor to give it its own trims." : "Trims are now synced: every kit uses the same set.", NamedTextColor.LIGHT_PURPLE)); again(p, m, piece, kit); });
         m.put(27, Ui.icon(Material.BARRIER, Component.text("Clear trim", NamedTextColor.RED), "Remove it from this piece"), c -> { set.remove(PIECES[piece]); changed(p, m, piece, kit); });
+        m.put(26, Ui.icon(Material.NETHER_STAR, Component.text("Rainbow settings", NamedTextColor.LIGHT_PURPLE), "Pick the colours, speed and wave", "of your rainbow trims", "", "Set a piece's material to Rainbow to use it"), c -> { m.quiet = true; rainbowMenu(p, piece, kit); });
         m.put(35, Ui.icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> { m.quiet = true; if (kit != null) open(p, kit); else list(p); });
+        p.openInventory(m.inv);
+    }
+    /** Rainbow trims, your way: which trim colours it cycles through, how fast, and a wave down the armor or every piece together. */
+    void rainbowMenu(Player p, int piece, String kit) {
+        var pr = plugin.profiles.of(p.getUniqueId(), p.getName()); List<String> on = new ArrayList<>(rainbowColors(p));
+        Ui.Menu m = new Ui.Menu("Rainbow Trims", 4); m.editor = kit; int slot = 0;
+        for (var e : MATERIALS.entrySet()) { if (e.getKey().equals("rainbow")) continue; String c = e.getKey(); boolean yes = on.contains(c);
+            int at = slot < 7 ? 10 + slot : 19 + (slot - 7); slot++;
+            m.put(at, Ui.icon(yes ? e.getValue() : Material.GRAY_DYE, Component.text(c.substring(0, 1).toUpperCase(Locale.ROOT) + c.substring(1), yes ? NamedTextColor.GREEN : NamedTextColor.GRAY), yes ? "In your rainbow: click to take out" : "Click to add to your rainbow"), x -> {
+                List<String> l = new ArrayList<>(rainbowColors(p)); if (l.contains(c)) { if (l.size() <= 2) { p.sendMessage(Ui.bad("A rainbow needs at least two colours.")); return; } l.remove(c); } else { l.add(c); l.sort(Comparator.comparingInt(z -> new ArrayList<>(MATERIALS.keySet()).indexOf(z))); }
+                pr.rainbowColors = l; plugin.profiles.touch(); m.quiet = true; p.playSound(p, Sound.UI_BUTTON_CLICK, 0.5f, 1.3f); rainbowMenu(p, piece, kit); }); }
+        m.put(29, Ui.icon(Material.CLOCK, Component.text("Speed: " + SPEED_NAMES[Math.clamp(pr.rainbowSpeed, 0, 3)], NamedTextColor.AQUA), "Click to change"), x -> { pr.rainbowSpeed = (Math.clamp(pr.rainbowSpeed, 0, 3) + 1) % 4; plugin.profiles.touch(); m.quiet = true; rainbowMenu(p, piece, kit); });
+        m.put(31, Ui.icon(pr.rainbowWave ? Material.PRISMARINE_SHARD : Material.AMETHYST_SHARD, Component.text(pr.rainbowWave ? "Wave: runs down your armor" : "Together: every piece the same colour", NamedTextColor.AQUA), "Click to switch"), x -> { pr.rainbowWave = !pr.rainbowWave; plugin.profiles.touch(); m.quiet = true; rainbowMenu(p, piece, kit); });
+        m.put(33, Ui.icon(Material.WATER_BUCKET, Component.text("Reset", NamedTextColor.YELLOW), "Back to the server's rainbow"), x -> { pr.rainbowColors = null; pr.rainbowSpeed = 1; pr.rainbowWave = true; plugin.profiles.touch(); m.quiet = true; rainbowMenu(p, piece, kit); });
+        m.put(35, Ui.icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), x -> { m.quiet = true; trims(p, piece, kit); });
         p.openInventory(m.inv);
     }
     private void again(Player p, Ui.Menu m, int piece, String kit) { m.quiet = true; p.playSound(p, Sound.UI_BUTTON_CLICK, 0.5f, 1.3f); trims(p, piece, kit); }

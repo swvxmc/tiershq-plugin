@@ -79,6 +79,10 @@ address: tiershq.duckdns.org
 owners: [SwvXMC]
 # Ranks that may use armor trims: owner, admin, staff, tester, media, booster, vip
 trims: [owner, admin, staff, media]
+# Rainbow trims: the colours they cycle through by default (players can pick their own in /trims > Rainbow settings).
+# Any of: amethyst, copper, diamond, emerald, gold, iron, lapis, netherite, quartz, redstone, resin
+rainbow:
+  colors: [redstone, copper, gold, emerald, diamond, lapis, amethyst]
 
 
 # Fights that feel closer to 0 ping.

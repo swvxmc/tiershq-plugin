@@ -47,6 +47,7 @@ public final class BotFight implements Session {
     @Override public boolean owns(Entity e) { return bot != null && e.equals(bot.body); }
     @Override public void hit(Player p, EntityDamageByEntityEvent e) { if (!active(p)) { e.setCancelled(true); return; } if (e.getDamager() instanceof Player && bot.blocks(p.getInventory().getItemInMainHand().getType())) { e.setCancelled(true); return; } bot.hurt(); }
     @Override public void botDied() { won(true); }
+    void botPopped() { if (bot != null) bot.popped(); }
     @Override public void died(Player p) { won(false); }
     @Override public void left(Player p) { close(); }
     @Override public void abort() { over = true; if (bot != null) bot.remove(); arena.reset(); }

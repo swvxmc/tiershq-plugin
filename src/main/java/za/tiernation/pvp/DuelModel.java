@@ -17,7 +17,7 @@ import java.util.*;
  * No Bukkit here, so it can be tested on its own.
  */
 final class DuelModel {
-    static final List<String> SKILLS = List.of("acc", "crit", "sprint", "combo", "reset", "reach", "smash", "smashDmg", "spear", "disable", "pot", "totem", "rod", "bow", "blast", "cps");
+    static final List<String> SKILLS = List.of("acc", "crit", "sprint", "combo", "reset", "reach", "smash", "smashDmg", "spear", "disable", "pot", "totem", "rod", "bow", "blast", "cps", "aim");
     static final int MIN_DUELS = 20, KEEP = 6000;
     /** One match: both players' skills (0..1), A's share of the rounds, how many rounds, and who (so a player is never tested on their own games). */
     static final class Duel { String kit, a, b; Map<String, Double> fa = new HashMap<>(), fb = new HashMap<>(); double share; int rounds; long at;

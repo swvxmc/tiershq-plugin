@@ -96,7 +96,7 @@ final class Guide {
         Map.entry("Speed", new Bracket(2, 4, true)), Map.entry("OGV", new Bracket(2, 4, true)), Map.entry("Diamond Vanilla", new Bracket(2, 4, true)), Map.entry("Money SMP", new Bracket(3, 4, false)), Map.entry("Xbow", new Bracket(3, 4, false)));
     static Bracket bracket(String kit) { return BRACKETS.getOrDefault(kit, new Bracket(3, 4, false)); }
     static String bracketText(String kit) { Bracket b = bracket(kit); return "LT3 and below FT" + b.eval() + (b.ft3() ? " (FT3 once you win a round)" : "") + " · HT3+ FT" + b.high(); }
-    static boolean tester(TierNationPvP plugin, Player p) { Role r = plugin.role(p); return p.hasPermission("tiernation.admin") || r == Role.TESTER || r == Role.STAFF || r == Role.ADMIN || r == Role.OWNER; }
+    static boolean tester(TierNationPvP plugin, Player p) { return p.hasPermission("tiernation.admin") || plugin.hasRole(p, Role.TESTER, Role.STAFF, Role.ADMIN, Role.OWNER); }
     static void tests(TierNationPvP plugin, Player p) {
         var prof = plugin.profiles.of(p.getUniqueId(), null); boolean any = false;
         p.sendMessage(Component.text("Tier tests unlock at ", NamedTextColor.AQUA).append(tier(testRank(plugin))).append(Component.text(" after " + testGames(plugin) + " ranked games in a gamemode.", NamedTextColor.AQUA)));

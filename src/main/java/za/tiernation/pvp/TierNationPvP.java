@@ -115,7 +115,10 @@ public final class TierNationPvP extends JavaPlugin {
         i.setItem(8, Ui.hotbar(Material.COMPASS, "Settings", "Duels, tags, sky, speed and more"));
     }
     /** A role given with /role. Accounts under owners in config.yml are owner until they get another one. */
-    Role role(Player p) { Role r = Role.of(profiles.of(p.getUniqueId(), p.getName()).role); return r != null ? r : rankedOpen() && getConfig().getStringList("owners").stream().anyMatch(auth.realName(p)::equalsIgnoreCase) ? Role.OWNER : null; }
+    /** Every rank this player has, best first. */
+    List<Role> roles(Player p) { List<Role> l = Profiles.roles(profiles.of(p.getUniqueId(), p.getName())); if (l.isEmpty()) { Role r = role(p); if (r != null) l = List.of(r); } return l; }
+    boolean hasRole(Player p, Role... any) { List<Role> mine = roles(p); for (Role r : any) if (mine.contains(r)) return true; return false; }
+    Role role(Player p) { List<Role> l = Profiles.roles(profiles.of(p.getUniqueId(), p.getName())); Role r = l.isEmpty() ? null : l.get(0); return r != null ? r : rankedOpen() && getConfig().getStringList("owners").stream().anyMatch(auth.realName(p)::equalsIgnoreCase) ? Role.OWNER : null; }
     /** Owner, Admin and Staff (and anyone with the admin permission). */
     ChatGuard chat; Insight insight; MatchLog matchLog; NetDoctor doctor;
     /** The training drill that owns this bot, if any. */
@@ -560,12 +563,19 @@ public final class TierNationPvP extends JavaPlugin {
             default -> p.sendMessage(Ui.bad("/tnkit <load|save|reset> <kit>"));
         } } catch (java.io.IOException e) { p.sendMessage(Ui.bad("Could not save the kit. Check the console.")); getLogger().log(java.util.logging.Level.WARNING, "Saving kit failed", e); }
     }
+    /** /role <player> <rank> adds a rank (players can have several), /role <player> remove <rank> takes one away, /role <player> none clears them all. */
     void roleCommand(CommandSender s, String[] a) {
-        Role r = a.length < 2 ? null : Role.of(a[1]); boolean none = a.length > 1 && a[1].equalsIgnoreCase("none"); Player t = a.length == 0 ? null : Bukkit.getPlayerExact(a[0]);
-        if (a.length < 2 || r == null && !none) { s.sendMessage(Ui.bad("/role <player> <" + String.join("|", Arrays.stream(Role.values()).map(Role::id).toList()) + "|none>")); return; }
+        String ranks = String.join("|", Arrays.stream(Role.values()).map(Role::id).toList());
+        boolean remove = a.length >= 3 && a[1].equalsIgnoreCase("remove"), add = a.length >= 3 && a[1].equalsIgnoreCase("add");
+        Role r = a.length < 2 ? null : Role.of(remove || add ? a[2] : a[1]); boolean none = a.length > 1 && a[1].equalsIgnoreCase("none"); Player t = a.length == 0 ? null : Bukkit.getPlayerExact(a[0]);
+        if (a.length < 2 || r == null && !none) { s.sendMessage(Ui.bad("/role <player> <" + ranks + "> to add, /role <player> remove <rank>, /role <player> none")); return; }
         UUID id = t != null ? t.getUniqueId() : profiles.find(a[0]); if (id == null) { s.sendMessage(Ui.bad(a[0] + " has never joined this server.")); return; }
-        var pr = profiles.of(id, null); pr.role = none ? null : r.id(); profiles.touch(); save(false); if (t != null) { tag(t); editor.strip(t); if (r != null) t.sendMessage(Ui.line("Your rank is now ", NamedTextColor.GREEN).append(r.badge())); }
-        s.sendMessage(Ui.line(pr.name + (none ? " has no rank now." : " is now "), NamedTextColor.GREEN).append(none ? Component.empty() : r.badge()));
+        var pr = profiles.of(id, null); List<Role> now = new ArrayList<>(Profiles.roles(pr));
+        if (none) now.clear(); else if (remove) now.remove(r); else if (!now.contains(r)) now.add(r);
+        Profiles.setRoles(pr, now); profiles.touch(); save(false);
+        if (t != null) { tag(t); editor.strip(t); if (r != null && !remove) t.sendMessage(Ui.line("You now have the rank ", NamedTextColor.GREEN).append(r.badge())); }
+        Component list = Component.empty(); for (Role x : Profiles.roles(pr)) list = list.append(Component.text(" ")).append(x.badge());
+        s.sendMessage(Ui.line(pr.name + "'s ranks:", NamedTextColor.GREEN).append(Profiles.roles(pr).isEmpty() ? Component.text(" none", NamedTextColor.GRAY) : list));
     }
     private void tierCommand(CommandSender s, String[] a) {
         String sub = a.length == 0 ? "" : a[0].toLowerCase(Locale.ROOT); var list = profiles.allowed();
@@ -603,7 +613,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "tnkit" -> n == 1 ? List.of("load", "save", "reset") : kits;
             case "tier" -> n == 1 ? List.of("show", "allow", "remove", "list", "reload") : first.equals("show") ? List.of("everyone", "list") : first.equals("remove") ? List.copyOf(profiles.allowed().values()) : null;
             case "animation" -> List.of("placed", "rankup", "demoted");
-            case "role" -> n == 1 ? null : roles;
+            case "role" -> n == 1 ? null : n == 2 ? java.util.stream.Stream.concat(roles.stream(), java.util.stream.Stream.of("remove", "none")).toList() : n == 3 && a[1].equalsIgnoreCase("remove") ? roles : List.of();
             case "ffa" -> ffa;
             case "bot" -> n == 1 ? ffa : List.of("easy", "medium", "hard", "expert", "hacker");
             case "stats", "spectate", "scan", "freeze", "unjail", "skin", "stats2" -> n == 1 ? null : List.of();

@@ -43,7 +43,7 @@ public final class Match implements Session {
     boolean fighting() { return state == State.FIGHT; }
     int firstTo() { return toWin; }
     int slot() { return arena.slot; }
-    private Player other(Player p) { return players[1 - index(p)]; }
+    Player other(Player p) { return players[1 - index(p)]; }
     Player[] players() { return players; }
     int[] scores() { return score.clone(); }
     /** People watching with /spectate: they see the score, and go back to spawn when it ends. */

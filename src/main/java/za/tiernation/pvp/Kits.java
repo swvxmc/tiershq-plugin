@@ -121,6 +121,8 @@ public final class Kits {
     }
     /** The kit exactly as staff saved it, for editing. */
     void giveOriginal(Player p, String kit) { p.getInventory().setContents(copy(kit)); }
+    /** The whole kit (0-35 inventory, 36-39 armour, 40 off hand), copied. */
+    public ItemStack[] layout(String kit) { ItemStack[] k = kits.get(kit); ItemStack[] out = new ItemStack[k.length]; for (int i = 0; i < k.length; i++) out[i] = k[i] == null ? null : k[i].clone(); return out; }
     public ItemStack[] armor(String kit) { ItemStack[] k = kits.get(kit); return new ItemStack[]{k[36], k[37], k[38], k[39]}; }
     public int count(String kit) { int n = 0; for (ItemStack i : kits.get(kit)) if (i != null && !i.isEmpty()) n++; return n; }
     public void save(String kit, Player p) throws IOException {

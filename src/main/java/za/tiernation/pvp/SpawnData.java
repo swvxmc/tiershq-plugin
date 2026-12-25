@@ -13,8 +13,8 @@ final class SpawnData {
     static final double TITLE_X = 0.5, TITLE_Y = 9, TITLE_Z = -12.5;
     /** The middle of the square: portal labels sit on the side facing it. */
     static final double PLAZA_X = 0.5, PLAZA_Z = 0.5;
-    /** Walk-in portals on the open square, an arc north of the fountain: x, z. Same order as PORTAL_NAMES. */
-    static final double[][] PORTALS = {{0.5, -23.5}, {-11.5, -20.5}, {12.5, -20.5}, {21.5, -11.5}, {-20.5, -11.5}};
+    /** Walk-in portals: x, z, in the order of PORTAL_NAMES. */
+    static final double[][] PORTALS = {}; // none: the hosts round the fountain open the menus
     /** The square has no kit shop room: editing a kit doesn't move you. */
     static final boolean KIT_ROOM = false;
     static final double KITS_X = 0.5, KITS_Y = 3, KITS_Z = 0.5; static final float KITS_YAW = 180;

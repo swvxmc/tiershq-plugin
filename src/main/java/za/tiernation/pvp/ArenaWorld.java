@@ -11,12 +11,12 @@ import za.tiernation.pvp.ArenaShape.Theme;
 
 /** The world that holds the lobby and every arena. Slot 0 is the lobby; each other slot is one arena, 384 blocks apart. */
 public final class ArenaWorld {
-    static final int SPACING = 384, FLOOR = 64, RANKED_SLOTS = 120, DOJO_SLOTS = 80; // 10 of every match map and 80 training rooms, ready for launch
+    static final int SPACING = 384, FLOOR = 64, RANKED_SLOTS = 130, DOJO_SLOTS = 80; // 10 of every match map and 80 training rooms, ready for launch
     public final World world;
     private final BitSet used = new BitSet(); private final Random random = new Random();
 
     /** Raise this whenever the shapes change, so old saved chunks are never mixed with new maps. */
-    private static final int MAPS = 23; // 23: PvPHQ Christmas spawn // 21: deep layered ground under every arena; 22: 200 arenas
+    private static final int MAPS = 24; // 23: PvPHQ Christmas spawn; 24: Castle Court // 21: deep layered ground under every arena; 22: 200 arenas
 
     public ArenaWorld(String name) {
         world = new WorldCreator(name + "_v" + MAPS).generator(new Generator()).generateStructures(false).createWorld();
@@ -72,7 +72,7 @@ public final class ArenaWorld {
         if (!dojo && want == null) {
             List<Integer> own = free.stream().filter(s -> theme(s).dedicated()).toList(); if (!own.isEmpty()) free = new ArrayList<>(own);
             if ("Spear Mace".equals(kit)) { List<Integer> hq = free.stream().filter(s -> theme(s) == Theme.STADIUM).toList(); if (!hq.isEmpty()) free = new ArrayList<>(hq); } // Spear Mace (matches and FFA): the PvPHQ map first
-            if (kit != null && kit.endsWith("Mace")) { List<Integer> best = free.stream().filter(s -> theme(s) == Theme.STADIUM || theme(s) == Theme.ROYAL).toList(); if (!best.isEmpty()) free = new ArrayList<>(best); } // the two best mace maps first
+            if (kit != null && kit.endsWith("Mace")) { List<Integer> best = free.stream().filter(s -> theme(s) == Theme.STADIUM || theme(s) == Theme.ROYAL || theme(s) == Theme.CASTLE).toList(); if (!best.isEmpty()) free = new ArrayList<>(best); } // the two best mace maps first
         }
         int slot = dojo ? free.get(0) : free.get(random.nextInt(free.size()));
         used.set(slot); return new Arena(slot);

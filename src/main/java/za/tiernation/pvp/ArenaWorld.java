@@ -218,8 +218,9 @@ public final class ArenaWorld {
         }
         private void gusts(Player p, int dir) {
             for (int k = 0; k < 3; k++) { int n = k; Bukkit.getScheduler().runTaskLater(plugin(), () -> { if (!p.isOnline()) return;
-                org.bukkit.util.Vector v = p.getVelocity(); p.setVelocity(new org.bukkit.util.Vector(dir * 1.15, n == 0 ? 0.55 : 0.4, v.getZ() * 0.4)); p.setFallDistance(0);
-                p.getWorld().spawnParticle(Particle.GUST, p.getLocation().add(0, 0.5, 0), 1); p.getWorld().playSound(p.getLocation(), Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1f, 0.9f + n * 0.1f); }, k * 7L); }
+                org.bukkit.util.Vector v = p.getVelocity(); p.setVelocity(new org.bukkit.util.Vector(dir * 1.9, n == 0 ? 0.9 : 0.7, v.getZ() * 0.4)); p.setFallDistance(0); // big gusts: like a wind charge burst right behind you
+                Location l = p.getLocation(); p.getWorld().spawnParticle(Particle.GUST_EMITTER_LARGE, l.clone().add(-dir * 0.8, 0.4, 0), 1); p.getWorld().spawnParticle(Particle.GUST, l.clone().add(0, 0.6, 0), 6, 0.8, 0.5, 0.8, 0);
+                p.getWorld().playSound(l, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 2f, 0.7f + n * 0.12f); p.getWorld().playSound(l, Sound.ENTITY_BREEZE_WIND_BURST, 1.2f, 0.8f); }, k * 7L); }
             new org.bukkit.scheduler.BukkitRunnable() { int t = 0; @Override public void run() { if (!p.isOnline() || ++t > 100 || t > 20 && p.isOnGround()) { if (p.isOnline()) p.setFallDistance(0); cancel(); return; } p.setFallDistance(0); } }.runTaskTimer(plugin(), 1, 1); // no fall damage until you land
         }
         private Location gateCentre(int side) { return new Location(world, x + ArenaShape.gateX(theme, side) + 0.5, FLOOR + gt().y0() + 2, z + gt().roomZ() + 0.5); }

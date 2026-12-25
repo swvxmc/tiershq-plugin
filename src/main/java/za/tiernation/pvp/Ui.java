@@ -205,10 +205,10 @@ final class Ui {
 
     /** Pick which map to play this gamemode's FFA on. */
     static void ffaMaps(TierNationPvP plugin, Player p, String kit) {
-        Menu m = new Menu(kit + " FFA", 3); var maps = TierNationPvP.ffaMaps(kit); int slot = maps.size() == 2 ? 11 : 10;
-        for (var map : maps) { int in = 0; for (Player o : Bukkit.getOnlinePlayers()) if (plugin.session(o) instanceof Ffa f && f.kit().equals(kit) && f.arena().theme == map) in++;
-            m.put(slot, icon(MAPS.getOrDefault(map, Material.GRASS_BLOCK), Component.text(map.title, NamedTextColor.GOLD), "Playing now: " + in, "", map == TierNationPvP.ffaMap(kit) ? "The main " + kit + " FFA" : "", "Click to join"), c -> plugin.ffa(p, kit, map)); slot += maps.size() == 2 ? 4 : 2; }
-        m.put(22, icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> ffa(plugin, p)); p.openInventory(m.inv);
+        var maps = TierNationPvP.ffaMaps(kit); int rows = maps.size() > 7 ? 4 : 3; Menu m = new Menu(kit + " FFA", rows); int i = 0;
+        for (var map : maps) { int slot = 10 + i % 7 + i / 7 * 9; i++; int in = 0; for (Player o : Bukkit.getOnlinePlayers()) if (plugin.session(o) instanceof Ffa f && f.kit().equals(kit) && f.arena().theme == map) in++;
+            m.put(slot, icon(MAPS.getOrDefault(map, Material.GRASS_BLOCK), Component.text(map.title, NamedTextColor.GOLD), "Playing now: " + in, "", map == TierNationPvP.ffaMap(kit) ? "The main " + kit + " FFA" : "", "Click to join"), c -> plugin.ffa(p, kit, map)); }
+        m.put(rows * 9 - 5, icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> ffa(plugin, p)); p.openInventory(m.inv);
     }
 
     /* ---------- settings ---------- */

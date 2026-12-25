@@ -14,9 +14,9 @@ import org.bukkit.util.Vector;
  */
 final class PearlCatch {
     static final int MIN_GAP = 0, WINDOW = 14; // ticks between the pearl and the wind charge: same-tick double clicks count
-    static final double MIN_DISTANCE = 4, MAX_UP = 0.65; // the pearl must be this far from you when it is caught; after it you rise a little, hang, then fall
-    static final double SAME_LINE = Math.toRadians(35); // wider than the old 28: aim now matters through the flight instead
-    static final double CATCH_R = 1.2, STEER = Math.toRadians(3), STEER_CONE = Math.toRadians(20);
+    static final double MIN_DISTANCE = 2.2, MAX_UP = 0.65; // the pearl must be this far from your eyes when it is caught (was 4 from your feet, which refused close diagonal catches); after it you rise a little, hang, then fall
+    static final double SAME_LINE = Math.toRadians(45); // diagonal catches: you re-aim at the pearl as it rises, so the second throw can point a bit higher
+    static final double CATCH_R = 1.5, STEER = Math.toRadians(5), STEER_CONE = Math.toRadians(30); // a diagonal pearl drops under the charge's straight line: bend a little more so they still meet
     private record Thrown(EnderPearl pearl, Vector aim, long tick) {}
     private final TierNationPvP plugin; private final Map<UUID, Thrown> pearls = new HashMap<>(); private long now;
     private record Chase(Player player, EnderPearl pearl) {}
@@ -48,7 +48,7 @@ final class PearlCatch {
                 lastCharge = nowCharge; lastPearl = nowPearl;
                 Vector gap = nowPearl.clone().subtract(nowCharge); double d = gap.length();
                 if (reset) { cancel(); return; } // pearl + wind charge straight down in a resets match: that's the reset (the wind charge stalls you), never a catch down onto the pearl
-                if (!reset && closest <= CATCH_R && pearl.getLocation().distance(p.getLocation()) >= MIN_DISTANCE) {
+                if (!reset && closest <= CATCH_R && pearl.getLocation().distance(p.getEyeLocation()) >= MIN_DISTANCE) {
                     doCatch(p, pearl, charge);
                     cancel(); return;
                 }
@@ -89,7 +89,7 @@ final class PearlCatch {
         EnderPearl pearl = c.pearl(); Player p = c.player();
         if (!pearl.isValid() || !p.isOnline()) { chasing.remove(charge.getUniqueId()); return false; }
         boolean onIt = pearl.equals(hitEntity) || (where != null && where.getWorld() == pearl.getWorld() && where.distance(pearl.getLocation()) <= CATCH_R + 0.6);
-        if (!onIt || pearl.getLocation().distance(p.getLocation()) < MIN_DISTANCE - 1) { chasing.remove(charge.getUniqueId()); return false; }
+        if (!onIt || pearl.getLocation().distance(p.getEyeLocation()) < MIN_DISTANCE - 0.5) { chasing.remove(charge.getUniqueId()); return false; }
         doCatch(p, pearl, charge); return true;
     }
 }

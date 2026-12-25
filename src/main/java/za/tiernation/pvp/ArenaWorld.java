@@ -161,24 +161,28 @@ public final class ArenaWorld {
             for (Entity e : world.getNearbyEntities(at(0, 20, 0, 0), ArenaShape.radius(theme) + 8, 90, ArenaShape.radius(theme) + 8)) if (!(e instanceof Player)) e.remove();
         }
         public void release() { reset(); used.clear(slot); }
-        /** The gates: real spruce fence gates filling each opening (5 x 5), shut until the fight starts. */
+        /** The portcullis: real spruce fences filling each opening (5 x 5), down until the fight starts. */
         public void closeGates() {
             if (!gated()) return;
             for (int side = -1; side <= 1; side += 2) for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) for (int dy = -3; dy <= 12; dy++) { // drop rooms built before this map had gates
                 Block b = world.getBlockAt(x + side * ArenaShape.podX(theme) + dx, FLOOR + ArenaShape.POD_Y + dy, z + dz); if (!b.getType().isAir()) b.setType(Material.AIR, false); }
-            gates(false);
+            gates(0);
         }
-        /** FIGHT: every gate swings open (they shut again next round). */
+        /** FIGHT: the portcullis (real spruce fences) slides up into the wall, a row every 3 ticks (it drops back next round). */
         public void openGates() {
-            if (!gated()) return; gates(true);
-            for (int side = -1; side <= 1; side += 2) { Location c = new Location(world, x + side * ArenaShape.GATE_X + 0.5, FLOOR + ArenaShape.GATE_Y0 + 2, z + 0.5);
-                world.playSound(c, Sound.BLOCK_FENCE_GATE_OPEN, 1.4f, 0.8f); world.playSound(c, Sound.BLOCK_WOODEN_DOOR_OPEN, 1f, 0.6f); }
+            if (!gated()) return; int rows = ArenaShape.GATE_Y1 - ArenaShape.GATE_Y0 + 1;
+            for (int k = 1; k <= rows; k++) { int step = k; Bukkit.getScheduler().runTaskLater(plugin(), () -> {
+                gates(step);
+                for (int side = -1; side <= 1; side += 2) { Location c = new Location(world, x + side * ArenaShape.GATE_X + 0.5, FLOOR + ArenaShape.GATE_Y1, z + 0.5);
+                    world.playSound(c, Sound.BLOCK_CHAIN_PLACE, 1.1f, 0.6f + step * 0.05f); if (step == 1) world.playSound(c, Sound.BLOCK_PISTON_EXTEND, 1f, 0.5f); }
+            }, (long) (k - 1) * 3); }
         }
-        private void gates(boolean open) {
-            for (int side = -1; side <= 1; side += 2) {
-                String data = "minecraft:spruce_fence_gate[facing=" + (side < 0 ? "east" : "west") + ",open=" + open + ",in_wall=false,powered=false]"; BlockData gate = Bukkit.createBlockData(data);
-                for (int gz = ArenaShape.GATE_Z0; gz <= ArenaShape.GATE_Z1; gz++) for (int gy = ArenaShape.GATE_Y0; gy <= ArenaShape.GATE_Y1; gy++) world.getBlockAt(x + side * ArenaShape.GATE_X, FLOOR + gy, z + gz).setBlockData(gate, false);
-            }
+        /** The portcullis raised by this many rows (0 = shut): a grid of spruce fences filling the opening, bottom rows open as it rises. */
+        private void gates(int raised) {
+            BlockData fence = Bukkit.createBlockData("minecraft:spruce_fence[north=true,south=true,east=false,west=false,waterlogged=false]"), air = Material.AIR.createBlockData();
+            for (int side = -1; side <= 1; side += 2)
+                for (int gz = ArenaShape.GATE_Z0; gz <= ArenaShape.GATE_Z1; gz++) for (int gy = ArenaShape.GATE_Y0; gy <= ArenaShape.GATE_Y1; gy++)
+                    world.getBlockAt(x + side * ArenaShape.GATE_X, FLOOR + gy, z + gz).setBlockData(gy - raised >= ArenaShape.GATE_Y0 ? fence : air, false);
         }
         /** Loads the ground before anyone falls onto it. */
         public CompletableFuture<Void> load() {

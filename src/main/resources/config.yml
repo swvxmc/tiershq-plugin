@@ -57,7 +57,7 @@ tiertest:
   how: "Apply in the TierNation Discord with /apply"
 # Wind charge resets (ranked Spear Mace, duels with resets on): fire a wind charge down in the air to stall.
 wind-reset:
-  hold-ticks: 4 # how long you hang (20 ticks = 1 s)
+  hold-ticks: 6 # how long you hang (20 ticks = 1 s)
   keep-sideways: 0.6 # how much of your sideways speed you keep (1 = all, 0 = none)
 
 ranked:

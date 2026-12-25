@@ -10,7 +10,9 @@ import org.bukkit.event.entity.EntityDamageEvent;
 
 /** Free for all: one open arena per gamemode. Join and leave whenever you like. A kill heals you and refills your kit. */
 public final class Ffa implements Session {
-    static final List<String> KITS = List.of("Sword", "Axe", "Mace", "Spear Mace");
+    static final List<String> KITS = List.of("Sword", "Axe", "Mace", "Spear Mace"); // also the bot fight gamemodes
+    /** The FFA arenas: the four above plus Crystal (on the Mushroom Arena, with block placing; the map grows back). */
+    static final List<String> ARENAS = List.of("Sword", "Axe", "Mace", "Spear Mace", "Crystal");
     private static final int PROTECTED = 60, TAG = 15 * 20;
     static final class Fighter { int safe = PROTECTED, tag, kills, deaths, streak; UUID last; }
     private final TierNationPvP plugin; private final ArenaWorld.Arena arena; private final String kit; final Map<Player, Fighter> in = new LinkedHashMap<>();
@@ -19,7 +21,7 @@ public final class Ffa implements Session {
     private boolean ready, over; private int clock;
 
     Ffa(TierNationPvP plugin, ArenaWorld.Arena arena, String kit) {
-        this.plugin = plugin; this.arena = arena; this.kit = kit;
+        this.plugin = plugin; this.arena = arena; this.kit = kit; arena.terrain = crystal();
         arena.load().whenComplete((ok, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (over) return;
             if (error != null) { for (Player p : List.copyOf(in.keySet())) { p.sendMessage(Ui.bad("The arena did not load. Try again.")); left(p); } return; }
@@ -45,10 +47,12 @@ public final class Ffa implements Session {
     @Override public String kit() { return kit; }
     @Override public boolean active(Player p) { return ready && !over && in.containsKey(p); }
     @Override public List<String[]> info(Player p) { Fighter f = in.get(p); if (f == null) return List.of(); return List.of(new String[]{"FFA", kit}, new String[]{"players", "" + in.size()}, new String[]{"kills", "" + f.kills}, new String[]{"deaths", "" + f.deaths}, new String[]{"streak", "" + f.streak}, new String[]{"best streak", "" + stats(p).best}); }
-    @Override public boolean building() { return false; }
+    @Override public boolean building() { return crystal(); }
+    private boolean crystal() { return "Crystal".equals(kit); }
 
     @Override public void tick() {
         if (!ready || over) return; clock++;
+        if (crystal() && clock % 100 == 0) arena.regen(30_000); // blown-up and placed blocks grow back after 30 s
         for (var e : in.entrySet()) {
             Player p = e.getKey(); Fighter f = e.getValue(); if (f.safe > 0) f.safe--; if (f.tag > 0) f.tag--;
             if (!arena.inside(p.getLocation())) { p.setFallDistance(0); p.teleport(arena.at(0.5, ArenaShape.ground(arena.theme, 0, 0) + 1, 0.5, 0)); }

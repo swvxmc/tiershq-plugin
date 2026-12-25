@@ -10,20 +10,22 @@ import java.util.List;
  */
 public final class ArenaShape {
     public enum Theme {
-        COLOSSEUM("Sunfall Colosseum"), FROST("Frosthold"), FORGE("Ember Forge"), GROVE("Verdant Ruins"), SKY("Skybreak Citadel"), MEADOW("Rolling Meadow"), DOWNS("Windy Downs"), STADIUM("Contour Stadium"), COURT("Sandstone Court"), GARDEN("Blossom Court"), HALL("Deepslate Hall"), ROYAL("Aurora Square"), CASTLE("Castle Court"), HQ("HQ Stadium"),
+        COLOSSEUM("Sunfall Colosseum"), FROST("Frosthold"), FORGE("Ember Forge"), GROVE("Verdant Ruins"), SKY("Skybreak Citadel"), MEADOW("Rolling Meadow"), DOWNS("Windy Downs"), STADIUM("Contour Stadium"), COURT("Sandstone Court"), GARDEN("Blossom Court"), HALL("Deepslate Hall"), ROYAL("Aurora Square"), CASTLE("Castle Court"), HQ("HQ Stadium"), MUSHROOM("Mushroom Arena"), GRASSLAND("Grass Arena"),
         DOJO("Training Dojo"), LOBBY("Lobby");
         public final String title;
         Theme(String title) { this.title = title; }
-        public static final int RANKED_COUNT = 14;
+        public static final int RANKED_COUNT = 16;
+        /** The first two sets of arenas cycle through the first 14 maps only (so they never move); the newer maps have their own block. */
+        public static final int FIRST_CYCLE = 14;
         /** Open, slightly bumpy grass: where the mace gamemodes are played. */
-        public boolean grass() { return this == MEADOW || this == DOWNS || this == STADIUM || this == ROYAL || this == CASTLE || this == HQ; }
+        public boolean grass() { return this == MEADOW || this == DOWNS || this == STADIUM || this == ROYAL || this == CASTLE || this == HQ || this == MUSHROOM || this == GRASSLAND; }
         /** Small arenas for the sword gamemodes. */
         public boolean sword() { return this == COURT || this == GARDEN || this == HALL; }
         /** Dedicated maps only ever host their own gamemodes: Royal Arena for the mace modes and Crystal, the grass maps for the mace modes,
          *  the small courts for the sword gamemodes. The other big maps take any gamemode without a map of its own. */
         public boolean allows(String kit) {
             boolean mace = kit.endsWith("Mace"), crystal = kit.equals("Crystal"), swordKit = Kits.sword(kit);
-            return switch (this) { case ROYAL, CASTLE, HQ -> mace || crystal; case MEADOW, DOWNS, STADIUM -> mace; case COURT, GARDEN, HALL -> swordKit; case DOJO, LOBBY -> false; default -> !mace; };
+            return switch (this) { case ROYAL, CASTLE, HQ, MUSHROOM, GRASSLAND -> mace || crystal; case MEADOW, DOWNS, STADIUM -> mace; case COURT, GARDEN, HALL -> swordKit; case DOJO, LOBBY -> false; default -> !mace; };
         }
         public boolean dedicated() { return this == ROYAL || grass() || sword(); }
     }
@@ -59,7 +61,7 @@ public final class ArenaShape {
     public static final int GATE_ROOM_X = 68, GATE_ROOM_Y = 2;
 
     /** The packed build that replaces this map's generated one, if any. */
-    static BuildData built(Theme t) { BuildData b = t == Theme.ROYAL ? BuildData.ROYAL : t == Theme.HQ ? BuildData.HQ : t == Theme.CASTLE ? BuildData.CASTLE : null; return b != null && b.present() ? b : null; }
+    static BuildData built(Theme t) { BuildData b = switch (t) { case ROYAL -> BuildData.ROYAL; case HQ -> BuildData.HQ; case CASTLE -> BuildData.CASTLE; case MUSHROOM -> BuildData.MUSHROOM; case GRASSLAND -> BuildData.GRASS; default -> null; }; return b != null && b.present() ? b : null; }
     /** Highest block of this map (relative to the floor). */
     public static int top(Theme t) { BuildData b = built(t); return b == null ? MAX_Y : Math.max(MAX_Y, b.top()); }
     public static int radius(Theme t) { BuildData bd = built(t); if (bd != null) return bd.reach(); if (t == Theme.LOBBY && SpawnData.present()) return SpawnData.reach(); return t == Theme.DOJO ? SMALL_RADIUS : t == Theme.LOBBY ? LOBBY_RADIUS : t.grass() ? GRASS_RADIUS : t.sword() ? SWORD_RADIUS : RADIUS; }
@@ -90,6 +92,8 @@ public final class ArenaShape {
             case COURT, GARDEN, HALL -> court(t, x, y, z, d);
             case ROYAL -> built ? bd.at(x, y, z) : royal(x, y, z, d);
             case HQ -> built ? bd.at(x, y, z) : meadow(x, y, z, d, 281);
+            case MUSHROOM -> built ? bd.at(x, y, z) : meadow(x, y, z, d, 381);
+            case GRASSLAND -> built ? bd.at(x, y, z) : meadow(x, y, z, d, 481);
             case CASTLE -> built ? bd.at(x, y, z) : castle(x, y, z, d); // the real arena when it's packed in, else our remake
             case DOJO -> dojo(x, y, z, d);
             case LOBBY -> lobby(x, y, z, d);
@@ -101,7 +105,7 @@ public final class ArenaShape {
                 return deep(x, y, z, top); }
         }
         // An invisible wall keeps pearls, wind charges and elytra inside.
-        if (s == null && y > 0 && d > (t == Theme.LOBBY ? r : r + 1) && d <= r + 3) return "BARRIER";
+        if (s == null && (y > 0 || built) && d > (t == Theme.LOBBY ? r : r + 1) && d <= r + 3) return "BARRIER"; // packed maps: all the way down, so nobody drops out under the edge
         return s;
     }
 

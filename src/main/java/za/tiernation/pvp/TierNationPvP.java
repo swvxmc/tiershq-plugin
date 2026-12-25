@@ -307,7 +307,7 @@ public final class TierNationPvP extends JavaPlugin {
     private boolean busy(Player p) { if (session(p) == null) return false; p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); return true; }
     void ffa(Player p, String kit) {
         if (busy(p)) return; Ffa f = ffas.get(kit);
-        if (f == null || !running.contains(f)) { ArenaShape.Theme want = kit.endsWith("Mace") ? ArenaShape.Theme.HQ : null; var arena = arenas.take(false, want, kit); if (arena == null && want != null) arena = arenas.take(false, null, kit); // Mace and Spear Mace FFA are on HQ Stadium
+        if (f == null || !running.contains(f)) { ArenaShape.Theme want = kit.endsWith("Mace") ? ArenaShape.Theme.HQ : kit.equals("Crystal") ? ArenaShape.Theme.MUSHROOM : null; var arena = arenas.take(false, want, kit); if (arena == null && want != null) arena = arenas.take(false, null, kit); // Mace and Spear Mace FFA are on HQ Stadium
             if (arena == null) { p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment.")); return; } f = new Ffa(this, arena, kit); ffas.put(kit, f); running.add(f); }
         queue.leave(p.getUniqueId()); p.closeInventory(); sessions.put(p.getUniqueId(), f); applySettings(p); f.add(p);
     }
@@ -504,7 +504,7 @@ public final class TierNationPvP extends JavaPlugin {
                 String want = a[0].toLowerCase(Locale.ROOT).replace("_", ""); Training.Mode mode = Arrays.stream(Training.Mode.values()).filter(x -> x.name().toLowerCase(Locale.ROOT).replace("_", "").equals(want) || x.title.toLowerCase(Locale.ROOT).replace(" ", "").equals(want)).findFirst().orElse(null);
                 if (mode == null) { p.sendMessage(Ui.bad("Drills: " + String.join(", ", Arrays.stream(Training.Mode.values()).map(x -> x.name().toLowerCase(Locale.ROOT)).toList()))); break; }
                 int lv = a.length > 1 ? Math.max(0, List.of("easy", "medium", "hard").indexOf(a[1].toLowerCase(Locale.ROOT))) : 0; train(p, mode, lv); }
-            case "ffa" -> { if (a.length == 0) { if (!busy(p)) Ui.ffa(this, p); } else { String kit = Kits.find(String.join("", a)); if (kit == null || !Ffa.KITS.contains(kit)) p.sendMessage(Ui.bad("FFA has " + String.join(", ", Ffa.KITS) + ".")); else ffa(p, kit); } }
+            case "ffa" -> { if (a.length == 0) { if (!busy(p)) Ui.ffa(this, p); } else { String kit = Kits.find(String.join("", a)); if (kit == null || !Ffa.ARENAS.contains(kit)) p.sendMessage(Ui.bad("FFA has " + String.join(", ", Ffa.KITS) + ".")); else ffa(p, kit); } }
             case "bot" -> { if (a.length == 0) { if (!busy(p)) Ui.bot(this, p, 3); break; } int level = Math.max(0, List.of(Bot.LEVELS).stream().map(x -> x.toLowerCase(Locale.ROOT)).toList().indexOf(a.length > 1 ? a[1].toLowerCase(Locale.ROOT) : "easy")); String kit = Kits.find(a[0]); if (kit == null || !Ffa.KITS.contains(kit)) p.sendMessage(Ui.bad("/bot <sword|axe|mace|spear_mace> [easy|medium|hard|expert|hacker]")); else bot(p, kit, level, 3); }
             case "kits" -> { if (!busy(p)) editor.list(p); }
             case "trims" -> { if (!busy(p)) editor.trims(p, 0, null); }
@@ -633,7 +633,7 @@ public final class TierNationPvP extends JavaPlugin {
     }
     /** Tab completes every command: press Tab for the next word. */
     @Override public List<String> onTabComplete(CommandSender s, Command c, String label, String[] a) {
-        List<String> kits = new ArrayList<>(Kits.MODES.keySet().stream().map(Kits::id).toList()), ffa = Ffa.KITS.stream().map(Kits::id).toList();
+        List<String> kits = new ArrayList<>(Kits.MODES.keySet().stream().map(Kits::id).toList()), ffa = Ffa.ARENAS.stream().map(Kits::id).toList();
         List<String> mine = new ArrayList<>(); if (s instanceof Player p) { for (String id : customKits.ids(p)) mine.add(id.replace(' ', '_')); }
         List<String> duelKits = new ArrayList<>(kits); duelKits.addAll(mine);
         String first = a.length > 1 ? a[0].toLowerCase(Locale.ROOT) : ""; int n = a.length;

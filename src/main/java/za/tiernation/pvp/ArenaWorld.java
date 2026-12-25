@@ -12,9 +12,9 @@ import za.tiernation.pvp.ArenaShape.Theme;
 /** The world that holds the lobby and every arena. Slot 0 is the lobby; each other slot is one arena, 384 blocks apart. */
 public final class ArenaWorld {
     static final int SPACING = 448, FLOOR = 64, RANKED_SLOTS = 140, DOJO_SLOTS = 80, // the first set: 10 of every match map and 80 training rooms
-        MORE_RANKED = 140, MORE_DOJO = 80, TOTAL = RANKED_SLOTS + DOJO_SLOTS + MORE_RANKED + MORE_DOJO; // added after them for launch (so the first set never moves): 20 of every map, 160 training rooms
+        MORE_RANKED = 140, MORE_DOJO = 80, NEW_MAPS = 40, TOTAL = RANKED_SLOTS + DOJO_SLOTS + MORE_RANKED + MORE_DOJO + NEW_MAPS; // NEW_MAPS: 20 Mushroom Arenas and 20 Grass Arenas, after everything else // added after them for launch (so the first set never moves): 20 of every map, 160 training rooms
     /** Training room slots: the second block of the first set, and the last block. */
-    static boolean dojoSlot(int s) { return s > RANKED_SLOTS && s <= RANKED_SLOTS + DOJO_SLOTS || s > RANKED_SLOTS + DOJO_SLOTS + MORE_RANKED; }
+    static boolean dojoSlot(int s) { int old = TOTAL - NEW_MAPS; return s > RANKED_SLOTS && s <= RANKED_SLOTS + DOJO_SLOTS || s > RANKED_SLOTS + DOJO_SLOTS + MORE_RANKED && s <= old; }
     public final World world;
     private final BitSet used = new BitSet(); private final Random random = new Random();
 
@@ -34,7 +34,7 @@ public final class ArenaWorld {
     /** Block data from a shape name like "IRON_CHAIN[axis=x]" or "STONE"; null is air. */
     static org.bukkit.block.data.BlockData data(String name) { return name == null ? Material.AIR.createBlockData() : name.indexOf('[') >= 0 ? Bukkit.createBlockData("minecraft:" + name.toLowerCase(java.util.Locale.ROOT)) : Material.valueOf(name).createBlockData(); }
     private static org.bukkit.plugin.Plugin plugin() { return org.bukkit.plugin.java.JavaPlugin.getProvidingPlugin(ArenaWorld.class); }
-    static Theme theme(int slot) { if (slot == 0) return Theme.LOBBY; if (dojoSlot(slot)) return Theme.DOJO; int i = slot <= RANKED_SLOTS ? slot - 1 : slot - DOJO_SLOTS - 1; return Theme.values()[i % Theme.RANKED_COUNT]; }
+    static Theme theme(int slot) { if (slot == 0) return Theme.LOBBY; if (dojoSlot(slot)) return Theme.DOJO; if (slot > TOTAL - NEW_MAPS) return (slot - (TOTAL - NEW_MAPS) - 1) % 2 == 0 ? Theme.MUSHROOM : Theme.GRASSLAND; int i = slot <= RANKED_SLOTS ? slot - 1 : slot - DOJO_SLOTS - 1; return Theme.values()[i % Theme.FIRST_CYCLE]; }
     static int centreX(int slot) { return (slot % 8) * SPACING; }
     static int centreZ(int slot) { return (slot / 8) * SPACING; }
     static int slotAt(int x, int z) { int cx = Math.floorDiv(x + SPACING / 2, SPACING), cz = Math.floorDiv(z + SPACING / 2, SPACING); int s = cz * 8 + cx; return cx < 0 || cx > 7 || cz < 0 || s > TOTAL ? -1 : s; }
@@ -74,7 +74,7 @@ public final class ArenaWorld {
         if (free.isEmpty()) return null;
         if (!dojo && want == null) {
             List<Integer> own = free.stream().filter(s -> theme(s).dedicated()).toList(); if (!own.isEmpty()) free = new ArrayList<>(own);
-            if (kit != null && kit.endsWith("Mace")) { List<Integer> best = free.stream().filter(s -> theme(s) == Theme.HQ || theme(s) == Theme.CASTLE).toList(); if (!best.isEmpty()) free = new ArrayList<>(best); } // the mace gamemodes: HQ Stadium and Castle Court first, the other mace maps only when both are busy
+            if (kit != null && kit.endsWith("Mace")) { List<Integer> best = free.stream().filter(s -> theme(s) == Theme.HQ || theme(s) == Theme.CASTLE || theme(s) == Theme.MUSHROOM || theme(s) == Theme.GRASSLAND).toList(); if (!best.isEmpty()) free = new ArrayList<>(best); } // the mace gamemodes: HQ Stadium, Castle Court and the Mushroom and Grass Arenas first, the other mace maps only when both are busy
         }
         int slot = dojo ? free.get(0) : free.get(random.nextInt(free.size()));
         used.set(slot); return new Arena(slot);
@@ -96,7 +96,15 @@ public final class ArenaWorld {
         public boolean inside(Location l) { return l.getWorld() == world && l.getY() > FLOOR + ArenaShape.MIN_Y && l.getY() < FLOOR + ArenaShape.MAX_Y + 25 && Math.hypot(l.getX() - x, l.getZ() - z) < ArenaShape.radius(theme) + 3; }
         private Location key(Block b) { return b.getLocation(); }
         /** Call before a block changes. */
-        public void remember(Block b, BlockData before, boolean byPlayer) { changed.putIfAbsent(key(b), before); if (byPlayer) placed.add(key(b)); }
+        public void remember(Block b, BlockData before, boolean byPlayer) { changed.putIfAbsent(key(b), before); changedAt.putIfAbsent(key(b), System.currentTimeMillis()); if (byPlayer) placed.add(key(b)); }
+        private final Map<Location, Long> changedAt = new HashMap<>();
+        /** Puts back every block changed more than this long ago, except where someone is standing (FFA maps that get blown up). */
+        public void regen(long olderThanMs) {
+            long now = System.currentTimeMillis(); var it = changed.entrySet().iterator();
+            while (it.hasNext()) { var e = it.next(); Long at = changedAt.get(e.getKey()); if (at == null || now - at < olderThanMs) continue;
+                Location c = e.getKey().clone().add(0.5, 0.5, 0.5); boolean busy = false; for (Player p : world.getPlayers()) { Location l = p.getLocation(); if (Math.abs(l.getX() - c.getX()) < 1.3 && Math.abs(l.getZ() - c.getZ()) < 1.3 && c.getY() > l.getY() - 1.2 && c.getY() < l.getY() + 2.6) { busy = true; break; } }
+                if (busy) continue; e.getKey().getBlock().setBlockData(e.getValue(), false); it.remove(); changedAt.remove(e.getKey()); placed.remove(e.getKey()); }
+        }
         public boolean wasPlaced(Block b) { return placed.contains(key(b)); }
         private final List<org.bukkit.entity.BlockDisplay> doors = new ArrayList<>();
         /** Puts the solid floor back (or takes it away) under both drop rooms. */
@@ -157,7 +165,7 @@ public final class ArenaWorld {
         private void forFloor(java.util.function.BiConsumer<Block, Integer> run) { for (int side = -1; side <= 1; side += 2) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) run.accept(world.getBlockAt(x + side * ArenaShape.podX(theme) + dx, FLOOR + ArenaShape.POD_Y, z + dz), side); }
         public void reset() {
             for (var e : changed.entrySet()) e.getKey().getBlock().setBlockData(e.getValue(), false);
-            changed.clear(); placed.clear();
+            changed.clear(); placed.clear(); changedAt.clear();
             if (theme.ordinal() < Theme.RANKED_COUNT) { cages(true); dropFloor(false); }
             closeGates();
             for (Entity e : world.getNearbyEntities(at(0, 20, 0, 0), ArenaShape.radius(theme) + 8, 90, ArenaShape.radius(theme) + 8)) if (!(e instanceof Player)) e.remove();

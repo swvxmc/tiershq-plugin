@@ -198,7 +198,7 @@ final class Ui {
     }
     static void ffa(TierNationPvP plugin, Player p) {
         Menu m = new Menu("Free for All", 3); int slot = 10;
-        for (String kit : Ffa.KITS) { var s = plugin.profiles.of(p.getUniqueId(), p.getName()).ffa.get(kit); int in = 0; for (Player o : Bukkit.getOnlinePlayers()) if (plugin.session(o) instanceof Ffa f && f.kit().equals(kit)) in++;
+        for (String kit : Ffa.ARENAS) { var s = plugin.profiles.of(p.getUniqueId(), p.getName()).ffa.get(kit); int in = 0; for (Player o : Bukkit.getOnlinePlayers()) if (plugin.session(o) instanceof Ffa f && f.kit().equals(kit)) in++;
             m.put(slot, icon(Kits.MODES.get(kit).icon(), Component.text(kit, NamedTextColor.GOLD), "Playing now: " + in, "", "Kills " + (s == null ? 0 : s.kills) + ", deaths " + (s == null ? 0 : s.deaths), "Best streak " + (s == null ? 0 : s.best), "", "Click to join"), c -> plugin.ffa(p, kit)); slot += 2; }
         m.put(22, icon(Material.BOOK, Component.text("Kit editor", NamedTextColor.AQUA), "Click to edit your kits"), c -> plugin.editor.list(p)); p.openInventory(m.inv);
     }
@@ -253,7 +253,7 @@ final class Ui {
         p.openInventory(m.inv);
     }
     static final Map<ArenaShape.Theme, Material> MAPS = new LinkedHashMap<>();
-    static { MAPS.put(ArenaShape.Theme.ROYAL, Material.SNOW_BLOCK); MAPS.put(ArenaShape.Theme.CASTLE, Material.STONE_BRICKS); MAPS.put(ArenaShape.Theme.HQ, Material.DEEPSLATE_TILES); MAPS.put(ArenaShape.Theme.STADIUM, Material.GRASS_BLOCK); MAPS.put(ArenaShape.Theme.COURT, Material.CHISELED_SANDSTONE); MAPS.put(ArenaShape.Theme.GARDEN, Material.FLOWERING_AZALEA); MAPS.put(ArenaShape.Theme.HALL, Material.CHISELED_DEEPSLATE); MAPS.put(ArenaShape.Theme.COLOSSEUM, Material.CHISELED_SANDSTONE); MAPS.put(ArenaShape.Theme.FROST, Material.BLUE_ICE); MAPS.put(ArenaShape.Theme.FORGE, Material.GILDED_BLACKSTONE); MAPS.put(ArenaShape.Theme.GROVE, Material.MOSSY_STONE_BRICKS); MAPS.put(ArenaShape.Theme.SKY, Material.QUARTZ_BRICKS); MAPS.put(ArenaShape.Theme.MEADOW, Material.GRASS_BLOCK); MAPS.put(ArenaShape.Theme.DOWNS, Material.MOSS_BLOCK); }
+    static { MAPS.put(ArenaShape.Theme.ROYAL, Material.SNOW_BLOCK); MAPS.put(ArenaShape.Theme.CASTLE, Material.STONE_BRICKS); MAPS.put(ArenaShape.Theme.HQ, Material.DEEPSLATE_TILES); MAPS.put(ArenaShape.Theme.MUSHROOM, Material.RED_MUSHROOM_BLOCK); MAPS.put(ArenaShape.Theme.GRASSLAND, Material.GRASS_BLOCK); MAPS.put(ArenaShape.Theme.STADIUM, Material.GRASS_BLOCK); MAPS.put(ArenaShape.Theme.COURT, Material.CHISELED_SANDSTONE); MAPS.put(ArenaShape.Theme.GARDEN, Material.FLOWERING_AZALEA); MAPS.put(ArenaShape.Theme.HALL, Material.CHISELED_DEEPSLATE); MAPS.put(ArenaShape.Theme.COLOSSEUM, Material.CHISELED_SANDSTONE); MAPS.put(ArenaShape.Theme.FROST, Material.BLUE_ICE); MAPS.put(ArenaShape.Theme.FORGE, Material.GILDED_BLACKSTONE); MAPS.put(ArenaShape.Theme.GROVE, Material.MOSSY_STONE_BRICKS); MAPS.put(ArenaShape.Theme.SKY, Material.QUARTZ_BRICKS); MAPS.put(ArenaShape.Theme.MEADOW, Material.GRASS_BLOCK); MAPS.put(ArenaShape.Theme.DOWNS, Material.MOSS_BLOCK); }
     static void duelSetup(TierNationPvP plugin, Player p, Player t, String kit, ArenaShape.Theme map, int rounds) {
         Menu m = new Menu(kit + " vs " + t.getName(), 5); int slot = 0;
         java.util.function.BiConsumer<ArenaShape.Theme, Integer> go = (x, r) -> { p.playSound(p, Sound.UI_BUTTON_CLICK, 0.5f, 1.3f); duelSetup(plugin, p, t, kit, x, Math.clamp(r, 1, 100)); };
@@ -284,7 +284,7 @@ final class Ui {
             ItemStack i = new ItemStack(k.icon()); i.editMeta(x -> { x.displayName(Component.text(k.name(), NamedTextColor.AQUA, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false)); x.lore(l); x.addItemFlags(ItemFlag.values()); });
             m.put(10 + slot % 7 + slot / 7 * 9, i, c -> board(plugin, p, k.name(), false)); slot++;
         }
-        for (int i = 0; i < Ffa.KITS.size(); i++) { String k = Ffa.KITS.get(i); List<Component> l = new ArrayList<>(); int n = 0;
+        for (int i = 0; i < Ffa.ARENAS.size(); i++) { String k = Ffa.ARENAS.get(i); List<Component> l = new ArrayList<>(); int n = 0;
             for (var x : plugin.profiles.killers(k, 3)) { n++; l.add(Component.empty().decoration(TextDecoration.ITALIC, false).append(medal(n)).append(Component.text(x.getValue().name + "  ", NamedTextColor.WHITE)).append(Component.text(x.getValue().ffa.get(k).kills + " kills", NamedTextColor.RED))); }
             if (n == 0) l.add(plain("No kills yet", NamedTextColor.GRAY)); l.add(Component.empty()); l.add(plain("Click for the top 10", NamedTextColor.YELLOW));
             ItemStack it = new ItemStack(Material.NETHER_STAR); it.editMeta(x -> { x.displayName(Component.text("FFA " + k, NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false)); x.lore(l); });

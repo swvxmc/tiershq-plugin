@@ -173,6 +173,8 @@ final class Events implements Listener {
         Material shield = held != null && held.getType() != Material.AIR ? held.getType() : Material.SHIELD;
         e.setCancelled(true); // the shield takes this hit, like the bot's
         v.setCooldown(shield, Math.round(seconds * 20)); v.clearActiveItem();
+        try { v.playEffect(org.bukkit.EntityEffect.SHIELD_BREAK); } catch (Throwable ignored) {} // tells every client right away, like vanilla's own disable
+        plugin.insight.shieldDisabled(p, v); // this hit is ours, so vanilla's disable event never fires: count it for Insight here
         v.getWorld().playSound(v.getLocation(), Sound.ITEM_SHIELD_BREAK, 1, 0.8f + (float) Math.random() * 0.4f);
         v.setNoDamageTicks(0); v.setLastDamage(0); // the follow-up (mace) lands as a full hit
         p.resetCooldown(); // the axe swing still used its charge

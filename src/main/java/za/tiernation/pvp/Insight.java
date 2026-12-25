@@ -112,6 +112,8 @@ final class Insight implements Listener {
         fv.kb++; fv.kbTick = Bukkit.getCurrentTick();
     }
     @EventHandler(priority = EventPriority.MONITOR) public void jump(com.destroystokyo.paper.event.player.PlayerJumpEvent e) { Fight f = of(e.getPlayer()); if (f != null && Bukkit.getCurrentTick() - f.kbTick <= 3) { f.resets++; f.kbTick = -100; } }
+    /** Our instant axe disable (Events.axeOnShield) cancels the vanilla hit, so it reports the disable here. */
+    void shieldDisabled(Player a, Player v) { if (same(a, v) != null) { Fight f = of(a); if (f != null) f.disables++; } }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void shieldBroke(io.papermc.paper.event.player.PlayerShieldDisableEvent e) { if (e.getDamager() instanceof Player a && same(a, e.getPlayer()) != null) { Fight f = of(a); if (f != null) f.disables++; } }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void thrown(ProjectileLaunchEvent e) {
         if (!(e.getEntity().getShooter() instanceof Player p)) return; Fight f = of(p); if (f == null) return;

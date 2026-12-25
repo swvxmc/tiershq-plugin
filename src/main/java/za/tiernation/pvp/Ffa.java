@@ -71,7 +71,7 @@ public final class Ffa implements Session {
         if (k == null || !in.containsKey(k)) { tell(p.getName() + " died", NamedTextColor.GRAY); return; }
         Fighter w = in.get(k); w.kills++; w.streak++; w.tag = 0; var s = stats(k); s.kills++; s.best = Math.max(s.best, w.streak);
         tell(k.getName() + " killed " + p.getName() + String.format(Locale.ROOT, " with %.1f hearts left", k.getHealth() / 2) + (w.streak % 5 == 0 ? ". " + w.streak + " in a row!" : ""), w.streak % 5 == 0 ? NamedTextColor.GOLD : NamedTextColor.YELLOW);
-        k.setHealth(20); k.setFoodLevel(20); k.setSaturation(5); k.setFireTicks(0); int held = k.getInventory().getHeldItemSlot(); plugin.kits.give(k, kit); k.getInventory().setHeldItemSlot(held);
+        k.setHealth(20); k.setFoodLevel(20); k.setSaturation(0); k.setFireTicks(0); int held = k.getInventory().getHeldItemSlot(); plugin.kits.give(k, kit); k.getInventory().setHeldItemSlot(held);
         k.playSound(k, Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.4f);
     }
     private Profiles.Ffa stats(Player p) { return plugin.profiles.of(p.getUniqueId(), p.getName()).ffa.computeIfAbsent(kit, x -> new Profiles.Ffa()); }

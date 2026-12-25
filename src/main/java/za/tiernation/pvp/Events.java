@@ -243,7 +243,7 @@ final class Events implements Listener {
     @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true) public void kitRoomDrop(PlayerDropItemEvent e) { if (CustomKits.inRoom(e.getItemDrop().getLocation())) e.getItemDrop().remove(); }
     @EventHandler(ignoreCancelled = true) public void kitRoomItem(org.bukkit.event.entity.ItemSpawnEvent e) { if (CustomKits.inRoom(e.getLocation())) e.setCancelled(true); }
     @EventHandler public void drop(PlayerDropItemEvent e) { Session s = plugin.session(e.getPlayer()); if (ours(e.getPlayer().getWorld()) && !staff(e.getPlayer()) && !(s instanceof Match m && m.active(e.getPlayer())) && !CustomKits.inRoom(e.getPlayer().getLocation())) e.setCancelled(true); }
-    @EventHandler public void food(FoodLevelChangeEvent e) { if (e.getEntity() instanceof Player p && ours(p.getWorld()) && !(plugin.session(p) instanceof Match || plugin.session(p) instanceof TeamFight t && !t.over())) e.setCancelled(true); }
+    @EventHandler public void food(FoodLevelChangeEvent e) { if (e.getEntity() instanceof Player p && ours(p.getWorld()) && !(plugin.session(p) instanceof Match || plugin.session(p) instanceof Ffa || plugin.session(p) instanceof TeamFight t && !t.over())) e.setCancelled(true); } // hunger is real in fights and FFA
 
     /** Anchor speed drill: right-clicking a charged anchor with anything but glowstone blows it (overworld). */
     @EventHandler(priority = EventPriority.MONITOR) public void anchorUse(PlayerInteractEvent e) {
@@ -270,7 +270,7 @@ final class Events implements Listener {
     private boolean diggable(ArenaWorld.Arena a, Block b) {
         if (a == null) return false; if (a.wasPlaced(b)) return true;
         int y = b.getY() - ArenaWorld.FLOOR;
-        return a.terrain && y >= -3 && y <= 20 && Math.hypot(b.getX() - a.x, b.getZ() - a.z) < 84 && b.getType() != Material.BARRIER;
+        return a.terrain && y >= ArenaShape.DEEP_FLOOR + 1 && y <= 20 && Math.hypot(b.getX() - a.x, b.getZ() - a.z) < 84 && b.getType() != Material.BARRIER;
     }
     @EventHandler(ignoreCancelled = true) public void breaks(BlockBreakEvent e) {
         if (!ours(e.getBlock().getWorld()) || staff(e.getPlayer())) return;

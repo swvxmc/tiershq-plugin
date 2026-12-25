@@ -80,7 +80,7 @@ public final class TierNationPvP extends JavaPlugin {
     static void fresh(Player p, GameMode mode) { p.setPlayerWeather(WeatherType.CLEAR); p.setInvisible(false); p.setInvulnerable(false); p.setSilent(false);
         p.closeInventory(); p.setGameMode(mode); p.getInventory().clear(); p.setItemOnCursor(null);
         for (PotionEffect e : p.getActivePotionEffects()) p.removePotionEffect(e.getType());
-        p.setHealth(p.getAttribute(Attribute.MAX_HEALTH).getValue()); p.setAbsorptionAmount(0); p.setFoodLevel(20); p.setSaturation(5); p.setExhaustion(0);
+        p.setHealth(p.getAttribute(Attribute.MAX_HEALTH).getValue()); p.setAbsorptionAmount(0); p.setFoodLevel(20); p.setSaturation(0); p.setExhaustion(0); // no saturation: full food with saturation heals a heart every half second, so early hits did nothing
         p.setCollidable(true); p.setFireTicks(0); p.setFreezeTicks(0); p.setFallDistance(0); p.setVelocity(new org.bukkit.util.Vector()); p.setLevel(0); p.setExp(0); p.setArrowsInBody(0); p.setNoDamageTicks(0); p.setGliding(false);
         for (Material m : List.of(Material.ENDER_PEARL, Material.WIND_CHARGE, Material.SHIELD)) p.setCooldown(m, 0);
     }

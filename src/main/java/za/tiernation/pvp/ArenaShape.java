@@ -82,9 +82,31 @@ public final class ArenaShape {
             case DOJO -> dojo(x, y, z, d);
             case LOBBY -> lobby(x, y, z, d);
         };
+        if (s == null && y < 0 && y >= DEEP_FLOOR && t.allows("Crystal")) { // the Crystal maps get a real world underneath: layers to blow through
+            String above = y < -1 ? block(t, x, -1, z) : null;
+            if (y == -1 || above != null) { String top = switch (t) { case COLOSSEUM, COURT -> "SANDSTONE"; case FROST -> "PACKED_ICE"; case FORGE -> "BLACKSTONE"; default -> null; };
+                if (y == -1 && block(t, x, 0, z) == null) return null; // no ground here
+                return deep(x, y, z, top); }
+        }
         // An invisible wall keeps pearls, wind charges and elytra inside.
         if (s == null && y > 0 && d > (t == Theme.LOBBY ? r : r + 1) && d <= r + 3) return "BARRIER";
         return s;
+    }
+
+    /** How deep the ground goes under the arenas (bedrock at this level), so crystals, anchors and TNT have plenty to blow through. */
+    public static final int DEEP_FLOOR = -26;
+    /** Layered ground like a Minecraft world: a few blocks of the map's own soil, dirt, then stone with ore and patches of andesite,
+     *  diorite, granite, gravel and tuff, then deepslate with deeper ores, then bedrock. */
+    static String deep(int x, int y, int z, String soil) {
+        if (y <= DEEP_FLOOR) return "BEDROCK";
+        if (y == DEEP_FLOOR + 1 && hash(x * 31 + z * 17, 977) > 0.5) return "BEDROCK";
+        double h = hash(x * 73856093 ^ y * 19349663 ^ z * 83492791, 971), patch = noise(x + y * 7, z - y * 5, 5, 972);
+        if (y >= -3) return soil != null ? soil : y == -1 ? "DIRT" : hash(x * 5 + z * 3 + y, 973) > 0.85 ? "COARSE_DIRT" : "DIRT";
+        if (y >= -14) { if (h > 0.985) return "IRON_ORE"; if (h > 0.97) return "COAL_ORE"; if (h > 0.962) return "COPPER_ORE";
+            if (patch > 0.78) return "ANDESITE"; if (patch < 0.18) return "DIORITE"; if (patch > 0.7 && patch < 0.74) return "GRANITE"; if (patch > 0.42 && patch < 0.45) return "GRAVEL"; return "STONE"; }
+        if (y >= -16) return h > 0.5 ? "DEEPSLATE" : "STONE";
+        if (h > 0.992) return "DEEPSLATE_DIAMOND_ORE"; if (h > 0.982) return "DEEPSLATE_REDSTONE_ORE"; if (h > 0.974) return "DEEPSLATE_GOLD_ORE"; if (h > 0.968) return "DEEPSLATE_LAPIS_ORE";
+        return patch > 0.8 ? "TUFF" : "DEEPSLATE";
     }
 
     /* ---------- drop rooms ---------- */

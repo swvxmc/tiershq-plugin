@@ -166,7 +166,7 @@ final class Ui {
     }
     /** Training, sorted by the gamemode each drill is for. */
     static void train(TierNationPvP plugin, Player p) {
-        Menu m = new Menu("Training", 4); int n = 0; Material[] icons = {Material.DIAMOND_SWORD, Material.DIAMOND_AXE, Material.MACE, Material.NETHERITE_SPEAR, Material.END_CRYSTAL, Material.GOLDEN_APPLE, Material.NETHERITE_SWORD, Material.CLOCK};
+        Menu m = new Menu("Training", 4); int n = 0; Material[] icons = {Material.DIAMOND_SWORD, Material.DIAMOND_AXE, Material.MACE, Material.NETHERITE_SPEAR, Material.END_CRYSTAL, Material.GOLDEN_APPLE, Material.NETHERITE_SWORD, Material.TARGET};
         int ci = -1; for (String cat : Training.Mode.CATEGORIES) { ci++; int k = ci; List<String> names = new ArrayList<>(); for (Training.Mode mode : Training.Mode.values()) if (mode.category().equals(cat)) names.add("• " + mode.title); if (names.isEmpty()) continue;
             List<String> lore = new ArrayList<>(names); lore.add(""); lore.add("Click to open");
             m.put(10 + n++, icon(icons[k], Component.text(cat, NamedTextColor.GOLD, TextDecoration.BOLD), lore.toArray(String[]::new)), c -> trainCategory(plugin, p, cat)); }
@@ -174,7 +174,7 @@ final class Ui {
     }
     static void trainCategory(TierNationPvP plugin, Player p, String cat) {
         Menu m = new Menu(cat + " Training", 5); int n = 0;
-        for (Training.Mode mode : Training.Mode.values()) if (mode.category().equals(cat)) m.put(10 + n % 7 + n++ / 7 * 9, icon(mode.icon, Component.text(mode.title, NamedTextColor.GOLD), mode.about, "", mode.streak() ? "Endless: go for your best streak" : mode == Training.Mode.RACE ? "Run it as often as you like" : "30 second drill", "Click to pick a level"), c -> drill(plugin, p, mode));
+        for (Training.Mode mode : Training.Mode.values()) if (mode.category().equals(cat)) m.put(10 + n % 7 + n++ / 7 * 9, icon(mode.icon, Component.text(mode.title, NamedTextColor.GOLD), mode.about, "", mode.streak() ? "Endless: go for your best streak" : mode == Training.Mode.RACE ? "Run it as often as you like" : mode.tries() > 0 ? "Scored over " + mode.tries() + " tries" : "30 second runs", "Click to pick a level"), c -> drill(plugin, p, mode));
         m.put(40, icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> train(plugin, p)); p.openInventory(m.inv);
     }
     private static final Material[] DYE = {Material.LIME_DYE, Material.YELLOW_DYE, Material.RED_DYE, Material.PURPLE_DYE, Material.BLACK_DYE}; private static final NamedTextColor[] LEVEL = {NamedTextColor.GREEN, NamedTextColor.YELLOW, NamedTextColor.RED, NamedTextColor.LIGHT_PURPLE, NamedTextColor.DARK_PURPLE};

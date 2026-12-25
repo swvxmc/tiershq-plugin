@@ -11,7 +11,10 @@ import za.tiernation.pvp.ArenaShape.Theme;
 
 /** The world that holds the lobby and every arena. Slot 0 is the lobby; each other slot is one arena, 384 blocks apart. */
 public final class ArenaWorld {
-    static final int SPACING = 448, FLOOR = 64, RANKED_SLOTS = 140, DOJO_SLOTS = 80; // 10 of every match map and 80 training rooms, ready for launch
+    static final int SPACING = 448, FLOOR = 64, RANKED_SLOTS = 140, DOJO_SLOTS = 80, // the first set: 10 of every match map and 80 training rooms
+        MORE_RANKED = 140, MORE_DOJO = 80, TOTAL = RANKED_SLOTS + DOJO_SLOTS + MORE_RANKED + MORE_DOJO; // added after them for launch (so the first set never moves): 20 of every map, 160 training rooms
+    /** Training room slots: the second block of the first set, and the last block. */
+    static boolean dojoSlot(int s) { return s > RANKED_SLOTS && s <= RANKED_SLOTS + DOJO_SLOTS || s > RANKED_SLOTS + DOJO_SLOTS + MORE_RANKED; }
     public final World world;
     private final BitSet used = new BitSet(); private final Random random = new Random();
 
@@ -31,10 +34,10 @@ public final class ArenaWorld {
     /** Block data from a shape name like "IRON_CHAIN[axis=x]" or "STONE"; null is air. */
     static org.bukkit.block.data.BlockData data(String name) { return name == null ? Material.AIR.createBlockData() : name.indexOf('[') >= 0 ? Bukkit.createBlockData("minecraft:" + name.toLowerCase(java.util.Locale.ROOT)) : Material.valueOf(name).createBlockData(); }
     private static org.bukkit.plugin.Plugin plugin() { return org.bukkit.plugin.java.JavaPlugin.getProvidingPlugin(ArenaWorld.class); }
-    static Theme theme(int slot) { return slot == 0 ? Theme.LOBBY : slot <= RANKED_SLOTS ? Theme.values()[(slot - 1) % Theme.RANKED_COUNT] : Theme.DOJO; }
+    static Theme theme(int slot) { if (slot == 0) return Theme.LOBBY; if (dojoSlot(slot)) return Theme.DOJO; int i = slot <= RANKED_SLOTS ? slot - 1 : slot - DOJO_SLOTS - 1; return Theme.values()[i % Theme.RANKED_COUNT]; }
     static int centreX(int slot) { return (slot % 8) * SPACING; }
     static int centreZ(int slot) { return (slot / 8) * SPACING; }
-    static int slotAt(int x, int z) { int cx = Math.floorDiv(x + SPACING / 2, SPACING), cz = Math.floorDiv(z + SPACING / 2, SPACING); int s = cz * 8 + cx; return cx < 0 || cx > 7 || cz < 0 || s > RANKED_SLOTS + DOJO_SLOTS ? -1 : s; }
+    static int slotAt(int x, int z) { int cx = Math.floorDiv(x + SPACING / 2, SPACING), cz = Math.floorDiv(z + SPACING / 2, SPACING); int s = cz * 8 + cx; return cx < 0 || cx > 7 || cz < 0 || s > TOTAL ? -1 : s; }
 
     public Location lobby() { return SpawnData.present() ? new Location(world, SpawnData.SPAWN_X, FLOOR + SpawnData.SPAWN_Y, SpawnData.SPAWN_Z, SpawnData.SPAWN_YAW, SpawnData.SPAWN_PITCH) : new Location(world, 0.5, FLOOR + 1, -24.5, 0, 0); }
     /**
@@ -42,22 +45,22 @@ public final class ArenaWorld {
      * Built chunks are saved to disk, so this only does real work the first time; after that it just checks and finishes.
      */
     public void prebuild(org.bukkit.plugin.Plugin plugin) {
-        java.io.File done = new java.io.File(plugin.getDataFolder(), "arenas-built-v" + MAPS + "-" + (RANKED_SLOTS + DOJO_SLOTS));
-        if (done.exists()) { plugin.getLogger().info("All " + (RANKED_SLOTS + DOJO_SLOTS) + " arenas are ready."); return; }
+        java.io.File done = new java.io.File(plugin.getDataFolder(), "arenas-built-v" + MAPS + "-" + TOTAL);
+        if (done.exists()) { plugin.getLogger().info("All " + TOTAL + " arenas are ready."); return; }
         java.util.ArrayDeque<long[]> todo = new java.util.ArrayDeque<>();
-        for (int slot = 1; slot <= RANKED_SLOTS + DOJO_SLOTS; slot++) {
+        for (int slot = 1; slot <= TOTAL; slot++) {
             Theme t = theme(slot); int r = (t == Theme.STADIUM ? ArenaShape.STADIUM_OUTER : ArenaShape.radius(t) + 4) + 8, cx = centreX(slot), cz = centreZ(slot);
             for (int x = (cx - r) >> 4; x <= (cx + r) >> 4; x++) for (int z = (cz - r) >> 4; z <= (cz + r) >> 4; z++) todo.add(new long[]{x, z});
         }
         int total = todo.size(); int[] inFlight = {0}, done2 = {0}; long start = System.currentTimeMillis();
-        plugin.getLogger().info("Building " + (RANKED_SLOTS + DOJO_SLOTS) + " arenas (" + total + " chunks) in the background. This happens once.");
+        plugin.getLogger().info("Building " + TOTAL + " arenas (" + total + " chunks) in the background. This happens once.");
         // only async loads (never isChunkGenerated, which waits on the disk on the server thread and froze it), a few at a time, paused while busy
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
             if (Bukkit.getAverageTickTime() > 30) return;
             while (inFlight[0] < 4 && !todo.isEmpty()) { long[] c = todo.poll(); inFlight[0]++; world.getChunkAtAsync((int) c[0], (int) c[1], true).whenComplete((ch, err) -> { inFlight[0]--; done2[0]++; }); }
             if (done2[0] > 0 && done2[0] % 2000 == 0) plugin.getLogger().info("Arenas: " + done2[0] + " of " + total + " chunks built");
             if (todo.isEmpty() && inFlight[0] == 0) { task.cancel(); try { done.createNewFile(); } catch (java.io.IOException ignored) {}
-                plugin.getLogger().info("All " + (RANKED_SLOTS + DOJO_SLOTS) + " arenas are built (" + (System.currentTimeMillis() - start) / 1000 + " s)."); }
+                plugin.getLogger().info("All " + TOTAL + " arenas are built (" + (System.currentTimeMillis() - start) / 1000 + " s)."); }
         }, 200, 2);
     }
 
@@ -67,12 +70,11 @@ public final class ArenaWorld {
     public Arena take(boolean dojo, Theme want, String kit) {
         if (want != null && kit != null && !want.allows(kit)) want = null;
         List<Integer> free = new ArrayList<>();
-        for (int s = dojo ? RANKED_SLOTS + 1 : 1, end = dojo ? RANKED_SLOTS + DOJO_SLOTS : RANKED_SLOTS; s <= end; s++) if (!used.get(s) && (dojo || (want != null ? theme(s) == want : kit == null || theme(s).allows(kit)))) free.add(s);
+        for (int s = 1; s <= TOTAL; s++) if (dojoSlot(s) == dojo && !used.get(s) && (dojo || (want != null ? theme(s) == want : kit == null || theme(s).allows(kit)))) free.add(s);
         if (free.isEmpty()) return null;
         if (!dojo && want == null) {
             List<Integer> own = free.stream().filter(s -> theme(s).dedicated()).toList(); if (!own.isEmpty()) free = new ArrayList<>(own);
-            if ("Spear Mace".equals(kit)) { List<Integer> hq = free.stream().filter(s -> theme(s) == Theme.STADIUM).toList(); if (!hq.isEmpty()) free = new ArrayList<>(hq); } // Spear Mace (matches and FFA): the PvPHQ map first
-            if (kit != null && kit.endsWith("Mace")) { List<Integer> best = free.stream().filter(s -> theme(s) == Theme.STADIUM || theme(s) == Theme.ROYAL || theme(s) == Theme.CASTLE || theme(s) == Theme.HQ).toList(); if (!best.isEmpty()) free = new ArrayList<>(best); } // the two best mace maps first
+            if (kit != null && kit.endsWith("Mace")) { List<Integer> best = free.stream().filter(s -> theme(s) == Theme.HQ || theme(s) == Theme.CASTLE).toList(); if (!best.isEmpty()) free = new ArrayList<>(best); } // the mace gamemodes: HQ Stadium and Castle Court first, the other mace maps only when both are busy
         }
         int slot = dojo ? free.get(0) : free.get(random.nextInt(free.size()));
         used.set(slot); return new Arena(slot);

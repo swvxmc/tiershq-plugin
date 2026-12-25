@@ -307,7 +307,8 @@ public final class TierNationPvP extends JavaPlugin {
     private boolean busy(Player p) { if (session(p) == null) return false; p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); return true; }
     void ffa(Player p, String kit) {
         if (busy(p)) return; Ffa f = ffas.get(kit);
-        if (f == null || !running.contains(f)) { var arena = arenas.take(false, null, kit); if (arena == null) { p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment.")); return; } f = new Ffa(this, arena, kit); ffas.put(kit, f); running.add(f); }
+        if (f == null || !running.contains(f)) { ArenaShape.Theme want = kit.endsWith("Mace") ? ArenaShape.Theme.HQ : null; var arena = arenas.take(false, want, kit); if (arena == null && want != null) arena = arenas.take(false, null, kit); // Mace and Spear Mace FFA are on HQ Stadium
+            if (arena == null) { p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment.")); return; } f = new Ffa(this, arena, kit); ffas.put(kit, f); running.add(f); }
         queue.leave(p.getUniqueId()); p.closeInventory(); sessions.put(p.getUniqueId(), f); applySettings(p); f.add(p);
     }
     void bot(Player p, String kit, int level, int toWin) {

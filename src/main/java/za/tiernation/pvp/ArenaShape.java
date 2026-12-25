@@ -23,7 +23,7 @@ public final class ArenaShape {
          *  the small courts for the sword gamemodes. The other big maps take any gamemode without a map of its own. */
         public boolean allows(String kit) {
             boolean mace = kit.endsWith("Mace"), crystal = kit.equals("Crystal"), swordKit = Kits.sword(kit);
-            return switch (this) { case ROYAL -> mace || crystal; case MEADOW, DOWNS, STADIUM, CASTLE, HQ -> mace; case COURT, GARDEN, HALL -> swordKit; case DOJO, LOBBY -> false; default -> !mace; };
+            return switch (this) { case ROYAL, CASTLE, HQ -> mace || crystal; case MEADOW, DOWNS, STADIUM -> mace; case COURT, GARDEN, HALL -> swordKit; case DOJO, LOBBY -> false; default -> !mace; };
         }
         public boolean dedicated() { return this == ROYAL || grass() || sword(); }
     }

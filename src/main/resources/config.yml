@@ -80,7 +80,9 @@ owners: [SwvXMC]
 # Ranks that may use armor trims: owner, admin, staff, helper, tester, media, booster, vip+, vip
 trims: [owner, admin, staff, media]
 # Ranks that get the spawn toys: infinite wind charges, an elytra and infinite rockets (spawn only).
-spawn-flight-ranks: [media, owner, vip, vip+, staff, helper]
+spawn-flight-ranks: [media, owner, admin, vip, vip+, staff, helper]
+# Ranks that may /fly in spawn (Staff and up always can).
+fly-ranks: [vip, vip+, media]
 # Our own pearl catch help. Off: the RESTPearlCatch plugin handles catches (wind charge resets are still ours).
 pearl-catch:
   builtin: false

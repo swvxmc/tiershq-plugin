@@ -117,15 +117,21 @@ public final class TierNationPvP extends JavaPlugin {
     }
     /** Spawn toys for the ranks in spawn-flight-ranks: infinite wind charges (slot 4), an elytra to put on (slot 5), infinite rockets (slot 6). */
     static final ItemStack SPAWN_WIND = toy(Material.WIND_CHARGE, "Wind Charge", "Infinite, spawn only"), SPAWN_ELYTRA = toy(Material.ELYTRA, "Elytra", "Right-click to put it on"), SPAWN_ROCKETS = toy(Material.FIREWORK_ROCKET, "Rockets", "Infinite, spawn only");
-    private static ItemStack toy(Material m, String name, String line) { ItemStack i = new ItemStack(m, m == Material.ELYTRA ? 1 : 64); i.editMeta(x -> { x.itemName(Component.text(name, NamedTextColor.AQUA, net.kyori.adventure.text.format.TextDecoration.BOLD)); x.lore(List.of(Ui.plain(line, NamedTextColor.GRAY))); if (m == Material.ELYTRA) x.setUnbreakable(true); }); return i; }
-    boolean flightItems(Player p) { List<String> ok = getConfig().getStringList("spawn-flight-ranks"); if (ok.isEmpty()) ok = List.of("media", "owner", "vip", "vip+", "staff", "helper"); final List<String> allowed = ok; return roles(p).stream().anyMatch(r -> allowed.contains(r.id())); }
+    private static ItemStack toy(Material m, String name, String line) { ItemStack i = new ItemStack(m, m == Material.ELYTRA || m == Material.FEATHER ? 1 : 64); i.editMeta(x -> { x.itemName(Component.text(name, NamedTextColor.AQUA, net.kyori.adventure.text.format.TextDecoration.BOLD)); x.lore(List.of(Ui.plain(line, NamedTextColor.GRAY))); if (m == Material.ELYTRA) x.setUnbreakable(true); }); return i; }
+    boolean flightItems(Player p) { if (staffUp(p)) return true; List<String> ok = getConfig().getStringList("spawn-flight-ranks"); if (ok.isEmpty()) ok = List.of("media", "owner", "admin", "vip", "vip+", "staff", "helper"); final List<String> allowed = ok; return roles(p).stream().anyMatch(r -> allowed.contains(r.id())); }
+    /** Who may /fly in spawn: Staff and up, plus the ranks in fly-ranks (VIP, VIP+ and Media). */
+    boolean canFly(Player p) { if (staffUp(p)) return true; List<String> ok = getConfig().getStringList("fly-ranks"); if (ok.isEmpty()) ok = List.of("vip", "vip+", "media"); final List<String> allowed = ok; return roles(p).stream().anyMatch(r -> allowed.contains(r.id())); }
     /** Keeps the spawn toys topped up (every few ticks, only while you have the spawn hotbar). */
     void refillToys(Player p) {
         var i = p.getInventory(); ItemStack first = i.getItem(0); if (first == null || first.getType() != Material.IRON_SWORD || !flightItems(p)) return;
         ItemStack w = i.getItem(3); if (w == null || w.getType() != Material.WIND_CHARGE || w.getAmount() < 64) i.setItem(3, SPAWN_WIND.clone());
         ItemStack r = i.getItem(5); if (r == null || r.getType() != Material.FIREWORK_ROCKET || r.getAmount() < 64) i.setItem(5, SPAWN_ROCKETS.clone());
-        ItemStack chest = i.getChestplate(), e = i.getItem(4); if ((chest == null || chest.getType() != Material.ELYTRA) && (e == null || e.getType() != Material.ELYTRA)) i.setItem(4, SPAWN_ELYTRA.clone());
+        ItemStack chest = i.getChestplate(), e = i.getItem(4); boolean wearing = chest != null && chest.getType() == Material.ELYTRA;
+        if (wearing && (e == null || e.getType() != Material.FEATHER)) i.setItem(4, SPAWN_OFF.clone()); // slot 5 becomes "take it off"
+        else if (!wearing && (e == null || e.getType() != Material.ELYTRA)) i.setItem(4, SPAWN_ELYTRA.clone());
     }
+    static final ItemStack SPAWN_OFF = toy(Material.FEATHER, "Take off Elytra", "Right-click to take it off");
+    void takeOffElytra(Player p) { var i = p.getInventory(); ItemStack chest = i.getChestplate(); if (chest == null || chest.getType() != Material.ELYTRA) return; i.setChestplate(null); p.setGliding(false); i.setItem(4, SPAWN_ELYTRA.clone()); p.playSound(p, Sound.ITEM_ARMOR_EQUIP_ELYTRA, 1, 0.8f); }
     /** A role given with /role. Accounts under owners in config.yml are owner until they get another one. */
     /** Every rank this player has, best first. */
     List<Role> roles(Player p) { List<Role> l = Profiles.roles(profiles.of(p.getUniqueId(), p.getName())); if (l.isEmpty()) { Role r = role(p); if (r != null) l = List.of(r); } return l; }
@@ -153,7 +159,7 @@ public final class TierNationPvP extends JavaPlugin {
     void requeue(Player p, String kit) { requeue.put(p.getUniqueId(), kit); }
     void noRequeue(Player p) { requeue.remove(p.getUniqueId()); }
     void applySettings(Player p) {
-        var s = settings(p); if (session(p) == null && p.getGameMode() == GameMode.ADVENTURE) { boolean fly = s.fly && staffUp(p); p.setAllowFlight(fly); if (!fly) p.setFlying(false); } p.setPlayerTime(Ui.TIMES[Math.clamp(s.time, 0, 2)], false); p.setWalkSpeed(session(p) == null ? new float[]{0.2f, 0.35f, 0.5f}[Math.clamp(s.speed, 0, 2)] : 0.2f);
+        var s = settings(p); if (session(p) == null && p.getGameMode() == GameMode.ADVENTURE) { boolean fly = s.fly && canFly(p); p.setAllowFlight(fly); if (!fly) p.setFlying(false); } p.setPlayerTime(Ui.TIMES[Math.clamp(s.time, 0, 2)], false); p.setWalkSpeed(session(p) == null ? new float[]{0.2f, 0.35f, 0.5f}[Math.clamp(s.speed, 0, 2)] : 0.2f);
         for (Player o : Bukkit.getOnlinePlayers()) if (!o.equals(p)) { see(p, o); see(o, p); }
         tag(p);
     }
@@ -508,9 +514,9 @@ public final class TierNationPvP extends JavaPlugin {
                 if (s == null) p.sendMessage(Ui.bad("/animation <placed|rankup|demoted>")); else if (session(p) != null) p.sendMessage(Ui.bad("Try it in spawn.")); else s.play(this, p, null);
             }
             case "restart" -> { if (!p.hasPermission("tiernation.admin")) p.sendMessage(Ui.bad("Only admins can do that.")); else restart(); }
-            case "fly" -> { if (!staffUp(p)) { p.sendMessage(Ui.bad("/fly is for Staff and above.")); break; } if (session(p) != null) { p.sendMessage(Ui.bad("You can only fly in spawn.")); break; } var s = settings(p); s.fly = !s.fly; profiles.touch(); applySettings(p); if (s.fly) p.setFlying(true); p.sendMessage(Ui.line(s.fly ? "Flying on. /fly again to stop." : "Flying off.", s.fly ? NamedTextColor.GREEN : NamedTextColor.YELLOW)); }
+            case "fly" -> { if (!canFly(p)) { p.sendMessage(Ui.bad("/fly is for VIP, VIP+, Media and Staff and above.")); break; } if (session(p) != null) { p.sendMessage(Ui.bad("You can only fly in spawn.")); break; } var s = settings(p); s.fly = !s.fly; profiles.touch(); applySettings(p); if (s.fly) p.setFlying(true); p.sendMessage(Ui.line(s.fly ? "Flying on. /fly again to stop." : "Flying off.", s.fly ? NamedTextColor.GREEN : NamedTextColor.YELLOW)); }
             case "usage" -> { p.sendMessage(Ui.line(usage(), NamedTextColor.AQUA)); p.sendMessage(Ui.line(doctor.report(), NamedTextColor.AQUA)); }
-            case "credits" -> { p.sendMessage(Ui.line(SpawnData.CREDIT, NamedTextColor.GOLD)); p.sendMessage(Ui.line("Castle Court arena by mcpvp.club \u2764", NamedTextColor.GOLD)); p.sendMessage(Ui.line("TiersHQ plugin and bot: made for TiersHQ", NamedTextColor.GRAY)); }
+            case "credits" -> { p.sendMessage(Ui.line(SpawnData.CREDIT, NamedTextColor.GOLD)); p.sendMessage(Ui.line("Castle Court arena by mcpvp.club \u2764", NamedTextColor.GOLD)); p.sendMessage(Ui.line("HQ Stadium arena by PvPHQ \u2764 thanks noot noot", NamedTextColor.GOLD)); p.sendMessage(Ui.line("TiersHQ plugin and bot: made for TiersHQ", NamedTextColor.GRAY)); }
             case "ping" -> { Player who = a.length > 0 ? Bukkit.getPlayerExact(a[0]) : p; if (who == null) p.sendMessage(Ui.bad("Nobody online called " + a[0] + ".")); else doctor.show(p, who); }
             case "duel" -> duel(p, a);
             case "accept" -> accept(p, a);

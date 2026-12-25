@@ -10,20 +10,20 @@ import java.util.List;
  */
 public final class ArenaShape {
     public enum Theme {
-        COLOSSEUM("Sunfall Colosseum"), FROST("Frosthold"), FORGE("Ember Forge"), GROVE("Verdant Ruins"), SKY("Skybreak Citadel"), MEADOW("Rolling Meadow"), DOWNS("Windy Downs"), STADIUM("Contour Stadium"), COURT("Sandstone Court"), GARDEN("Blossom Court"), HALL("Deepslate Hall"), ROYAL("Aurora Square"), CASTLE("Castle Court"),
+        COLOSSEUM("Sunfall Colosseum"), FROST("Frosthold"), FORGE("Ember Forge"), GROVE("Verdant Ruins"), SKY("Skybreak Citadel"), MEADOW("Rolling Meadow"), DOWNS("Windy Downs"), STADIUM("Contour Stadium"), COURT("Sandstone Court"), GARDEN("Blossom Court"), HALL("Deepslate Hall"), ROYAL("Aurora Square"), CASTLE("Castle Court"), HQ("HQ Stadium"),
         DOJO("Training Dojo"), LOBBY("Lobby");
         public final String title;
         Theme(String title) { this.title = title; }
-        public static final int RANKED_COUNT = 13;
+        public static final int RANKED_COUNT = 14;
         /** Open, slightly bumpy grass: where the mace gamemodes are played. */
-        public boolean grass() { return this == MEADOW || this == DOWNS || this == STADIUM || this == ROYAL || this == CASTLE; }
+        public boolean grass() { return this == MEADOW || this == DOWNS || this == STADIUM || this == ROYAL || this == CASTLE || this == HQ; }
         /** Small arenas for the sword gamemodes. */
         public boolean sword() { return this == COURT || this == GARDEN || this == HALL; }
         /** Dedicated maps only ever host their own gamemodes: Royal Arena for the mace modes and Crystal, the grass maps for the mace modes,
          *  the small courts for the sword gamemodes. The other big maps take any gamemode without a map of its own. */
         public boolean allows(String kit) {
             boolean mace = kit.endsWith("Mace"), crystal = kit.equals("Crystal"), swordKit = Kits.sword(kit);
-            return switch (this) { case ROYAL -> mace || crystal; case MEADOW, DOWNS, STADIUM, CASTLE -> mace; case COURT, GARDEN, HALL -> swordKit; case DOJO, LOBBY -> false; default -> !mace; };
+            return switch (this) { case ROYAL -> mace || crystal; case MEADOW, DOWNS, STADIUM, CASTLE, HQ -> mace; case COURT, GARDEN, HALL -> swordKit; case DOJO, LOBBY -> false; default -> !mace; };
         }
         public boolean dedicated() { return this == ROYAL || grass() || sword(); }
     }
@@ -52,15 +52,19 @@ public final class ArenaShape {
     /** True for a block that belongs to a drop room (it vanishes once both players have dropped). */
     public static boolean isPod(Theme t, int x, int y, int z) { return t.ordinal() < Theme.RANKED_COUNT && pod(t, x, y, z) != null; }
 
-    public static int radius(Theme t) { if (t == Theme.ROYAL && BuildData.ROYAL.present()) return BuildData.ROYAL.reach(); if (t == Theme.LOBBY && SpawnData.present()) return SpawnData.reach(); return t == Theme.DOJO ? SMALL_RADIUS : t == Theme.LOBBY ? LOBBY_RADIUS : t.grass() ? GRASS_RADIUS : t.sword() ? SWORD_RADIUS : RADIUS; }
+    /** The packed build that replaces this map's generated one, if any. */
+    static BuildData built(Theme t) { BuildData b = t == Theme.ROYAL ? BuildData.ROYAL : t == Theme.HQ ? BuildData.HQ : null; return b != null && b.present() ? b : null; }
+    /** Highest block of this map (relative to the floor). */
+    public static int top(Theme t) { BuildData b = built(t); return b == null ? MAX_Y : Math.max(MAX_Y, b.top()); }
+    public static int radius(Theme t) { BuildData bd = built(t); if (bd != null) return bd.reach(); if (t == Theme.LOBBY && SpawnData.present()) return SpawnData.reach(); return t == Theme.DOJO ? SMALL_RADIUS : t == Theme.LOBBY ? LOBBY_RADIUS : t.grass() ? GRASS_RADIUS : t.sword() ? SWORD_RADIUS : RADIUS; }
     /** Playable radius of the small sword arenas (about 68 blocks across). */
     public static final int SWORD_RADIUS = 34;
 
     /** Block name at a local position, or null for air. */
     public static String block(Theme t, int x, int y, int z) {
         if (t == Theme.LOBBY && SpawnData.present()) return SpawnData.at(x, y, z); // its own bounds (it reaches below MIN_Y) // a hand-built spawn replaces the generated one
-        boolean built = t == Theme.ROYAL && BuildData.ROYAL.present();
-        if (y < MIN_Y || y > (built ? BuildData.ROYAL.top() : MAX_Y)) return null;
+        BuildData bd = built(t); boolean built = bd != null;
+        if (y < MIN_Y || y > (built ? bd.top() : MAX_Y)) return null;
         int r = radius(t);
         double d = Math.sqrt((double) x * x + (double) z * z);
         if (d > (t == Theme.STADIUM ? STADIUM_OUTER : r + 3)) return null;
@@ -78,7 +82,8 @@ public final class ArenaShape {
             case DOWNS -> meadow(x, y, z, d, 181);
             case STADIUM -> stadium(x, y, z, d);
             case COURT, GARDEN, HALL -> court(t, x, y, z, d);
-            case ROYAL -> built ? BuildData.ROYAL.at(x, y, z) : royal(x, y, z, d);
+            case ROYAL -> built ? bd.at(x, y, z) : royal(x, y, z, d);
+            case HQ -> built ? bd.at(x, y, z) : meadow(x, y, z, d, 281);
             case CASTLE -> castle(x, y, z, d);
             case DOJO -> dojo(x, y, z, d);
             case LOBBY -> lobby(x, y, z, d);

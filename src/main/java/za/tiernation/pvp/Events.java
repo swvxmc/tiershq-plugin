@@ -254,7 +254,7 @@ final class Events implements Listener {
         if (!a.wasPlaced(e.getBlock())) e.setDropItems(false); // nobody mines gold out of the floor
         a.remember(e.getBlock(), e.getBlock().getBlockData(), false);
     }
-    @EventHandler(ignoreCancelled = true) public void empty(PlayerBucketEmptyEvent e) { if (!ours(e.getBlock().getWorld()) || staff(e.getPlayer())) return; if (mayBuild(e.getPlayer(), e.getBlock())) plugin.session(e.getPlayer()).arena().remember(e.getBlock(), e.getBlock().getBlockData(), true); else e.setCancelled(true); }
+    @EventHandler(ignoreCancelled = true) public void empty(PlayerBucketEmptyEvent e) { if (!ours(e.getBlock().getWorld()) || staff(e.getPlayer())) return; if (mayBuild(e.getPlayer(), e.getBlock())) { plugin.session(e.getPlayer()).arena().remember(e.getBlock(), e.getBlock().getBlockData(), true); if (plugin.session(e.getPlayer()) instanceof Training t) { org.bukkit.block.Block at = e.getBlock(); Bukkit.getScheduler().runTask(plugin, () -> t.poured(at)); } } else e.setCancelled(true); }
     @EventHandler(ignoreCancelled = true) public void fill(PlayerBucketFillEvent e) { if (ours(e.getBlock().getWorld()) && !staff(e.getPlayer()) && !(mayBuild(e.getPlayer(), e.getBlock()) && plugin.session(e.getPlayer()).arena().wasPlaced(e.getBlock()))) e.setCancelled(true); }
     private void changing(Block b, Cancellable e) { if (!ours(b.getWorld())) return; var a = arenaAt(b); if (a == null) e.setCancelled(true); else a.remember(b, b.getBlockData(), false); }
     @EventHandler(ignoreCancelled = true) public void flow(BlockFromToEvent e) { changing(e.getToBlock(), e); }
@@ -265,7 +265,8 @@ final class Events implements Listener {
     @EventHandler(ignoreCancelled = true) public void decay(LeavesDecayEvent e) { if (ours(e.getBlock().getWorld())) e.setCancelled(true); }
     @EventHandler(ignoreCancelled = true) public void change(EntityChangeBlockEvent e) { if (ours(e.getBlock().getWorld())) changing(e.getBlock(), e); }
     private void boom(java.util.List<Block> blocks) { blocks.removeIf(b -> { var a = arenaAt(b); if (!diggable(a, b)) return true; a.remember(b, b.getBlockData(), false); return false; }); }
-    @EventHandler(ignoreCancelled = true) public void boom(EntityExplodeEvent e) { if (ours(e.getLocation().getWorld())) { boom(e.blockList()); e.setYield(0); } }
+    @EventHandler(ignoreCancelled = true) public void boom(EntityExplodeEvent e) { if (ours(e.getLocation().getWorld())) { boom(e.blockList()); e.setYield(0);
+        if (e.getEntity() instanceof org.bukkit.entity.minecart.ExplosiveMinecart) for (Player p : e.getLocation().getWorld().getPlayers()) if (plugin.session(p) instanceof Training t && t.arena().inside(e.getLocation())) t.cartBoom(e.getLocation()); } }
     @EventHandler(ignoreCancelled = true) public void boom(BlockExplodeEvent e) { if (ours(e.getBlock().getWorld())) { boom(e.blockList()); e.setYield(0); } }
 
     /* ---------- kit rules ---------- */

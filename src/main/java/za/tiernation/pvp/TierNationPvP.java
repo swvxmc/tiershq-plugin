@@ -51,7 +51,7 @@ public final class TierNationPvP extends JavaPlugin {
         long every = 20L * Math.max(15, getConfig().getInt("tier-refresh-seconds", 60));
         timer.runTaskTimerAsynchronously(this, () -> { if (feed.refresh()) timer.runTask(this, () -> Bukkit.getOnlinePlayers().forEach(this::tag)); }, 20, every);
         getLogger().info(Kits.MODES.size() + " kits ready: " + String.join(", ", Kits.MODES.keySet().stream().map(k -> k + " " + kits.count(k)).toList()));
-        timer.runTaskTimer(this, () -> getLogger().info("Usage: " + usage()), 600, 6000);
+        doctor = new NetDoctor(this); timer.runTaskTimer(this, () -> getLogger().info("Usage: " + usage() + "; " + doctor.report()), 600, 6000);
         if (!rankedOpen()) getLogger().warning("This server is in offline mode, so ranked is off: anyone could join under another player's name.");
         Bukkit.getOnlinePlayers().forEach(p -> { boards.join(p); toLobby(p); });
     }
@@ -117,7 +117,7 @@ public final class TierNationPvP extends JavaPlugin {
     /** A role given with /role. Accounts under owners in config.yml are owner until they get another one. */
     Role role(Player p) { Role r = Role.of(profiles.of(p.getUniqueId(), p.getName()).role); return r != null ? r : rankedOpen() && getConfig().getStringList("owners").stream().anyMatch(auth.realName(p)::equalsIgnoreCase) ? Role.OWNER : null; }
     /** Owner, Admin and Staff (and anyone with the admin permission). */
-    ChatGuard chat; Insight insight; MatchLog matchLog;
+    ChatGuard chat; Insight insight; MatchLog matchLog; NetDoctor doctor;
     /** The training drill that owns this bot, if any. */
     Training trainingOf(org.bukkit.entity.Entity e) { for (Session s : running) if (s instanceof Training t && t.owns(e)) return t; return null; }
     boolean staffUp(Player p) { Role r = role(p); return p.hasPermission("tiernation.admin") || r == Role.OWNER || r == Role.ADMIN || r == Role.STAFF; }
@@ -491,7 +491,8 @@ public final class TierNationPvP extends JavaPlugin {
             }
             case "restart" -> { if (!p.hasPermission("tiernation.admin")) p.sendMessage(Ui.bad("Only admins can do that.")); else restart(); }
             case "fly" -> { if (!staffUp(p)) { p.sendMessage(Ui.bad("/fly is for Staff and above.")); break; } if (session(p) != null) { p.sendMessage(Ui.bad("You can only fly in spawn.")); break; } var s = settings(p); s.fly = !s.fly; profiles.touch(); applySettings(p); if (s.fly) p.setFlying(true); p.sendMessage(Ui.line(s.fly ? "Flying on. /fly again to stop." : "Flying off.", s.fly ? NamedTextColor.GREEN : NamedTextColor.YELLOW)); }
-            case "usage" -> p.sendMessage(Ui.line(usage(), NamedTextColor.AQUA));
+            case "usage" -> { p.sendMessage(Ui.line(usage(), NamedTextColor.AQUA)); p.sendMessage(Ui.line(doctor.report(), NamedTextColor.AQUA)); }
+            case "ping" -> { Player who = a.length > 0 ? Bukkit.getPlayerExact(a[0]) : p; if (who == null) p.sendMessage(Ui.bad("Nobody online called " + a[0] + ".")); else doctor.show(p, who); }
             case "duel" -> duel(p, a);
             case "accept" -> accept(p, a);
             case "insight" -> { if (a.length > 0 && a[0].equalsIgnoreCase("accuracy")) { if (!staffUp(p)) { p.sendMessage(Ui.bad("That's for Staff and above.")); break; } insight.accuracy(p, a.length > 1 ? Kits.find(String.join("", Arrays.copyOfRange(a, 1, a.length))) : null); break; } Player t = a.length == 0 ? p : Bukkit.getPlayerExact(a[0]); if (t == null) { p.sendMessage(Ui.bad("That player isn't online.")); break; } String k = a.length > 1 ? Kits.find(String.join("", Arrays.copyOfRange(a, 1, a.length))) : null; insight.show(p, t, k); }

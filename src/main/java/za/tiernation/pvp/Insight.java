@@ -166,6 +166,12 @@ final class Insight implements Listener {
         double fit = my + sxy / sxx * (score - mx), trust = priors > 0 && real.size() < 8 ? 0.7 : Math.min(1, (l.size() - 7) / 20.0);
         return Math.max(0, Math.min(Elo.RANKS.size() - 1, plain * (1 - trust) + fit * trust));
     }
+    /** [level, cap] for an opponent: tested tier or placed rank (sure), else Insight's estimate after a game (less sure), else a server-average guess. */
+    private double[] anchor(Player p, String kit, Profiles.Rating r) {
+        int known = knownIndex(p, kit, r, false); if (known >= 0) return new double[]{known, 4};
+        if (r.insightGames >= 1 && r.insight >= 0) return new double[]{Math.min(r.insight, 9), r.insightGames >= 3 ? 3 : 2.5};
+        return new double[]{UNKNOWN_OPP, 2};
+    }
     /** The opponent's tier as a rank index: their tested website tier first, else their placed ranked rank, else -1. */
     private int knownIndex(Player p, String kit, Profiles.Rating r) { return knownIndex(p, kit, r, true); }
     /** insight: also fall back on Insight's own estimate once it has 3+ games (used for the opponent, not for yourself). */
@@ -182,11 +188,19 @@ final class Insight implements Listener {
      * opp/self: the opponent's and your own known tier (-1 = unknown); trust: how much the learned model (which knows opponent strength) is trusted.
      */
     static double gameLevel(double perf, double myScore, double theirScore, double share, int opp, int self, double trust) {
-        double level = perf;
-        if (opp >= 0) {
-            double edge = Math.max(-4, Math.min(4, (share - 0.5) * 4 + (myScore - theirScore) * 5)), vs = Math.max(0, Math.min(14, opp + edge)), wOpp = 0.8 - 0.4 * Math.max(0, Math.min(1, trust));
-            level = Math.max(opp - 5, Math.min(opp + 5, wOpp * vs + (1 - wOpp) * perf));
-        }
+        return opp >= 0 ? gameLevel(perf, myScore, theirScore, share, opp, 4, self, trust) : gameLevel(perf, myScore, theirScore, share, UNKNOWN_OPP, 2, self, trust);
+    }
+    /** A player nobody knows anything about yet: about what a random player on the server is. */
+    static final double UNKNOWN_OPP = 3; // LT4
+    /**
+     * cap: how far above or below the opponent one game can read. Their tested tier or placed rank proves a lot (4 sub-tiers);
+     * Insight's own guess at them less (3); knowing nothing about them, very little (2). Stomping a random player used to read
+     * straight off your stats (tier 2 for nearly anyone who wins), because stats only show you beat this player, not how good they were.
+     */
+    static double gameLevel(double perf, double myScore, double theirScore, double share, double opp, double cap, int self, double trust) {
+        double edge = Math.max(-cap, Math.min(cap, (share - 0.5) * 4 + (myScore - theirScore) * 5)), vs = Math.max(0, Math.min(14, opp + edge));
+        double wOpp = cap >= 4 ? 0.8 - 0.4 * Math.max(0, Math.min(1, trust)) : 0.85; // only a well-known opponent lets the stats speak more
+        double room = cap >= 4 ? cap + 1 : cap, level = Math.max(opp - room, Math.min(opp + room, wOpp * vs + (1 - wOpp) * perf));
         if (self >= 0) level = 0.65 * level + 0.35 * self; // one game never outweighs a tier you've already proven
         return Math.max(0, Math.min(Elo.RANKS.size() - 1, level));
     }
@@ -199,6 +213,7 @@ final class Insight implements Listener {
         if (f[0] == null || f[1] == null || f[0].hits + f[1].hits + f[0].pops + f[1].pops < 6 && f[0].blastDealt + f[1].blastDealt < 10) return; // too short to judge
         int total = Math.max(1, rounds[0] + rounds[1]); double[] sc = new double[2], perf = new double[2]; List<Map<String, Double>> grades = new ArrayList<>();
         int[] opp = new int[2]; for (int i = 0; i < 2; i++) opp[i] = knownIndex(players[1 - i], kit, plugin.rating(players[1 - i], kit)); // how strong each player's opponent is known to be
+        double[][] anchor = new double[2][]; for (int i = 0; i < 2; i++) anchor[i] = anchor(players[1 - i], kit, plugin.rating(players[1 - i], kit)); // and how sure we are of it
         for (int i = 0; i < 2; i++) { var g = grade(f[i], rounds[i] / (double) total); if (opp[i] >= 0) g.put("opp", opp[i] / 14.0); grades.add(g); sc[i] = score(g, kit); perf[i] = judge(kit, g, sc[i]); }
         boolean learned = false;
         for (int i = 0; i < 2; i++) { // study real gameplay: a tested player's game is a calibration sample
@@ -211,7 +226,7 @@ final class Insight implements Listener {
             lastPerf.put(p.getUniqueId() + "|" + kit, perf[i]);
             // Like a tier test: the score against someone of a known tier says the most. Winning 4-2 against a tier is worth a step up (as bridge tests work), a close loss keeps you near it.
             int self = knownIndex(p, kit, r, false);
-            mine = gameLevel(perf[i], sc[i], sc[1 - i], rounds[i] / (double) total, opp[i], self, model.trust(kit));
+            mine = gameLevel(perf[i], sc[i], sc[1 - i], rounds[i] / (double) total, anchor[i][0], anchor[i][1], self, model.trust(kit));
             double w = r.insightGames < 5 ? 0.5 : 0.25; if (r.insight < 0) r.insight = self >= 0 ? self : mine; r.insight = r.insight * (1 - w) + mine * w; r.insightGames++;
             if (r.insightStats == null) r.insightStats = new HashMap<>();
             for (var e : grades.get(i).entrySet()) if (!e.getKey().equals("opp")) r.insightStats.merge(e.getKey(), e.getValue(), (old, now) -> old * (1 - w) + now * w);

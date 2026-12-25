@@ -72,6 +72,8 @@ public class Checks {
       is(!HidePasswords.secret("Bob issued server command: /leave")&&!HidePasswords.secret("Bob issued server command: /lobby")&&!HidePasswords.secret("Bob issued server command: /restart")&&!HidePasswords.secret("Bob joined the game"),"other commands still show in the log");
       { double ga=Insight.gameLevel(12,0.8,0.3,1.0,2,6,0), gb=Insight.gameLevel(12,0.8,0.3,1.0,2,-1,0), gc=Insight.gameLevel(3,0.3,0.7,0.0,11,-1,0), gd=Insight.gameLevel(8,0.55,0.45,0.6,8,8,0);
         is(Math.round(ga)>=6&&Math.round(ga)<=7&&gb<=7.01&&gc>=6&&gc<=11&&Math.round(gd)==8,"insight compares both tiers: LT3 beats HT5 3-0 reads "+Insight.tierFor(ga)+" (untested "+Insight.tierFor(gb)+"), losing 0-3 to LT2 reads "+Insight.tierFor(gc)); }
+      { double gu=Insight.gameLevel(12,0.85,0.25,1.0,-1,-1,0), ge=Insight.gameLevel(12,0.85,0.25,1.0,Insight.UNKNOWN_OPP,2,-1,0);
+        is(gu<=5.01&&ge<=5.01&&gu>=3,"winning 3-0 against an unknown player reads at most HT4, not tier 2 ("+Insight.tierFor(gu)+")"); }
       // opponent strength: same stats against a stronger opponent should read as a higher tier once the model learns it
       { InsightModel om=new InsightModel(null,null); java.util.Random r2=new java.util.Random(11);
         for(int i=0;i<160;i++){ double t=r2.nextInt(15), o=Math.max(0,Math.min(14,t+r2.nextGaussian()*3)); double edge=(t-o)/14; java.util.Map<String,Double> f=new java.util.HashMap<>(); f.put("trade",Math.max(0,Math.min(1,0.5+edge*1.2+r2.nextGaussian()*0.05))); f.put("acc",Math.max(0,Math.min(1,0.45+edge+r2.nextGaussian()*0.05))); f.put("opp",o/14); om.addLive("Axe",t,f,"p"+(i%40)); }

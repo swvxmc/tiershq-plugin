@@ -1,5 +1,5 @@
 name: TierNationPvP
-version: 3.22.1
+version: 3.22.2
 main: za.tiernation.pvp.TierNationPvP
 api-version: '1.21.11'
 description: Website tiers in game, ranked 1v1s with a drop start, bots and drills.
@@ -40,6 +40,7 @@ commands:
   tiertest: { description: "See which gamemodes you can take a tier test in", aliases: [tiertests] }
   skin: { description: "Wear a premium player's skin (cracked server)", usage: "/skin <name|reset>" }
   nick: { description: "Change the name others see (VIP and above)", usage: "/nick <name|off>" }
+  ping: { description: "Your ping, split into your internet and the server link, plus server TPS", usage: "/ping [player]", aliases: [lag] }
   usage: { description: "CPU, memory and TPS", permission: tiernation.admin, aliases: [cpu] }
   animation: { description: "Preview a rank animation", usage: "/animation <placed|rankup|demoted>", permission: tiernation.admin }
   ffa: { description: "Free for all", usage: "/ffa [sword|axe|mace|spear_mace]" }

@@ -85,6 +85,11 @@ trims: [owner, admin, staff, media]
 network:
   smooth-players: true # send where players are every tick (vanilla: every 2nd tick), so opponents move smoothly
   knockback-sync: true # look ahead by the victim's ping so someone landing gets ground knockback, like KnockbackSync
+  relay: 10.66.0.1 # the relay's tunnel address: timed every 30 s so /ping can show where lag comes from
+  relay-port: 22
+  trim-view: true # players over the internet get a smaller chunk distance, so teleports don't flood the home upload
+  arena-view: 5 # chunks sent in matches, drills and FFA
+  lobby-view: 6 # chunks sent in spawn
 
 # The TiersHQ website, served by the plugin: open http://localhost:8080 on this PC.
 site:

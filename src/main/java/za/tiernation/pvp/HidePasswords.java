@@ -28,7 +28,7 @@ final class HidePasswords {
             @SuppressWarnings({"unchecked", "rawtypes"}) Object started = Enum.valueOf((Class<Enum>) stateClass, "STARTED");
             Object filter = Proxy.newProxyInstance(cl, new Class<?>[]{filterClass}, (proxy, m, args) -> {
                 switch (m.getName()) {
-                    case "filter": return secret(text(args)) ? deny : neutral;
+                    case "filter": try { return secret(text(args)) ? deny : neutral; } catch (Throwable t) { return neutral; }
                     case "getOnMatch": case "getOnMismatch": return neutral;
                     case "getState": return started;
                     case "isStarted": return true;
@@ -53,10 +53,15 @@ final class HidePasswords {
         if (args == null) return null;
         StringBuilder sb = new StringBuilder();
         for (Object a : args) {
-            if (a == null) continue;
-            if (a instanceof String s) sb.append(s).append(' ');
-            else if (a instanceof org.apache.logging.log4j.message.Message msg) sb.append(msg.getFormattedMessage()).append(' ');
-            else { try { Object msg = a.getClass().getMethod("getMessage").invoke(a); if (msg instanceof org.apache.logging.log4j.message.Message mm) sb.append(mm.getFormattedMessage()).append(' '); } catch (ReflectiveOperationException ignored) {} }
+            // Never let the filter throw: an exception here aborts whatever is being logged, and chat messages went missing that way.
+            try {
+                if (a == null) continue;
+                if (a instanceof String s) { sb.append(s).append(' '); continue; }
+                Object msg = a;
+                try { Method get = a.getClass().getMethod("getMessage"); if (org.apache.logging.log4j.message.Message.class.isAssignableFrom(get.getReturnType())) msg = get.invoke(a); }
+                catch (NoSuchMethodException ignored) {}
+                if (msg instanceof org.apache.logging.log4j.message.Message mm) sb.append(mm.getFormattedMessage()).append(' '); // can throw on a half-filled event: caught below
+            } catch (Throwable ignored) {}
         }
         return sb.toString().toLowerCase(Locale.ROOT);
     }

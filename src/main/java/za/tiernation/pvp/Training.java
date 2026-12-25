@@ -74,8 +74,8 @@ public final class Training implements Session {
     void jumped() {
         jumpNs = System.nanoTime(); if (mode != Mode.JUMPRESET || !active(player) || !jumpWait) return; jumpWait = false;
         long ms = (jumpNs - botHitNs) / 1_000_000; int limit = new int[]{250, 180, 120}[level];
-        if (ms <= 100) { point(2); player.sendActionBar(Component.text("Perfect jump reset  " + ms + " ms", NamedTextColor.GREEN)); }
-        else if (ms <= limit) { point(1); player.sendActionBar(Component.text("Good jump reset  " + ms + " ms", NamedTextColor.YELLOW)); }
+        if (ms <= 100) { point(2); say(Component.text("Perfect jump reset  " + ms + " ms", NamedTextColor.GREEN)); }
+        else if (ms <= limit) { point(1); say(Component.text("Good jump reset  " + ms + " ms", NamedTextColor.YELLOW)); }
         else miss("Too late (" + ms + " ms): jump as the hit lands");
     }
     private static ItemStack blockSword() {
@@ -94,18 +94,18 @@ public final class Training implements Session {
         if (clock >= nextSwing) { nextSwing = clock + new int[]{30, 22, 16}[level] + random.nextInt(6); if (d < 3.3) botSwing(); }
         if (jumpWait && clock - botHit > 8) { jumpWait = false; miss("Jump when the hit lands!"); }
         if (kbAt >= 0 && clock - kbAt == 10) { kbAt = -1; double moved = Math.hypot(player.getLocation().getX() - kbFrom.getX(), player.getLocation().getZ() - kbFrom.getZ()), ok = new double[]{2.6, 2.2, 1.8}[level];
-            if (moved < ok) { point(1); player.sendActionBar(Component.text(String.format(Locale.ROOT, "Held your ground: %.1f blocks", moved), NamedTextColor.GREEN)); } else miss(String.format(Locale.ROOT, "Knocked back %.1f blocks: jump reset and hold W", moved)); }
+            if (moved < ok) { point(1); say(Component.text(String.format(Locale.ROOT, "Held your ground: %.1f blocks", moved), NamedTextColor.GREEN)); } else miss(String.format(Locale.ROOT, "Knocked back %.1f blocks: jump reset and hold W", moved)); }
     }
     private void botSwing() {
         target.swingMainHand();
-        if (mode == Mode.STRAFE && strafing() && horizontal() > 0.08) { player.sendActionBar(Component.text("Dodged by strafing", NamedTextColor.AQUA)); target.getWorld().playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_NODAMAGE, 0.8f, 1f); return; }
-        if (mode == Mode.BLOCKHIT) { if (player.isBlocking()) { blockAt = clock; player.sendActionBar(Component.text("Blocked! Let go and hit back now", NamedTextColor.AQUA)); } else miss("Block as it swings: hold right-click"); }
+        if (mode == Mode.STRAFE && strafing() && horizontal() > 0.08) { say(Component.text("Dodged by strafing", NamedTextColor.AQUA)); target.getWorld().playSound(target.getLocation(), Sound.ENTITY_PLAYER_ATTACK_NODAMAGE, 0.8f, 1f); return; }
+        if (mode == Mode.BLOCKHIT) { if (player.isBlocking()) { blockAt = clock; say(Component.text("Blocked! Let go and hit back now", NamedTextColor.AQUA)); } else miss("Block as it swings: hold right-click"); }
         if (mode == Mode.STRAFE) miss("Hit: keep strafing (A/D)");
-        if (mode == Mode.COMBO && combo > 0) { player.sendActionBar(Component.text("Combo broken at " + combo, NamedTextColor.RED)); combo = 0; }
+        if (mode == Mode.COMBO && combo > 0) { say(Component.text("Combo broken at " + combo, NamedTextColor.RED)); combo = 0; }
         botHit = clock; botHitNs = System.nanoTime();
-        if (mode == Mode.JUMPRESET) { if (player.isOnGround() && botHitNs - jumpNs < 60_000_000L) { point(1); player.sendActionBar(Component.text("Good jump reset (just before)", NamedTextColor.YELLOW)); } else jumpWait = player.isOnGround(); }
+        if (mode == Mode.JUMPRESET) { if (player.isOnGround() && botHitNs - jumpNs < 60_000_000L) { point(1); say(Component.text("Good jump reset (just before)", NamedTextColor.YELLOW)); } else jumpWait = player.isOnGround(); }
         if (mode == Mode.TOTEMMGMT) { ItemStack off = player.getInventory().getItemInOffHand();
-            if (off.getType() == Material.TOTEM_OF_UNDYING) { off.setAmount(off.getAmount() - 1); player.getInventory().setItemInOffHand(off.getAmount() > 0 ? off : null); player.playEffect(EntityEffect.TOTEM_RESURRECT); point(1); player.sendActionBar(Component.text("Totem popped! Re-totem now", NamedTextColor.YELLOW)); }
+            if (off.getType() == Material.TOTEM_OF_UNDYING) { off.setAmount(off.getAmount() - 1); player.getInventory().setItemInOffHand(off.getAmount() > 0 ? off : null); player.playEffect(EntityEffect.TOTEM_RESURRECT); point(1); say(Component.text("Totem popped! Re-totem now", NamedTextColor.YELLOW)); }
             else miss("No totem in your off hand: that hit would have killed you"); }
         if (mode == Mode.KBCONTROL) { kbFrom = player.getLocation(); kbAt = clock; }
         player.damage(1.0, target); // a real hit: real knockback
@@ -115,15 +115,15 @@ public final class Training implements Session {
     private void sparHit(EntityDamageByEntityEvent e, float charge) {
         e.setDamage(0.01); boolean full = charge >= 0.9f;
         switch (mode) {
-            case WTAP -> { if (!full) miss("Wait for a full charge"); else if (!wOff) miss("Let go of W between hits"); else if (!player.isSprinting()) miss("Sprint into the hit"); else { point(1); player.sendActionBar(Component.text("W-tap! Sprint hit", NamedTextColor.GREEN)); } wOff = false; }
-            case STAP -> { if (!full) miss("Wait for a full charge"); else if (!sTap) miss("Tap S after each hit"); else if (!player.isSprinting()) miss("Sprint into the hit"); else { point(1); player.sendActionBar(Component.text("S-tap! Sprint hit", NamedTextColor.GREEN)); } sTap = false; }
-            case STRAFE -> { if (!full) miss("Wait for a full charge"); else if (!strafing()) miss("Hold A or D while you hit"); else { point(1); player.sendActionBar(Component.text("Strafe hit", NamedTextColor.GREEN)); } }
-            case BLOCKHIT -> { if (clock - blockAt > 15) miss("Block its swing first"); else if (!full) miss("Let go fully: wait for the charge"); else { point(1); blockAt = -1000; player.sendActionBar(Component.text("Block-hit!", NamedTextColor.GREEN)); } }
-            case COMBO -> { if (charge < 0.85f) { miss("Too early: that hit was weak"); return; } combo++; bestCombo = Math.max(bestCombo, combo); score = bestCombo; player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 0.5f, 1f + Math.min(combo, 12) * 0.08f); player.sendActionBar(Component.text("Combo " + combo + "  (best " + bestCombo + ")", NamedTextColor.GREEN)); }
-            case SMPCRIT -> { if (e.isCritical() && charge > 0.84) { point(1); player.sendActionBar(Component.text("Crit!", NamedTextColor.GREEN)); } else miss(e.isCritical() ? "Too early, let it charge" : "Not a crit: hit while falling, without sprinting"); }
-            case RODCOMBO -> { if (clock - rodAt > 15) miss("Rod it first"); else if (!full) miss("Wait for a full charge"); else { point(1); rodAt = -1000; player.sendActionBar(Component.text("Rod combo!", NamedTextColor.GREEN)); } }
-            case WEBTRAP -> { if (webbed() && full) { point(1); player.sendActionBar(Component.text("Hit while it's webbed", NamedTextColor.GREEN)); } }
-            case HITSELECT -> { if (!full) miss("Don't spam: full charge only"); else if (clock - botHit > 10) miss("Too early: let it swing first"); else { point(1); botHit = -1000; player.sendActionBar(Component.text("Hit selected!", NamedTextColor.GREEN)); } }
+            case WTAP -> { if (!full) miss("Wait for a full charge"); else if (!wOff) miss("Let go of W between hits"); else if (!player.isSprinting()) miss("Sprint into the hit"); else { point(1); say(Component.text("W-tap! Sprint hit", NamedTextColor.GREEN)); } wOff = false; }
+            case STAP -> { if (!full) miss("Wait for a full charge"); else if (!sTap) miss("Tap S after each hit"); else if (!player.isSprinting()) miss("Sprint into the hit"); else { point(1); say(Component.text("S-tap! Sprint hit", NamedTextColor.GREEN)); } sTap = false; }
+            case STRAFE -> { if (!full) miss("Wait for a full charge"); else if (!strafing()) miss("Hold A or D while you hit"); else { point(1); say(Component.text("Strafe hit", NamedTextColor.GREEN)); } }
+            case BLOCKHIT -> { if (clock - blockAt > 15) miss("Block its swing first"); else if (!full) miss("Let go fully: wait for the charge"); else { point(1); blockAt = -1000; say(Component.text("Block-hit!", NamedTextColor.GREEN)); } }
+            case COMBO -> { if (charge < 0.85f) { miss("Too early: that hit was weak"); return; } combo++; bestCombo = Math.max(bestCombo, combo); score = bestCombo; player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 0.5f, 1f + Math.min(combo, 12) * 0.08f); say(Component.text("Combo " + combo + "  (best " + bestCombo + ")", NamedTextColor.GREEN)); }
+            case SMPCRIT -> { if (e.isCritical() && charge > 0.84) { point(1); say(Component.text("Crit!", NamedTextColor.GREEN)); } else miss(e.isCritical() ? "Too early, let it charge" : "Not a crit: hit while falling, without sprinting"); }
+            case RODCOMBO -> { if (clock - rodAt > 15) miss("Rod it first"); else if (!full) miss("Wait for a full charge"); else { point(1); rodAt = -1000; say(Component.text("Rod combo!", NamedTextColor.GREEN)); } }
+            case WEBTRAP -> { if (webbed() && full) { point(1); say(Component.text("Hit while it's webbed", NamedTextColor.GREEN)); } }
+            case HITSELECT -> { if (!full) miss("Don't spam: full charge only"); else if (clock - botHit > 10) miss("Too early: let it swing first"); else { point(1); botHit = -1000; say(Component.text("Hit selected!", NamedTextColor.GREEN)); } }
             default -> {}
         }
     }
@@ -133,7 +133,7 @@ public final class Training implements Session {
     private int swapWindow() { return new int[]{20, 14, 10}[level]; }
     /** The bot's totem popped from one of your crystals. */
     void totemPopped() {
-        if (mode != Mode.CRYSTALPOP || !active(player)) return; point(1); player.sendActionBar(Component.text("Pop! " + score, NamedTextColor.GREEN));
+        if (mode != Mode.CRYSTALPOP || !active(player)) return; point(1); say(Component.text("Pop! " + score, NamedTextColor.GREEN));
         Bukkit.getScheduler().runTask(plugin, () -> { if (target != null && target.isValid()) { target.getEquipment().setItemInOffHand(new ItemStack(Material.TOTEM_OF_UNDYING)); target.setHealth(20); } });
     }
     /** Crystal drills: only crystal explosions count. */
@@ -141,9 +141,9 @@ public final class Training implements Session {
         if (!(e.getDamager() instanceof EnderCrystal) || !active(player)) { e.setCancelled(true); return; }
         if (mode == Mode.CRYSTALPOP) return; // vanilla damage: the totem pops (scored when it does)
         e.setDamage(0.01); int gap = clock - lastBoom;
-        if (lastBoom < 0) { player.sendActionBar(Component.text("Now time the next one: 500 ms after this", NamedTextColor.YELLOW)); lastBoom = clock; return; }
+        if (lastBoom < 0) { say(Component.text("Now time the next one: 500 ms after this", NamedTextColor.YELLOW)); lastBoom = clock; return; }
         if (gap < 10) { miss("Too early (" + gap * 50 + " ms): it was still protected"); return; }
-        if (gap <= new int[]{16, 13, 11}[level]) { point(1); player.sendActionBar(Component.text("Perfect d-tap timing (" + gap * 50 + " ms)", NamedTextColor.GREEN)); }
+        if (gap <= new int[]{16, 13, 11}[level]) { point(1); say(Component.text("Perfect d-tap timing (" + gap * 50 + " ms)", NamedTextColor.GREEN)); }
         else miss("Too slow (" + gap * 50 + " ms)");
         lastBoom = clock;
     }
@@ -153,19 +153,19 @@ public final class Training implements Session {
     private int rodAt = -1000, kbAt = -1, nextStep, bandLow, bandHigh, dropAt = -1; private Location kbFrom, ring;
     @Override public boolean building() { return mode == Mode.WEBTRAP || mode == Mode.BLOCKTRAP; }
     /** Your rod hooked the bot: it hops like it got stunned. */
-    void rodded() { if (mode != Mode.RODCOMBO || !active(player) || target == null) return; rodAt = clock; Vector away = target.getLocation().toVector().subtract(player.getLocation().toVector()).setY(0); if (away.lengthSquared() > 0) away.normalize().multiply(0.25); target.setVelocity(away.setY(0.36)); player.sendActionBar(Component.text("Rodded! Sword it now", NamedTextColor.YELLOW)); }
+    void rodded() { if (mode != Mode.RODCOMBO || !active(player) || target == null) return; rodAt = clock; Vector away = target.getLocation().toVector().subtract(player.getLocation().toVector()).setY(0); if (away.lengthSquared() > 0) away.normalize().multiply(0.25); target.setVelocity(away.setY(0.36)); say(Component.text("Rodded! Sword it now", NamedTextColor.YELLOW)); }
     private boolean webbed() { return target != null && (target.getLocation().getBlock().getType() == Material.COBWEB || target.getLocation().add(0, 1, 0).getBlock().getType() == Material.COBWEB); }
     private boolean solid(Location l) { return l.getBlock().getType().isSolid(); }
     /** A block you placed (web and block trapping). */
     void placed(org.bukkit.block.Block b) {
         if (!active(player) || target == null) return;
         if (mode == Mode.WEBTRAP && b.getType() == Material.COBWEB) {
-            if (webbed()) { point(1); player.sendActionBar(Component.text("Webbed! Hit it while it's stuck", NamedTextColor.GREEN)); } else miss("Missed: put it right where the bot is");
+            if (webbed()) { point(1); say(Component.text("Webbed! Hit it while it's stuck", NamedTextColor.GREEN)); } else miss("Missed: put it right where the bot is");
             Bukkit.getScheduler().runTaskLater(plugin, () -> { if (b.getType() == Material.COBWEB) b.setType(Material.AIR, false); }, 60);
         }
         if (mode == Mode.BLOCKTRAP) { Location f = target.getLocation(); boolean head = level == 2; int closed = 0;
             for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) if (solid(f.clone().add(d[0], 0, d[1])) && (!head || solid(f.clone().add(d[0], 1, d[1])))) closed++;
-            if (closed == 4) { point(1); player.sendActionBar(Component.text("Trapped!", NamedTextColor.GREEN)); player.playSound(player, Sound.BLOCK_STONE_PLACE, 1, 0.7f);
+            if (closed == 4) { point(1); say(Component.text("Trapped!", NamedTextColor.GREEN)); player.playSound(player, Sound.BLOCK_STONE_PLACE, 1, 0.7f);
                 Bukkit.getScheduler().runTaskLater(plugin, () -> { for (int x = -2; x <= 2; x++) for (int y = 0; y <= 2; y++) for (int z = -2; z <= 2; z++) { var bl = f.clone().add(x, y, z).getBlock(); if (bl.getType() == Material.COBBLESTONE) bl.setType(Material.AIR, false); } if (target != null) target.teleport(arena.at(random.nextDouble(-8, 8) + 0.5, 1, random.nextDouble(-2, 10) + 0.5, 180)); }, 10); } }
     }
     /** Block trapping: every so often the bot steps out through any open side. */
@@ -179,13 +179,13 @@ public final class Training implements Session {
     private void rings() {
         if (ring == null) newRing();
         if (clock % 3 == 0) for (int i = 0; i < 16; i++) { double t = Math.PI * 2 * i / 16; player.spawnParticle(Particle.DUST, ring.clone().add(Math.cos(t) * 1.6, Math.sin(t) * 1.6, 0), 1, 0, 0, 0, 0, new Particle.DustOptions(org.bukkit.Color.fromRGB(80, 200, 255), 1.4f)); }
-        if (player.getEyeLocation().distance(ring) < 2.2 || player.getLocation().distance(ring) < 2.2) { point(1); player.sendActionBar(Component.text("Ring " + score, NamedTextColor.GREEN)); newRing(); }
+        if (player.getEyeLocation().distance(ring) < 2.2 || player.getLocation().distance(ring) < 2.2) { point(1); say(Component.text("Ring " + score, NamedTextColor.GREEN)); newRing(); }
         if (mode == Mode.ELYTRA && player.isOnGround() && clock > 20) skyStart();
     }
     private void skyStart() { Location up = arena.at(0.5, 32, -18.5, 0); player.teleport(up); player.setFallDistance(0); }
     /** Fall timing: up into the sky above the bot. */
     private void drop() { if (target == null) return; double a = random.nextDouble(Math.PI * 2); Location t = target.getLocation(); Location up = t.clone().add(Math.cos(a) * 1.2, new int[]{14, 18, 24}[level], Math.sin(a) * 1.2); up.setDirection(t.toVector().subtract(up.toVector())); player.teleport(up); player.setVelocity(new Vector()); player.setFallDistance(0); dropAt = clock; }
-    private void newBand() { bandLow = random.nextInt(5, 15); bandHigh = bandLow + new int[]{4, 3, 2}[level]; player.sendActionBar(Component.text("Smash from " + bandLow + "–" + bandHigh + " blocks up", NamedTextColor.AQUA)); }
+    private void newBand() { bandLow = random.nextInt(5, 15); bandHigh = bandLow + new int[]{4, 3, 2}[level]; say(Component.text("Smash from " + bandLow + "–" + bandHigh + " blocks up", NamedTextColor.AQUA)); }
     private int strafe = 1, strafeFor; private int totemWait, want = -1, flip = 40, broke = -100; private boolean guard; private long popped; private double totemTotal;
 
     Training(TierNationPvP plugin, ArenaWorld.Arena arena, Player player, Mode mode, int level) {
@@ -207,7 +207,7 @@ public final class Training implements Session {
         tutorial = button(base.clone().add(side.clone().multiply(-3)), Material.BOOK, "Tutorial"); difficulty = button(base.clone(), Material.COMPARATOR, "Difficulty"); exit = button(base.clone().add(side.clone().multiply(3)), Material.BARRIER, "Exit");
         props.add(sign(base.clone().add(side.clone().multiply(6)).add(0, -0.4, 0), Component.text("How do I play?", NamedTextColor.GOLD).append(Component.text("\n" + mode.about, NamedTextColor.WHITE)), 0.9f));
         boardSign = sign(base.clone().add(side.clone().multiply(-6)).add(0, -0.4, 0), board(), 0.9f); props.add(boardSign);
-        if (target != null) { streakSign = sign(target.getLocation().add(0, 2.9, 0), Component.empty(), 1.6f); props.add(streakSign); showStreak(null); }
+        streakSign = null; if (target != null && hitToStart()) { streakSign = sign(target.getLocation().add(0, 2.9, 0), Component.empty(), 1.6f); props.add(streakSign); showStreak(null); }
     }
     private Interaction button(Location at, Material icon, String name) {
         ItemDisplay d = at.getWorld().spawn(at.clone().add(0, 0.5, 0), ItemDisplay.class, x -> { x.setItemStack(new ItemStack(icon)); x.setPersistent(false); x.setBillboard(Display.Billboard.VERTICAL); var t = x.getTransformation(); t.getScale().set(0.8f, 0.8f, 0.8f); x.setTransformation(t); }); props.add(d);
@@ -230,7 +230,7 @@ public final class Training implements Session {
     private void showStreak(String ended) { if (streakSign == null) return; streakSign.text(Component.text("Streak: ", NamedTextColor.WHITE).append(Component.text(streak, NamedTextColor.AQUA)).append(ended == null ? Component.empty() : Component.text(" (" + ended + ")", NamedTextColor.GRAY))); signHold = ended == null ? 0 : 50; }
     /** A streak ends: keep the best, tell them, and start again from zero. */
     private void endStreak(String why) {
-        if (streak > 0) { int best = plugin.profiles.drill(player.getUniqueId(), player.getName(), key(), streak); player.sendActionBar(Component.text("Streak " + streak + " ended: " + why, NamedTextColor.RED));
+        if (streak > 0) { int best = plugin.profiles.drill(player.getUniqueId(), player.getName(), key(), streak); say(Component.text("Streak " + streak + " ended: " + why, NamedTextColor.RED));
             if (best > 0) { player.sendMessage(Component.text("★ Goal reached! " + (best == 2 ? "New personal best: " : "New daily best: ") + streak, NamedTextColor.YELLOW)); player.playSound(player, Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.6f, 1.4f); }
             showStreak(why); if (boardSign != null) boardSign.text(board()); }
         streak = 0; popAt = -1000; airborne = false;
@@ -238,21 +238,24 @@ public final class Training implements Session {
     /** A click on one of the floating buttons. */
     boolean button(Player p, Entity e) {
         if (e.equals(exit)) { close(); return true; }
-        if (e.equals(tutorial)) { p.sendMessage(Ui.line(mode.title + ": " + mode.about, NamedTextColor.GOLD)); p.sendMessage(Component.text(" Your streak shows above the bot. F (swap hands) resets. Difficulty changes how far away it is" + (mode == Mode.LUNGE_MACE ? " and whether it has a shield." : "."), NamedTextColor.GRAY)); return true; }
-        if (e.equals(difficulty)) { Ui.Menu m = new Ui.Menu(mode.title + " Difficulty", 3); for (int lv = 0; lv < 3; lv++) { int l = lv; m.put(11 + lv * 2, Ui.icon(new Material[]{Material.LIME_DYE, Material.YELLOW_DYE, Material.RED_DYE}[lv], Component.text(LEVELS[lv], lv == level ? NamedTextColor.GREEN : NamedTextColor.GOLD), mode == Mode.LUNGE_MACE ? new String[]{"The bot spawns one lunge away.", "The bot spawns two lunges away.", "Three lunges away, with a shield."}[lv] : lv == 0 ? "More time to react" : lv == 1 ? "Less time" : "Very little time"), c -> { p.closeInventory(); close(); plugin.train(p, mode, l); }); } p.openInventory(m.inv); return true; }
+        if (e.equals(tutorial)) { p.sendMessage(Ui.line(mode.title + ": " + mode.about, NamedTextColor.GOLD)); p.sendMessage(Component.text(" " + (hitToStart() ? "Your streak shows above the bot." : "30 second runs: your score and time show above your hotbar.") + " " + (usesF() ? "/leave to stop." : "F (swap hands) resets.") + " This level: " + levelInfo(mode, level), NamedTextColor.GRAY)); return true; }
+        if (e.equals(difficulty)) { Ui.Menu m = new Ui.Menu(mode.title + " Difficulty", 3); for (int lv = 0; lv < 3; lv++) { int l = lv; m.put(11 + lv * 2, Ui.icon(new Material[]{Material.LIME_DYE, Material.YELLOW_DYE, Material.RED_DYE}[lv], Component.text(LEVELS[lv], lv == level ? NamedTextColor.GREEN : NamedTextColor.GOLD), levelInfo(mode, lv)), c -> { p.closeInventory(); close(); plugin.train(p, mode, l); }); } p.openInventory(m.inv); return true; }
         return false;
     }
-    void resetKey() { if (!active(player)) return; endStreak("Reset"); player.teleport(start()); if (mode == Mode.LUNGE_MACE && target != null) inFront(); }
+    void resetKey() { if (!ready || over || usesF()) return; if (hitToStart()) { endStreak("Reset"); player.teleport(start()); if (mode == Mode.LUNGE_MACE && target != null) inFront(); if (mode == Mode.LUNGE_MACE || mode == Mode.RACE) { waiting = true; clock = 0; lunges = 0; swapped = 0; finished = false; } return; } say(Component.text("Reset", NamedTextColor.YELLOW)); restart(); }
     private void cleanup() { for (Entity e : props) e.remove(); props.clear(); }
 
     /** The four Minemen-style drills don't count down: the first hit (or the start line) begins them. */
     private boolean hitToStart() { return mode == Mode.RACE || mode == Mode.LUNGE_MACE || mode == Mode.DTAP || mode == Mode.BACKSTAB; }
+    /** Like Minemen: drills with a bot don't count down, they start on your first hit. */
+    private boolean waitStart() { return hitToStart() || target != null && mode != Mode.AIM && !crystal() && mode != Mode.BLOCKTRAP && mode != Mode.FALLTIME; }
     @Override public boolean active(Player p) { return ready && !over && clock >= 0; }
-    @Override public List<String[]> info(Player p) { if (hitToStart()) { var b = plugin.profiles.of(player.getUniqueId(), player.getName()).drills.get(key()); String today = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg")).toString(); return List.of(new String[]{"drill", mode.title}, new String[]{"difficulty", levelName()}, new String[]{mode == Mode.RACE ? "lunges" : "streak", "" + (mode == Mode.RACE ? lunges : streak)}, new String[]{"daily best", b == null || !today.equals(b.on) ? "0" : fmt(b.day)}, new String[]{"best overall", b == null ? "0" : fmt(b.all)}); } return List.of(new String[]{"drill", mode.title}, new String[]{"level", LEVELS[level]}, new String[]{"score", "" + score}, new String[]{"missed", "" + misses}, new String[]{"time", Math.max(0, (DRILL_TICKS - Math.max(0, clock)) / 20) + "s"}); }
+    @Override public List<String[]> info(Player p) { if (hitToStart()) { var b = plugin.profiles.of(player.getUniqueId(), player.getName()).drills.get(key()); String today = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg")).toString(); return List.of(new String[]{"drill", mode.title}, new String[]{"difficulty", levelName()}, new String[]{mode == Mode.RACE ? "lunges" : "streak", "" + (mode == Mode.RACE ? lunges : streak)}, new String[]{"daily best", b == null || !today.equals(b.on) ? "0" : fmt(b.day)}, new String[]{"best overall", b == null ? "0" : fmt(b.all)}); } var tb = plugin.profiles.of(player.getUniqueId(), player.getName()).drills.get(key()); String day = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg")).toString();
+        return List.of(new String[]{"drill", mode.title}, new String[]{"difficulty", LEVELS[level]}, new String[]{"score", "" + score}, new String[]{"missed", "" + misses}, new String[]{"time", waiting ? "-" : Math.max(0, (DRILL_TICKS - Math.max(0, clock)) / 20) + "s"}, new String[]{"daily best", tb == null || !day.equals(tb.on) ? "0" : fmt(tb.day)}, new String[]{"best overall", tb == null ? "0" : fmt(tb.all)}); }
 
     private void setup() {
         TierNationPvP.fresh(player, GameMode.SURVIVAL);
-        player.teleport(start()); if (hitToStart()) { waiting = true; clock = 0; }
+        player.teleport(start());
         var inv = player.getInventory();
         switch (mode) {
             case MACE -> { inv.setItem(0, Kits.item(Material.MACE, 1)); inv.setItem(1, Kits.item(Material.WIND_CHARGE, 64)); }
@@ -280,13 +283,14 @@ public final class Training implements Session {
             case CRYSTALPOP, CRYSTALTIME -> { inv.setItem(0, Kits.item(Material.END_CRYSTAL, 64)); inv.setItem(1, Kits.item(Material.END_CRYSTAL, 64)); }
             default -> inv.setItem(0, Kits.item(Material.DIAMOND_SWORD, 1));
         }
-        inv.setHeldItemSlot(0); spawn(); if (hitToStart()) props();
+        inv.setHeldItemSlot(0); spawn(); if (waitStart()) { waiting = true; clock = 0; } else clock = -60; props();
+        Ui.title(player, Component.text(mode.title, NamedTextColor.LIGHT_PURPLE), Component.text(levelName() + (waiting ? "  ·  hit the bot to begin" : ""), NamedTextColor.GRAY), 4, 36, 8);
     }
     /** The lunge mace lava field reaches well past the dojo walls. */
     private static final int FIELD = 46;
     private boolean inside() { if (mode != Mode.LUNGE_MACE) return arena.inside(player.getLocation()); Location l = player.getLocation(); return Math.hypot(l.getX() - arena.x, l.getZ() - arena.z) < FIELD + 2 && l.getY() > ArenaWorld.FLOOR + LAVA_Y - 6; }
     private Location start() { return mode == Mode.RACE ? arena.at(-19.5, 1, 0.5, -90) : mode == Mode.LUNGE_MACE ? arena.at(0.5, ISLAND_Y + 1, -7.5, 0) : arena.at(0.5, 1, -7.5, 0); }
-    private void begin() { if (!waiting) return; waiting = false; clock = 0; plugin.getLogger().info(player.getName() + " started " + mode.title); Ui.title(player, Component.text("GO!", NamedTextColor.GREEN), Component.empty(), 0, 12, 6); player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 1, 2); }
+    private void begin() { if (!waiting) return; waiting = false; clock = 0; if (mode == Mode.HEIGHTCTRL) newBand(); plugin.getLogger().info(player.getName() + " started " + mode.title); Ui.title(player, Component.text("GO!", NamedTextColor.GREEN), Component.empty(), 0, 12, 6); player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 1, 2); }
     /** Fell in the lava: back to the start island, streak over. */
     private void lava() { player.setFireTicks(0); if (player.getLocation().getBlock().getType() == Material.LAVA || player.getLocation().getY() < arena.at(0, LAVA_Y + 0.6, 0, 0).getY()) { player.teleport(start()); player.setFireTicks(0); endStreak("Lava"); again(); } }
     private ItemStack lungeSpear() { return Kits.item("netherite_spear:S5,J3,U3"); } // normal lunge cooldown, no spam-lunging
@@ -324,10 +328,10 @@ public final class Training implements Session {
     }
 
     @Override public void tick() {
-        if (!ready || over) return;
+        if (!ready || over) return; age++; status();
         if (streakSign != null && target != null && target.isValid()) streakSign.teleport(target.getLocation().add(0, 2.9, 0));
         if (waiting) { // nothing counts until the first hit
-            if (++idle % 20 == 1) player.sendActionBar(Component.text(mode == Mode.RACE ? "Cross the start line to begin  |  /leave to stop" : "Hit the bot to begin  |  /leave to stop", NamedTextColor.YELLOW));
+            ++idle;
             if (mode == Mode.RACE) { if (clock % 10 == 0 || true) raceLines(); if (player.getLocation().getX() - arena.x > -16) begin(); }
             if (mode == Mode.LUNGE_MACE) lava(); if (mode == Mode.BACKSTAB || mode == Mode.DTAP || mode == Mode.LUNGE_MACE) face();
             if (!inside()) player.teleport(start());
@@ -410,7 +414,7 @@ public final class Training implements Session {
     private void lungeCheck() {
         if (clock - swingAt > 4 || clock - lastLunge < 4) return;
         if (horizontal() > swingSpeed + 0.3 && horizontal() > 0.55) { lunges++; boolean swap = lastSwap > lastLunge; if (swap) swapped++; lastLunge = clock; swingAt = -1000;
-            if (mode == Mode.RACE) player.sendActionBar(Component.text("Lunges: " + lunges + " | Swapped: " + swapped, swap ? NamedTextColor.GREEN : NamedTextColor.YELLOW)); }
+            if (mode == Mode.RACE) say(Component.text("Lunges: " + lunges + " | Swapped: " + swapped, swap ? NamedTextColor.GREEN : NamedTextColor.YELLOW)); }
     }
     /** Run down the room: start line at x -16, finish at x +18. */
     private void race() {
@@ -432,7 +436,7 @@ public final class Training implements Session {
         Location you = player.getLocation(), t = target.getLocation(); double d = Math.hypot(t.getX() - you.getX(), t.getZ() - you.getZ());
         double h = Math.max(10, Math.min(20, 10 + d * 0.35)) + Math.max(0, t.getY() - you.getY()); double vy = 0.56 + 0.075 * h;
         player.setVelocity(new Vector(0, vy, 0)); player.setFallDistance(0); airborne = true; kill = clock;
-        player.playSound(player, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 0.9f, 0.9f); player.sendActionBar(Component.text("Up you go! Lunge to it and mace it", NamedTextColor.YELLOW));
+        player.playSound(player, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 0.9f, 0.9f); say(Component.text("Up you go! Lunge to it and mace it", NamedTextColor.YELLOW));
     }
     /** Lunge mace: landed or fell in, so back to the start island with the bot in front, punch to go again. */
     private void again() { player.teleport(start()); player.setVelocity(new Vector()); inFront(); waiting = true; }
@@ -461,7 +465,7 @@ public final class Training implements Session {
         player.getInventory().setHeldItemSlot(0); player.playSound(player, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 0.8f, 1f);
     }
     private void dtap() { face(); int window = new int[]{40, 30, 22}[level];
-        if (inAir && player.isOnGround()) { inAir = false; endStreak("Landed"); totemBack(); player.sendActionBar(Component.text("Landed. Punch the bot to go up again", NamedTextColor.YELLOW)); }
+        if (inAir && player.isOnGround()) { inAir = false; endStreak("Landed"); totemBack(); say(Component.text("Landed. Punch the bot to go up again", NamedTextColor.YELLOW)); }
         else if (popAt > 0 && clock - popAt > window) { endStreak("Too slow"); totemBack(); } }
     private void totemBack() { if (target != null) target.getWorld().playSound(target.getLocation(), Sound.ITEM_ARMOR_EQUIP_GOLD, 0.6f, 1.2f); }
     private void strafeTarget() {
@@ -485,7 +489,7 @@ public final class Training implements Session {
         }
         if (inv.getItemInOffHand().getType() != Material.TOTEM_OF_UNDYING) return;
         double seconds = (System.nanoTime() - popped) / 1e9; popped = 0; totemTotal += seconds; score++; totemWait = random.nextInt(8, 30);
-        player.sendActionBar(Component.text(String.format(Locale.ROOT, "%.2fs", seconds), seconds < 0.6 ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
+        say(Component.text(String.format(Locale.ROOT, "%.2fs", seconds), seconds < 0.6 ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
         player.playSound(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.6f);
     }
     private void guard(boolean up) { guard = up; if (target == null) return; if (up) target.startUsingItem(EquipmentSlot.OFF_HAND); else target.clearActiveItem(); }
@@ -496,7 +500,7 @@ public final class Training implements Session {
         if (guard && !target.isHandRaised()) target.startUsingItem(EquipmentSlot.OFF_HAND);
         if (mode == Mode.STUN ? !guard && clock - broke > 40 : --flip <= 0) { guard(!guard); flip = random.nextInt(24 - level * 6, 56 - level * 12); }
     }
-    private void took(long since, double good) { double s = (System.nanoTime() - since) / 1e9; totemTotal += s; score++; player.sendActionBar(Component.text(String.format(Locale.ROOT, "%.2fs", s), s < good ? NamedTextColor.GREEN : NamedTextColor.YELLOW)); player.playSound(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.6f); }
+    private void took(long since, double good) { double s = (System.nanoTime() - since) / 1e9; totemTotal += s; score++; say(Component.text(String.format(Locale.ROOT, "%.2fs", s), s < good ? NamedTextColor.GREEN : NamedTextColor.YELLOW)); player.playSound(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.6f); }
     private void hotbar() {
         var inv = player.getInventory();
         if (want >= 0 && inv.getHeldItemSlot() == want) { took(popped, 0.45); if (level == 2 && score % 4 == 0) { List<ItemStack> l = new ArrayList<>(); for (int i = 0; i < 9; i++) l.add(inv.getItem(i)); Collections.shuffle(l); for (int i = 0; i < 9; i++) inv.setItem(i, l.get(i)); } want = -1; }
@@ -537,11 +541,11 @@ public final class Training implements Session {
             case STUN, SHIELD -> armed(e, player.getInventory().getItemInMainHand().getType(), charge, fall);
             case LUNGE_MACE -> {
                 Material with = player.getInventory().getItemInMainHand().getType();
-                if (level >= 1 && guard) { if (with.name().endsWith("_AXE")) { guard(false); broke = clock; target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BREAK, 1, 1); player.sendActionBar(Component.text("Shield down. Mace now!", NamedTextColor.YELLOW)); } else { e.setCancelled(true); target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1, 1); miss("Shielded: axe it first"); } return; }
+                if (level >= 1 && guard) { if (with.name().endsWith("_AXE")) { guard(false); broke = clock; target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BREAK, 1, 1); say(Component.text("Shield down. Mace now!", NamedTextColor.YELLOW)); } else { e.setCancelled(true); target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1, 1); miss("Shielded: axe it first"); } return; }
                 if (with != Material.MACE) { miss("Finish with the mace"); return; }
                 if (player.isOnGround()) { miss("Get in the air: lunge up to it"); return; }
                 player.setVelocity(player.getVelocity().setY(Math.max(player.getVelocity().getY(), 1.45))); player.setFallDistance(0); kill = clock; /* the smash bounces you up for the next one */
-                point(1); streak++; bestStreak = Math.max(bestStreak, streak); showStreak(null); player.sendActionBar(Component.text("Streak " + streak, NamedTextColor.GREEN));
+                point(1); streak++; bestStreak = Math.max(bestStreak, streak); showStreak(null); say(Component.text("Streak " + streak, NamedTextColor.GREEN));
                 Bukkit.getScheduler().runTask(plugin, () -> { if (!over && target != null) { lunges(level + 1); if (level >= 1) guard(true); } });
             }
             case DTAP -> {
@@ -550,11 +554,11 @@ public final class Training implements Session {
                 Material with = player.getInventory().getItemInMainHand().getType();
                 if (popAt < 0) { if (with != Material.NETHERITE_SPEAR) { miss("Come down with the spear first"); return; }
                     popAt = clock; target.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, target.getLocation().add(0, 1, 0), 40, 0.4, 0.6, 0.4, 0.4); target.getWorld().playSound(target.getLocation(), Sound.ITEM_TOTEM_USE, 0.8f, 1.2f);
-                    player.sendActionBar(Component.text("Totem popped! Mace it before you land!", NamedTextColor.YELLOW)); return; }
+                    say(Component.text("Totem popped! Mace it before you land!", NamedTextColor.YELLOW)); return; }
                 if (with != Material.MACE) { miss("Finish with the mace"); return; }
                 if (player.isOnGround()) { miss("In the air!"); return; }
                 int gap = clock - popAt; popAt = -1000; point(1); streak++; bestStreak = Math.max(bestStreak, streak); showStreak(null); Match.burst(target.getLocation());
-                player.sendActionBar(Component.text("D-TAP  " + gap * 50 + " ms · streak " + streak, NamedTextColor.GREEN));
+                say(Component.text("D-TAP  " + gap * 50 + " ms · streak " + streak, NamedTextColor.GREEN));
                 Bukkit.getScheduler().runTaskLater(plugin, () -> { if (!over) sky(); }, 6); // the bot stays put and sends you up again
             }
             case BACKSTAB -> {
@@ -565,41 +569,72 @@ public final class Training implements Session {
                 if (!behind) { target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1, 1); endStreak("Blocked"); return; }
                 if (player.getInventory().getItemInMainHand().getType() != Material.MACE) { miss("Backstab with the mace"); return; }
                 point(1); streak++; bestStreak = Math.max(bestStreak, streak); showStreak(null); broke = clock; player.setVelocity(player.getVelocity().setY(1.25)); player.setFallDistance(0);
-                target.getWorld().playSound(target.getLocation(), Sound.ITEM_MACE_SMASH_GROUND, 1, 1); player.sendActionBar(Component.text("BACKSTAB · streak " + streak, NamedTextColor.GREEN));
+                target.getWorld().playSound(target.getLocation(), Sound.ITEM_MACE_SMASH_GROUND, 1, 1); say(Component.text("BACKSTAB · streak " + streak, NamedTextColor.GREEN));
             }
             case LUNGE -> { if (player.getInventory().getItemInMainHand().getType() == Material.NETHERITE_SPEAR) { point(1); Bukkit.getScheduler().runTask(plugin, () -> { if (!over && target != null) away(); }); } else miss("Use the spear"); }
             case AXESWAP -> {
                 boolean axe = player.getInventory().getItemInMainHand().getType().name().endsWith("_AXE");
-                if (guard) { if (axe) { guard(false); broke = clock; swapNs = System.nanoTime(); target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BREAK, 1, 1); player.sendActionBar(Component.text("Shield down! Swap to your sword", NamedTextColor.YELLOW)); }
+                if (guard) { if (axe) { guard(false); broke = clock; swapNs = System.nanoTime(); target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BREAK, 1, 1); say(Component.text("Shield down! Swap to your sword", NamedTextColor.YELLOW)); }
                     else { e.setCancelled(true); target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1, 1); miss("Blocked: axe the shield first"); } }
                 else if (axe) miss("Swap to your sword!");
                 else if (clock - broke > swapWindow()) miss("Too slow: the shield's coming back");
-                else { long ms = (System.nanoTime() - swapNs) / 1_000_000; point(1); broke = clock - swapWindow(); player.sendActionBar(Component.text("Axe swap: sword hit " + ms + " ms after the axe", NamedTextColor.GREEN)); }
+                else { long ms = (System.nanoTime() - swapNs) / 1_000_000; point(1); broke = clock - swapWindow(); say(Component.text("Axe swap: sword hit " + ms + " ms after the axe", NamedTextColor.GREEN)); }
             }
             case FALLTIME -> { if (player.getInventory().getItemInMainHand().getType() != Material.MACE || fall < 1.5) { miss("Smash it with the mace on the way down"); return; }
                 double up = player.getLocation().getY() - target.getLocation().getY();
-                if (up <= 2.6) { point(1); player.sendActionBar(Component.text(String.format(Locale.ROOT, "Perfect timing: hit at the last moment (%.1f blocks fallen)", fall), NamedTextColor.GREEN)); } else miss(String.format(Locale.ROOT, "Too early: you were still %.1f blocks up", up));
+                if (up <= 2.6) { point(1); say(Component.text(String.format(Locale.ROOT, "Perfect timing: hit at the last moment (%.1f blocks fallen)", fall), NamedTextColor.GREEN)); } else miss(String.format(Locale.ROOT, "Too early: you were still %.1f blocks up", up));
                 dropAt = -1; Bukkit.getScheduler().runTaskLater(plugin, () -> { if (!over) drop(); }, 12); }
             case HEIGHTCTRL -> { if (player.getInventory().getItemInMainHand().getType() != Material.MACE || fall < 1.5) { miss("Smash it with the mace"); return; }
-                if (fall >= bandLow && fall <= bandHigh) { point(1); player.sendActionBar(Component.text(String.format(Locale.ROOT, "%.1f blocks: right in the range", fall), NamedTextColor.GREEN)); } else miss(String.format(Locale.ROOT, "%.1f blocks: aim for %d–%d", fall, bandLow, bandHigh));
+                if (fall >= bandLow && fall <= bandHigh) { point(1); say(Component.text(String.format(Locale.ROOT, "%.1f blocks: right in the range", fall), NamedTextColor.GREEN)); } else miss(String.format(Locale.ROOT, "%.1f blocks: aim for %d–%d", fall, bandLow, bandHigh));
                 Bukkit.getScheduler().runTaskLater(plugin, () -> { if (!over) newBand(); }, 30); }
             case AXECRIT -> { if (!player.getInventory().getItemInMainHand().getType().name().endsWith("_AXE")) miss("Use the axe"); else if (e.isCritical() && charge > 0.84) point(1); else miss(e.isCritical() ? "Too early, let the axe charge" : "Not a crit: hit while falling, without sprinting"); }
             case CRITS -> { if (e.isCritical() && charge > 0.84) point(1); else miss(e.isCritical() ? "Too early, let the sword charge" : "Not a crit: hit while falling, without sprinting"); }
             case TRACK -> { if (charge > 0.84) point(1); else miss("Too early"); }
-            case MACE -> { if (fall > 1.5 && player.getInventory().getItemInMainHand().getType() == Material.MACE) { point((int) Math.round(fall)); player.sendActionBar(Component.text(String.format(Locale.ROOT, "%.1f blocks", fall), NamedTextColor.GREEN)); } else miss("Fall further before you hit"); }
+            case MACE -> { if (fall > 1.5 && player.getInventory().getItemInMainHand().getType() == Material.MACE) { point((int) Math.round(fall)); say(Component.text(String.format(Locale.ROOT, "%.1f blocks", fall), NamedTextColor.GREEN)); } else miss("Fall further before you hit"); }
             default -> {}
         }
     }
+    /** Feedback on the action bar; the status line (score, time, reset) comes back once it has been read. */
+    private int age, lastSay = -100;
+    private void say(Component c) { player.sendActionBar(c); lastSay = age; }
+    /** F (swap hands) resets, except in the totem drills where F is how you re-totem. */
+    boolean usesF() { return mode == Mode.TOTEM || mode == Mode.TOTEMMGMT; }
+    private String resetHint() { return usesF() ? "/leave to stop" : "Reset (F)"; }
+    private void status() {
+        if (age - lastSay < 30 || age % 5 != 0) return; Component c;
+        if (waiting) c = Component.text(mode == Mode.RACE ? "Cross the start line to begin" : "Hit the bot to begin", NamedTextColor.YELLOW).append(Component.text("  |  " + resetHint(), NamedTextColor.GRAY));
+        else if (clock < 0) return;
+        else if (hitToStart()) c = Component.text(mode == Mode.RACE ? "Lunges: " + lunges + " | Swapped: " + swapped : "Streak: " + streak, NamedTextColor.AQUA).append(Component.text("  |  " + resetHint(), NamedTextColor.GRAY));
+        else c = Component.text("Score: " + score, NamedTextColor.GREEN).append(Component.text("  ✕ " + misses, NamedTextColor.RED)).append(Component.text("  |  " + Math.max(0, (DRILL_TICKS - clock + 19) / 20) + "s  |  " + resetHint(), NamedTextColor.GRAY));
+        player.sendActionBar(c);
+    }
+    /** What each difficulty changes, for the difficulty picker. */
+    static String levelInfo(Mode m, int lv) {
+        return switch (m) {
+            case LUNGE_MACE -> new String[]{"The bot spawns one lunge away.", "Two lunges away, with a shield.", "Three lunges away, with a shield."}[lv];
+            case STUN -> new String[]{"5 s to mace after the axe.", "2.5 s to mace after the axe.", "0.5 s: a real stun slam."}[lv];
+            case JUMPRESET -> new String[]{"Within 250 ms of the hit counts.", "Within 180 ms.", "Within 120 ms."}[lv];
+            case AIM -> new String[]{"Big target, close to your crosshair.", "Smaller, spread wider.", "Tiny, anywhere in front of you."}[lv];
+            case TRACK -> new String[]{"Slow strafes.", "Faster strafes, quicker turns.", "Fast, jittery strafes."}[lv];
+            case CRYSTALTIME -> new String[]{"500-800 ms window.", "500-650 ms window.", "500-550 ms: frame perfect."}[lv];
+            case CRYSTALPOP -> new String[]{"The bot stands still.", "It hops every 3 s.", "It hops every 1.5 s."}[lv];
+            case TOTEM, TOTEMMGMT -> new String[]{"Totems in your hotbar.", "Anywhere in your inventory, some junk.", "Anywhere, lots of junk."}[lv];
+            case AXESWAP -> new String[]{"1 s to swap and hit.", "0.7 s.", "0.5 s."}[lv];
+            case DTAP -> new String[]{"2 s to mace after the pop.", "1.5 s.", "1.1 s."}[lv];
+            case WTAP, STAP, STRAFE, BLOCKHIT, COMBO, HITSELECT, SMPCRIT, KBCONTROL, RODCOMBO, WEBTRAP -> new String[]{"The bot is slow and swings rarely.", "Faster bot, quicker swings.", "Fast bot, short warnings."}[lv];
+            default -> new String[]{"More time to react.", "Less time.", "Very little time."}[lv];
+        };
+    }
     private void point(int n) { score += n; player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 0.6f, 1.6f); }
-    private void miss(String why) { misses++; player.sendActionBar(Component.text(why, NamedTextColor.RED)); }
+    private void miss(String why) { misses++; say(Component.text(why, NamedTextColor.RED)); }
     private void armed(EntityDamageByEntityEvent e, Material with, float charge, double fall) {
         boolean axe = with.name().endsWith("_AXE"); if (guard) e.setCancelled(true); // a blocked hit does no knockback and leaves them open to the next one
-        if (guard && axe) { guard(false); broke = clock; flip = 30; target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BREAK, 1, 1); if (mode == Mode.SHIELD) point(1); else player.sendActionBar(Component.text("Shield down. Mace now!", NamedTextColor.YELLOW)); return; }
+        if (guard && axe) { guard(false); broke = clock; flip = 30; target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BREAK, 1, 1); if (mode == Mode.SHIELD) point(1); else say(Component.text("Shield down. Mace now!", NamedTextColor.YELLOW)); return; }
         if (guard) { target.getWorld().playSound(target.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1, 1); miss(mode == Mode.STUN ? "Blocked. Axe first, then mace" : "Shield is up: use the axe"); return; }
         if (mode == Mode.SHIELD) { if (axe) miss("Shield is down: use the sword"); else if (charge > 0.84) point(1); else miss("Too early"); return; }
         if (with != Material.MACE) return; int gap = clock - broke;
         if (fall <= 1.5) miss("Fall further before you hit"); else if (gap > new int[]{20, 10, 5}[level]) miss("Too slow: " + gap * 50 + " ms after the axe");
-        else { point(1); broke = clock - 25; player.sendActionBar(Component.text(String.format(Locale.ROOT, "STUN SLAM  %d ms, %.1f blocks", gap * 50, fall), NamedTextColor.GREEN)); }
+        else { point(1); broke = clock - 25; say(Component.text(String.format(Locale.ROOT, "STUN SLAM  %d ms, %.1f blocks", gap * 50, fall), NamedTextColor.GREEN)); }
     }
     @Override public boolean owns(Entity e) { return e.equals(target); }
     /** Wind charges are free to use here. */
@@ -611,8 +646,15 @@ public final class Training implements Session {
         if (bestStreak > 0) player.sendMessage(Ui.line("Best streak: " + bestStreak, NamedTextColor.AQUA));
         player.sendMessage(Ui.line(mode.title + " (" + LEVELS[level] + ")", NamedTextColor.GOLD).append(Component.text("  Score " + score + (totemTotal > 0 && score > 0 ? String.format(Locale.ROOT, ", average %.2fs", totemTotal / score) : misses > 0 ? ", " + misses + " missed" : ""), NamedTextColor.WHITE))
             .append(Component.text("  Today " + (int) b.day + ", all-time " + (int) b.all, NamedTextColor.GRAY)));
-        if (best > 0) Ui.title(player, Component.text(best == 2 ? "NEW BEST" : "BEST TODAY", NamedTextColor.GOLD), Component.text(score, NamedTextColor.WHITE), 2, 35, 8);
-        close();
+        if (best > 0) { Ui.title(player, Component.text(best == 2 ? "NEW BEST" : "BEST TODAY", NamedTextColor.GOLD), Component.text(score, NamedTextColor.WHITE), 2, 35, 8); player.sendMessage(Component.text("★ Goal reached! " + (best == 2 ? "New personal best!" : "New daily best!"), NamedTextColor.YELLOW)); player.playSound(player, Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.6f, 1.4f); }
+        else Ui.title(player, Component.text(score, NamedTextColor.WHITE), Component.text("Score  ·  best today " + (int) b.day, NamedTextColor.GRAY), 2, 30, 8);
+        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (!over) restart(); }, 40); // stay and go again, like Minemen (Exit or /leave to stop)
+    }
+    /** Back to the start of this drill: same room, new run. */
+    private void restart() {
+        if (over) return; if (streak > 0) endStreak("Reset");
+        score = 0; misses = 0; totemTotal = 0; bestStreak = 0; streak = 0; combo = 0; bestCombo = 0; popped = 0; want = -1; totemWait = 20; ring = null; dropAt = -1; popAt = -1000; airborne = false; inAir = false; lunges = 0; swapped = 0; finished = false; lastBoom = -1000; jumpWait = false; kbAt = -1;
+        cleanup(); setup();
     }
     @Override public boolean damage(Player victim, EntityDamageEvent e, Entity attacker) { return fighter() && attacker != null && attacker.equals(target); } // only the sparring bot can hit you
     @Override public void died(Player p) { player.setHealth(20); }

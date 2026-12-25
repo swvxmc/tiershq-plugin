@@ -444,7 +444,7 @@ public final class TierNationPvP extends JavaPlugin {
                 if (mode == null) { p.sendMessage(Ui.bad("Drills: " + String.join(", ", Arrays.stream(Training.Mode.values()).map(x -> x.name().toLowerCase(Locale.ROOT)).toList()))); break; }
                 int lv = a.length > 1 ? Math.max(0, List.of("easy", "medium", "hard").indexOf(a[1].toLowerCase(Locale.ROOT))) : 0; train(p, mode, lv); }
             case "ffa" -> { if (a.length == 0) { if (!busy(p)) Ui.ffa(this, p); } else { String kit = Kits.find(String.join("", a)); if (kit == null || !Ffa.KITS.contains(kit)) p.sendMessage(Ui.bad("FFA has " + String.join(", ", Ffa.KITS) + ".")); else ffa(p, kit); } }
-            case "bot" -> { if (a.length == 0) { if (!busy(p)) Ui.bot(this, p, 3); break; } int level = Math.max(0, List.of(Bot.LEVELS).stream().map(x -> x.toLowerCase(Locale.ROOT)).toList().indexOf(a.length > 1 ? a[1].toLowerCase(Locale.ROOT) : "easy")); String kit = Kits.find(a[0]); if (kit == null || !Ffa.KITS.contains(kit)) p.sendMessage(Ui.bad("/bot <sword|axe|mace|spear_mace> [easy|medium|hard|expert]")); else bot(p, kit, level, 3); }
+            case "bot" -> { if (a.length == 0) { if (!busy(p)) Ui.bot(this, p, 3); break; } int level = Math.max(0, List.of(Bot.LEVELS).stream().map(x -> x.toLowerCase(Locale.ROOT)).toList().indexOf(a.length > 1 ? a[1].toLowerCase(Locale.ROOT) : "easy")); String kit = Kits.find(a[0]); if (kit == null || !Ffa.KITS.contains(kit)) p.sendMessage(Ui.bad("/bot <sword|axe|mace|spear_mace> [easy|medium|hard|expert|hacker]")); else bot(p, kit, level, 3); }
             case "kits" -> { if (!busy(p)) editor.list(p); }
             case "trims" -> { if (!busy(p)) editor.trims(p, 0, null); }
             case "leave" -> { noRequeue(p); leave(p); }
@@ -576,7 +576,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "animation" -> List.of("placed", "rankup", "demoted");
             case "role" -> n == 1 ? null : roles;
             case "ffa" -> ffa;
-            case "bot" -> n == 1 ? ffa : List.of("easy", "medium", "hard", "expert");
+            case "bot" -> n == 1 ? ffa : List.of("easy", "medium", "hard", "expert", "hacker");
             case "stats", "spectate", "scan", "freeze", "unjail", "skin", "stats2" -> n == 1 ? null : List.of();
             case "jail" -> n == 1 ? null : n == 2 ? List.of("10m", "30m", "1h", "2h", "1d", "7d", "perm") : List.of("cheating", "toxicity", "evading", "testing");
             case "setrank" -> n == 1 ? null : n == 2 ? kits : n == 3 ? java.util.stream.Stream.concat(Elo.RANKS.stream(), java.util.stream.Stream.of("website")).toList() : List.of();

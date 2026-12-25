@@ -68,6 +68,8 @@ public class Checks {
       is(lo<4&&hi>10&&mid>lo&&mid<hi&&im.fit("Sword").rmse()<2.5&&im.trust("Sword")>0.5,"insight model learns tiers ("+String.format("%.1f %.1f %.1f",lo,mid,hi)+")");
       var sf=im.fit("Sword"); is(!Double.isNaN(sf.cv())&&sf.cv()<2.5&&sf.within1()>0.5&&sf.b()>=0.9,"insight model is checked on unseen players ("+String.format("cv %.2f, within one %.0f%%, stretch %.2f, ridge %.2f",sf.cv(),sf.within1()*100,sf.b(),sf.lambda())+")");
       is(Double.isNaN(new InsightModel(null,null).predict("Axe",java.util.Map.of("acc",0.5))),"no model without samples");
+      { double ga=Insight.gameLevel(12,0.8,0.3,1.0,2,6,0), gb=Insight.gameLevel(12,0.8,0.3,1.0,2,-1,0), gc=Insight.gameLevel(3,0.3,0.7,0.0,11,-1,0), gd=Insight.gameLevel(8,0.55,0.45,0.6,8,8,0);
+        is(Math.round(ga)>=6&&Math.round(ga)<=7&&gb<=7.01&&gc>=6&&gc<=11&&Math.round(gd)==8,"insight compares both tiers: LT3 beats HT5 3-0 reads "+Insight.tierFor(ga)+" (untested "+Insight.tierFor(gb)+"), losing 0-3 to LT2 reads "+Insight.tierFor(gc)); }
       // opponent strength: same stats against a stronger opponent should read as a higher tier once the model learns it
       { InsightModel om=new InsightModel(null,null); java.util.Random r2=new java.util.Random(11);
         for(int i=0;i<160;i++){ double t=r2.nextInt(15), o=Math.max(0,Math.min(14,t+r2.nextGaussian()*3)); double edge=(t-o)/14; java.util.Map<String,Double> f=new java.util.HashMap<>(); f.put("trade",Math.max(0,Math.min(1,0.5+edge*1.2+r2.nextGaussian()*0.05))); f.put("acc",Math.max(0,Math.min(1,0.45+edge+r2.nextGaussian()*0.05))); f.put("opp",o/14); om.addLive("Axe",t,f,"p"+(i%40)); }

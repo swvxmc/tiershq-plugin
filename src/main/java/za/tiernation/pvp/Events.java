@@ -103,25 +103,26 @@ final class Events implements Listener {
      * follow-up lands inside the hurt cooldown with no knockback.
      */
     /**
-     * Axes always break a raised shield, as in vanilla. Paper only breaks it when the hit gets past the defender's short
-     * hurt cooldown, so an axe hit right after any other damage (a pearl, a wind charge, your last swing) did nothing.
-     * We check every axe hit on a shield; if Paper didn't break it, we do, straight after the hit.
+     * Axes break a raised shield instantly, the same way the stun slam bot's shield goes down. Vanilla only counts a shield as
+     * blocking a quarter second after it's raised (and Paper only breaks it when the hit gets past the hurt cooldown), so axe hits
+     * on a freshly raised shield went straight through or did nothing. Here: shield up and facing you = the axe hit is blocked and
+     * the shield is disabled on that same hit, no delay, ready for the mace (stun slam).
      */
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void axeOnShield(PrePlayerAttackEntityEvent e) {
-        Player p = e.getPlayer(); if (!(e.getAttacked() instanceof Player v) || !ours(p.getWorld()) || plugin.session(v) == null || !v.isBlocking()) return;
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true) public void axeOnShield(PrePlayerAttackEntityEvent e) {
+        Player p = e.getPlayer(); if (!(e.getAttacked() instanceof Player v) || !ours(p.getWorld()) || plugin.session(v) == null) return;
+        org.bukkit.inventory.ItemStack held = v.getActiveItem(); boolean raised = v.isHandRaised() && held != null && held.getType() != Material.AIR && (held.getType() == Material.SHIELD || held.hasData(io.papermc.paper.datacomponent.DataComponentTypes.BLOCKS_ATTACKS));
+        if (!raised && !v.isBlocking()) return;
         var weapon = p.getInventory().getItemInMainHand().getData(io.papermc.paper.datacomponent.DataComponentTypes.WEAPON);
         float seconds = weapon != null ? weapon.disableBlockingForSeconds() : p.getInventory().getItemInMainHand().getType().name().endsWith("_AXE") ? 5 : 0;
         if (seconds <= 0) return;
-        // Only hits from in front are blocked.
-        org.bukkit.util.Vector look = v.getLocation().getDirection().setY(0), from = p.getLocation().toVector().subtract(v.getLocation().toVector()).setY(0);
+        org.bukkit.util.Vector look = v.getLocation().getDirection().setY(0), from = p.getLocation().toVector().subtract(v.getLocation().toVector()).setY(0); // only hits from in front are blocked
         if (look.lengthSquared() < 1e-6 || from.lengthSquared() < 1e-6 || look.normalize().dot(from.normalize()) < 0) return;
-        Material shield = v.getActiveItem().getType() != Material.AIR ? v.getActiveItem().getType() : Material.SHIELD;
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            if (!v.isOnline() || v.hasCooldown(shield)) return; // Paper already broke it
-            v.setCooldown(shield, Math.round(seconds * 20)); v.clearActiveItem();
-            v.getWorld().playSound(v.getLocation(), Sound.ITEM_SHIELD_BREAK, 1, 0.8f + (float) Math.random() * 0.4f);
-            v.setNoDamageTicks(0); v.setLastDamage(0); // the follow-up lands as a full hit, as below
-        });
+        Material shield = held != null && held.getType() != Material.AIR ? held.getType() : Material.SHIELD;
+        e.setCancelled(true); // the shield takes this hit, like the bot's
+        v.setCooldown(shield, Math.round(seconds * 20)); v.clearActiveItem();
+        v.getWorld().playSound(v.getLocation(), Sound.ITEM_SHIELD_BREAK, 1, 0.8f + (float) Math.random() * 0.4f);
+        v.setNoDamageTicks(0); v.setLastDamage(0); // the follow-up (mace) lands as a full hit
+        p.resetCooldown(); // the axe swing still used its charge
     }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void stun(io.papermc.paper.event.player.PlayerShieldDisableEvent e) {
         Player v = e.getPlayer(); if (!ours(v.getWorld()) || plugin.session(v) == null) return;
@@ -183,7 +184,7 @@ final class Events implements Listener {
     @EventHandler public void punch(PlayerAnimationEvent e) { if (e.getAnimationType() != PlayerAnimationType.ARM_SWING) return; Session s = plugin.session(e.getPlayer()); if (s instanceof Match m) m.punch(e.getPlayer()); else if (s instanceof Training t) t.swing(); }
     @EventHandler public void slotChange(PlayerItemHeldEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t) t.slot(); }
     /** F in a drill: reset. Right-click a floating drill button. */
-    @EventHandler public void resetKey(PlayerSwapHandItemsEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t && t.mode.streak() || plugin.session(e.getPlayer()) instanceof Training t2 && t2.mode == Training.Mode.RACE) { e.setCancelled(true); ((Training) plugin.session(e.getPlayer())).resetKey(); } }
+    @EventHandler public void resetKey(PlayerSwapHandItemsEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t && !t.usesF()) { e.setCancelled(true); t.resetKey(); } }
     @EventHandler(priority = EventPriority.LOW) public void drillButton(PlayerInteractEntityEvent e) { if (e.getRightClicked() instanceof Interaction && plugin.session(e.getPlayer()) instanceof Training t && t.button(e.getPlayer(), e.getRightClicked())) e.setCancelled(true); }
 
     /* ---------- hands and menus ---------- */

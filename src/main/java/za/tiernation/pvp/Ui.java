@@ -177,7 +177,7 @@ final class Ui {
         for (Training.Mode mode : Training.Mode.values()) if (mode.category().equals(cat)) m.put(10 + n % 7 + n++ / 7 * 9, icon(mode.icon, Component.text(mode.title, NamedTextColor.GOLD), mode.about, "", mode.streak() ? "Endless: go for your best streak" : mode == Training.Mode.RACE ? "Run it as often as you like" : "30 second drill", "Click to pick a level"), c -> drill(plugin, p, mode));
         m.put(40, icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> train(plugin, p)); p.openInventory(m.inv);
     }
-    private static final Material[] DYE = {Material.LIME_DYE, Material.YELLOW_DYE, Material.RED_DYE, Material.PURPLE_DYE}; private static final NamedTextColor[] LEVEL = {NamedTextColor.GREEN, NamedTextColor.YELLOW, NamedTextColor.RED, NamedTextColor.LIGHT_PURPLE};
+    private static final Material[] DYE = {Material.LIME_DYE, Material.YELLOW_DYE, Material.RED_DYE, Material.PURPLE_DYE, Material.BLACK_DYE}; private static final NamedTextColor[] LEVEL = {NamedTextColor.GREEN, NamedTextColor.YELLOW, NamedTextColor.RED, NamedTextColor.LIGHT_PURPLE, NamedTextColor.DARK_PURPLE};
     static void drill(TierNationPvP plugin, Player p, Training.Mode mode) {
         Menu m = new Menu(mode.title, 3); m.put(4, icon(mode.icon, Component.text(mode.title, NamedTextColor.GOLD), mode.about), null);
         for (int level = 0; level < 3; level++) {
@@ -190,7 +190,7 @@ final class Ui {
         Menu m = new Menu("Bot fights", 6);
         for (int row = 0; row < Ffa.KITS.size(); row++) {
             String kit = Ffa.KITS.get(row); m.put(row * 9 + 1, icon(Kits.MODES.get(kit).icon(), Component.text(kit, NamedTextColor.GOLD)), null);
-            for (int level = 0; level < 4; level++) { int lv = level; m.put(row * 9 + 3 + level, icon(DYE[level], Component.text(Bot.LEVELS[level], LEVEL[level]), kit + ", first to " + rounds, "Click to fight"), c -> plugin.bot(p, kit, lv, rounds)); }
+            for (int level = 0; level < Bot.LEVELS.length; level++) { int lv = level; m.put(row * 9 + 3 + level, icon(DYE[level], Component.text(Bot.LEVELS[level] + " Bot", LEVEL[level]), "Plays like: " + Bot.PLAYS_LIKE[level], kit + ", first to " + rounds, "Click to fight"), c -> plugin.bot(p, kit, lv, rounds)); }
         }
         int[] quick = {1, 3, 5, 10, 25}; for (int i = 0; i < quick.length; i++) { int q = quick[i]; m.put(47 + i, icon(Material.CLOCK, Component.text("First to " + q, q == rounds ? NamedTextColor.GREEN : NamedTextColor.GOLD)), c -> bot(plugin, p, q)); }
         p.openInventory(m.inv);

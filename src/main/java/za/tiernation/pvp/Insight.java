@@ -167,9 +167,28 @@ final class Insight implements Listener {
         return Math.max(0, Math.min(Elo.RANKS.size() - 1, plain * (1 - trust) + fit * trust));
     }
     /** The opponent's tier as a rank index: their tested website tier first, else their placed ranked rank, else -1. */
-    private int knownIndex(Player p, String kit, Profiles.Rating r) {
+    private int knownIndex(Player p, String kit, Profiles.Rating r) { return knownIndex(p, kit, r, true); }
+    /** insight: also fall back on Insight's own estimate once it has 3+ games (used for the opponent, not for yourself). */
+    private int knownIndex(Player p, String kit, Profiles.Rating r, boolean insight) {
         var t = plugin.tiers(p); String w = t == null ? null : t.tiers().get(kit); if (w != null && Elo.RANKS.contains(w)) return Elo.RANKS.indexOf(w);
-        return r.counted() >= Elo.PLACEMENTS ? Elo.RANKS.indexOf(Elo.rank(r.elo)) : -1;
+        if (r.counted() >= Elo.PLACEMENTS) return Elo.RANKS.indexOf(Elo.rank(r.elo));
+        return insight && r.insightGames >= 3 && r.insight >= 0 ? (int) Math.round(r.insight) : -1;
+    }
+    /**
+     * What one game says about a player's level (rank index), comparing both players' tiers like a tier test does.
+     * Against an opponent of known tier, the result can only prove so much: crushing someone shows you're above them, not how far,
+     * so it reads as at most 4 sub-tiers above them (an LT3 who beats an HT5 3-0 plays like an LT3/MT3, not an LT1), and a heavy loss
+     * at most 4 below. perf: the skill-based reading; myScore/theirScore: both players' skill scores (0..1); share: rounds won (0..1);
+     * opp/self: the opponent's and your own known tier (-1 = unknown); trust: how much the learned model (which knows opponent strength) is trusted.
+     */
+    static double gameLevel(double perf, double myScore, double theirScore, double share, int opp, int self, double trust) {
+        double level = perf;
+        if (opp >= 0) {
+            double edge = Math.max(-4, Math.min(4, (share - 0.5) * 4 + (myScore - theirScore) * 5)), vs = Math.max(0, Math.min(14, opp + edge)), wOpp = 0.8 - 0.4 * Math.max(0, Math.min(1, trust));
+            level = Math.max(opp - 5, Math.min(opp + 5, wOpp * vs + (1 - wOpp) * perf));
+        }
+        if (self >= 0) level = 0.65 * level + 0.35 * self; // one game never outweighs a tier you've already proven
+        return Math.max(0, Math.min(Elo.RANKS.size() - 1, level));
     }
     static String tierFor(double index) { return Elo.RANKS.get((int) Math.round(Math.max(0, Math.min(Elo.RANKS.size() - 1, index)))); }
     static int eloFor(double index) { String r = tierFor(index); int i = Elo.RANKS.indexOf(r); return i == 0 ? Elo.START : Elo.floor(r) + 30; }
@@ -191,9 +210,9 @@ final class Insight implements Listener {
             Player p = players[i]; var r = plugin.rating(p, kit); var o = plugin.rating(players[1 - i], kit); double mine = perf[i];
             lastPerf.put(p.getUniqueId() + "|" + kit, perf[i]);
             // Like a tier test: the score against someone of a known tier says the most. Winning 4-2 against a tier is worth a step up (as bridge tests work), a close loss keeps you near it.
-            int known = opp[i];
-            if (known >= 0) { double share = rounds[i] / (double) total, theirs = known + Math.max(-3, Math.min(3, (share - 0.5) * 6)) + (perf[i] - perf[1 - i]) / 8; mine = 0.55 * mine + 0.45 * Math.max(0, Math.min(14, theirs)); }
-            double w = r.insightGames < 5 ? 0.5 : 0.25; r.insight = r.insight < 0 ? mine : r.insight * (1 - w) + mine * w; r.insightGames++;
+            int self = knownIndex(p, kit, r, false);
+            mine = gameLevel(perf[i], sc[i], sc[1 - i], rounds[i] / (double) total, opp[i], self, model.trust(kit));
+            double w = r.insightGames < 5 ? 0.5 : 0.25; if (r.insight < 0) r.insight = self >= 0 ? self : mine; r.insight = r.insight * (1 - w) + mine * w; r.insightGames++;
             if (r.insightStats == null) r.insightStats = new HashMap<>();
             for (var e : grades.get(i).entrySet()) if (!e.getKey().equals("opp")) r.insightStats.merge(e.getKey(), e.getValue(), (old, now) -> old * (1 - w) + now * w);
             p.sendMessage(report(kit, grades.get(i), r.insight, r.insightGames, mine));

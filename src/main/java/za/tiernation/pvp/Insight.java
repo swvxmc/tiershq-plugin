@@ -64,6 +64,8 @@ final class Insight implements Listener {
     private final Map<String, List<double[]>> samples = new HashMap<>(); private final File file;
     /** The learned model: tested players' games here plus fights measured from YouTube videos (see insight-trainer/). */
     final InsightModel model;
+    /** The second teacher: every fair 1v1, tested players or not, teaching which skills win fights. */
+    final DuelModel duels;
     /** What each player's last graded game looked like (rank index), per gamemode, and the note shown after ranked. */
     private final Map<String, Double> lastPerf = new HashMap<>();
 
@@ -73,7 +75,8 @@ final class Insight implements Listener {
         for (String kit : y.getKeys(false)) { List<double[]> l = new ArrayList<>(); for (String s : y.getStringList(kit)) { String[] a = s.split(":"); try { l.add(new double[]{Double.parseDouble(a[0]), Double.parseDouble(a[1])}); } catch (RuntimeException ignored) {} } samples.put(kit, l); }
         Bukkit.getScheduler().runTaskTimer(plugin, this::tick, 20, 1);
         model = new InsightModel(new File(plugin.getDataFolder(), "insight-samples.json").toPath(), plugin.getResource("insight/video-samples.json"));
-        plugin.getLogger().info("Insight model: " + model.liveCount(null) + " tested games, " + model.videoCount(null) + " video fights");
+        duels = new DuelModel(new File(plugin.getDataFolder(), "insight-duels.json").toPath());
+        plugin.getLogger().info("Insight model: " + model.liveCount(null) + " tested games, " + model.videoCount(null) + " video fights, " + duels.count(null) + " matches");
     }
     /** This game's level (rank index) for the player, or NaN if the game wasn't graded. */
     double lastPerf(UUID id, String kit) { return lastPerf.getOrDefault(id + "|" + kit, Double.NaN); }
@@ -215,6 +218,23 @@ final class Insight implements Listener {
     static String tierFor(double index) { return Elo.RANKS.get((int) Math.round(Math.max(0, Math.min(Elo.RANKS.size() - 1, index)))); }
     static int eloFor(double index) { String r = tierFor(index); int i = Elo.RANKS.indexOf(r); return i == 0 ? Elo.BOTTOM : Elo.floor(r) + 30; }
 
+    /**
+     * Turns the match model's "how well did this game go" (z) into a tier, using tested players' games as the ruler:
+     * a straight line tier = a + b·z through every tested game, all gamemodes pooled. Null until there are 6+ tested games
+     * across 2+ different tiers and the line makes sense (better play = higher tier). [a, b, players]
+     */
+    double[] scale() {
+        List<double[]> pts = new ArrayList<>(); Set<String> who = new HashSet<>();
+        for (var s : model.liveSamples()) { var df = duels.fit(s.kit); if (df == null) continue; pts.add(new double[]{df.z(s.f), s.tier}); if (s.who != null) who.add(s.who); }
+        if (pts.size() < 6 || pts.stream().mapToLong(p -> Math.round(p[1])).distinct().count() < 2) return null;
+        double mx = pts.stream().mapToDouble(p -> p[0]).average().orElse(0), my = pts.stream().mapToDouble(p -> p[1]).average().orElse(0), sxy = 0, sxx = 0;
+        for (double[] p : pts) { sxy += (p[0] - mx) * (p[1] - my); sxx += (p[0] - mx) * (p[0] - mx); }
+        if (sxx < 1e-6) return null; double b = sxy / sxx; if (b < 0.3) return null;
+        return new double[]{my - b * mx, Math.min(b, 4), who.size()};
+    }
+    /** Enough real data for Insight to steer Elo: the tested-player model is ready, or the match model is reliable and 3+ tested players set its scale. */
+    boolean ready(String kit) { if (model.ready(kit)) return true; double[] s = scale(); return duels.trust(kit) >= 0.5 && s != null && s[2] >= 3; }
+
     /** A 1v1 just ended: grade both players, learn from tested ones, update everyone's estimate for this kit. */
     void finish(Player[] players, int[] rounds, String kit) {
         Fight[] f = {live.remove(players[0].getUniqueId()), live.remove(players[1].getUniqueId())};
@@ -223,6 +243,13 @@ final class Insight implements Listener {
         int[] opp = new int[2]; for (int i = 0; i < 2; i++) opp[i] = knownIndex(players[1 - i], kit, plugin.rating(players[1 - i], kit)); // how strong each player's opponent is known to be
         double[][] anchor = new double[2][]; for (int i = 0; i < 2; i++) anchor[i] = anchor(players[1 - i], kit, plugin.rating(players[1 - i], kit)); // and how sure we are of it
         for (int i = 0; i < 2; i++) { var g = grade(f[i], rounds[i] / (double) total); if (opp[i] >= 0) g.put("opp", opp[i] / 14.0); grades.add(g); sc[i] = score(g, kit); perf[i] = judge(kit, g, sc[i]); }
+        // learn from every fair match (who played better, and with which skills), tested players or not
+        duels.add(new DuelModel.Duel(kit, players[0].getUniqueId().toString(), players[1].getUniqueId().toString(), grades.get(0), grades.get(1), rounds[0] / (double) total, total, System.currentTimeMillis()));
+        DuelModel.Fit df = duels.fit(kit); double dt = duels.trust(kit); double[] ruler = df == null ? null : scale(); boolean scaled = ruler != null && dt > 0;
+        if (scaled) for (int i = 0; i < 2; i++) { double lvl = Math.max(0, Math.min(14, ruler[0] + ruler[1] * df.z(grades.get(i)))); perf[i] = perf[i] * (1 - dt) + lvl * dt; }
+        double gap = sc[0] - sc[1]; // who outplayed whom: the hand-made score, then more and more the match model's learned judgement
+        if (df != null && dt > 0) gap = gap * (1 - dt) + (df.winChance(grades.get(0), grades.get(1)) - 0.5) * 0.6 * dt;
+        double[] outplay = {sc[1] + gap, sc[0] - gap}; double trustAll = Math.max(model.trust(kit), scaled ? dt : 0);
         boolean learned = false;
         for (int i = 0; i < 2; i++) { // study real gameplay: a tested player's game is a calibration sample
             int known = testedIndex(players[i], kit, plugin.rating(players[i], kit)); // tested website tier, or a tier staff gave with /setrank (tier tests)
@@ -233,7 +260,7 @@ final class Insight implements Listener {
             Player p = players[i]; var r = plugin.rating(p, kit); var o = plugin.rating(players[1 - i], kit); double mine = perf[i];
             // Like a tier test: the score against someone of a known tier says the most. Winning 4-2 against a tier is worth a step up (as bridge tests work), a close loss keeps you near it.
             int self = testedIndex(p, kit, r);
-            mine = gameLevel(perf[i], sc[i], sc[1 - i], rounds[i] / (double) total, anchor[i][0], anchor[i][1], self, model.trust(kit));
+            mine = gameLevel(perf[i], outplay[i], sc[1 - i], rounds[i] / (double) total, anchor[i][0], anchor[i][1], self, trustAll);
             lastPerf.put(p.getUniqueId() + "|" + kit, mine); // what ranked uses: the reading against this opponent
             double w = r.insightGames < 5 ? 0.5 : 0.25; if (r.insight < 0) r.insight = self >= 0 ? self : mine; r.insight = r.insight * (1 - w) + mine * w; r.insightGames++;
             if (r.insightStats == null) r.insightStats = new HashMap<>();
@@ -281,6 +308,9 @@ final class Insight implements Listener {
     }
     /** /insight accuracy [kit]: how close Insight's estimates are to tested players' real tiers. */
     void accuracy(org.bukkit.command.CommandSender viewer, String kit) {
+        for (String k : kit == null ? Kits.MODES.keySet() : Set.of(kit)) { var df = duels.fit(k); int n = duels.count(k); if (n == 0) continue;
+            viewer.sendMessage(Component.text(" Matches " + k + ": learned from " + n + (df == null ? " (needs " + DuelModel.MIN_DUELS + " to start)" : String.format(Locale.ROOT, ", picks the better player %.0f%% of the time on unseen matches, trust %d%%", df.acc() * 100, Math.round(duels.trust(k) * 100))), NamedTextColor.DARK_AQUA)); }
+        double[] ruler = scale(); viewer.sendMessage(Component.text(ruler == null ? " Tier scale: needs 6+ tested games across 2+ tiers" : String.format(Locale.ROOT, " Tier scale set by %d tested players", (int) ruler[2]), NamedTextColor.DARK_AQUA));
         List<Check> all = checks(kit, 3);
         viewer.sendMessage(Component.text("Insight accuracy" + (kit == null ? "" : " · " + kit) + " (tested players with 3+ graded games)", NamedTextColor.AQUA));
         if (all.isEmpty()) { viewer.sendMessage(Component.text(" No tested players have 3+ graded games yet. Get some tested players to play ranked or casual 1v1s.", NamedTextColor.GRAY)); return; }

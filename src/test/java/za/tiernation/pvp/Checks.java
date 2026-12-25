@@ -74,6 +74,15 @@ public class Checks {
         is(Math.round(ga)>=6&&Math.round(ga)<=7&&gb<=7.01&&gc>=6&&gc<=11&&Math.round(gd)>=8&&Math.round(gd)<=9,"insight compares both tiers: LT3 beats HT5 3-0 reads "+Insight.tierFor(ga)+" (untested "+Insight.tierFor(gb)+"), losing 0-3 to LT2 reads "+Insight.tierFor(gc)); }
       { double gu=Insight.gameLevel(12,0.85,0.25,1.0,-1,-1,0), ge=Insight.gameLevel(12,0.85,0.25,1.0,Insight.UNKNOWN_OPP,2,-1,0);
         is(gu<=5.01&&ge<=5.01&&gu>=3,"winning 3-0 against an unknown player reads at most HT4, not tier 2 ("+Insight.tierFor(gu)+")"); }
+      { // the match model: in fake matches, better accuracy and combos win; it should learn that from results alone, and not from noise
+        java.util.Random dmR=new java.util.Random(3); java.util.List<DuelModel.Duel> ds=new java.util.ArrayList<>();
+        for(int n=0;n<300;n++){ java.util.Map<String,Double> fa=new java.util.HashMap<>(), fb=new java.util.HashMap<>(); for(String k:DuelModel.SKILLS){fa.put(k,dmR.nextDouble());fb.put(k,dmR.nextDouble());}
+          double edge=2.5*(fa.get("acc")-fb.get("acc"))+1.5*(fa.get("combo")-fb.get("combo")); double dmP=1/(1+Math.exp(-edge)); int won=0; for(int dmI=0;dmI<5;dmI++) if(dmR.nextDouble()<dmP) won++;
+          ds.add(new DuelModel.Duel("Sword","a"+n,"b"+n,fa,fb,won/5.0,5,n)); }
+        DuelModel.Fit df=DuelModel.solve(ds); int ia=DuelModel.SKILLS.indexOf("acc"), ic=DuelModel.SKILLS.indexOf("combo"), ip=DuelModel.SKILLS.indexOf("pot");
+        is(df!=null&&df.acc()>0.62&&df.w()[ia]>df.w()[ip]+0.5&&df.w()[ic]>Math.abs(df.w()[ip]),"match model learns which skills win: picks the better player "+(df==null?"-":Math.round(df.acc()*100)+"%")+" of the time");
+        java.util.List<DuelModel.Duel> noise=new java.util.ArrayList<>(); for(var d:ds) noise.add(new DuelModel.Duel("Sword",d.a,d.b,d.fa,d.fb,dmR.nextInt(6)/5.0,5,0));
+        DuelModel.Fit nf=DuelModel.solve(noise); is(nf!=null&&nf.acc()<0.62,"match model doesn't trust random results ("+(nf==null?"-":Math.round(nf.acc()*100)+"%")+")"); }
       // opponent strength: same stats against a stronger opponent should read as a higher tier once the model learns it
       { InsightModel om=new InsightModel(null,null); java.util.Random r2=new java.util.Random(11);
         for(int i=0;i<160;i++){ double t=r2.nextInt(15), o=Math.max(0,Math.min(14,t+r2.nextGaussian()*3)); double edge=(t-o)/14; java.util.Map<String,Double> f=new java.util.HashMap<>(); f.put("trade",Math.max(0,Math.min(1,0.5+edge*1.2+r2.nextGaussian()*0.05))); f.put("acc",Math.max(0,Math.min(1,0.45+edge+r2.nextGaussian()*0.05))); f.put("opp",o/14); om.addLive("Axe",t,f,"p"+(i%40)); }

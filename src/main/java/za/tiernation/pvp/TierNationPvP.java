@@ -351,14 +351,14 @@ public final class TierNationPvP extends JavaPlugin {
     private int scaled(Player p, String kit, int before, int change, boolean won) {
         double perf = insight.lastPerf(p.getUniqueId(), kit); if (Double.isNaN(perf)) return change;
         double m = Elo.performance(perf, Elo.RANKS.indexOf(Elo.rank(before)), won);
-        if (!insight.model.ready(kit)) m = 1 + (m - 1) / 3; // until Insight has learned from 5+ tested players here, it nudges Elo (about ±10%) instead of steering it
+        if (!insight.ready(kit)) m = 1 + (m - 1) / 3; // until Insight has learned from 5+ tested players here, it nudges Elo (about ±10%) instead of steering it
         int out = (int) Math.round(change * m); out = won ? Math.max(1, out) : Math.min(-1, out);
         int pct = (int) Math.round((m - 1) * 100); perfNote.put(p.getUniqueId(), "played like " + Insight.tierFor(perf) + (pct == 0 ? "" : ", " + (won ? (pct > 0 ? "+" : "") + pct + "% Elo" : (pct > 0 ? pct + "% less lost" : -pct + "% more lost"))));
         return out;
     }
     private void calibrate(Player p, Profiles.Rating r, int before, String kit) {
         if (r.insight < 0 || r.insightGames == 0 || r.placed) return;
-        boolean ready = insight.model.ready(kit); double say = ready ? 0.6 : 0.25; // results decide placements; Insight only gets a big say once it has learned from tested players
+        boolean ready = insight.ready(kit); double say = ready ? 0.6 : 0.25; // results decide placements; Insight only gets a big say once it has learned from tested players
         if (r.counted() == Elo.PLACEMENTS) { int target = Insight.eloFor(r.insight); r.elo = (int) Math.round(say * target + (1 - say) * r.elo);
             p.sendMessage(Ui.line("Placements done! From your results and how you fight, you're placed at ", NamedTextColor.AQUA).append(Ui.tierTag(Elo.rank(r.elo))).append(Component.text(" in " + kit + ".", NamedTextColor.AQUA))); return; }
         // after placements: if your long-run Insight level is 3+ tiers away from your rank, results that move you towards it count 25% more

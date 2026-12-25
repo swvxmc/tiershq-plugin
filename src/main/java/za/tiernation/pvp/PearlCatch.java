@@ -13,13 +13,18 @@ import org.bukkit.util.Vector;
  * same tick (or within MIN_GAP ticks) never counts: that was an insta catch onto yourself. The pearl must also be MIN_DISTANCE out.
  */
 final class PearlCatch {
-    static final int MIN_GAP = 3, WINDOW = 14; // ticks between the pearl and the wind charge: a same-tick (or 1-2 tick) double click is an insta catch onto yourself, so it never counts
-    static final double MIN_DISTANCE = 2.0, MAX_UP = 0.65; // the pearl must be this far from your eyes when it is caught (was 4 from your feet: a pearl thrown up while you rise stays right above you, so those catches were refused); after it you rise a little, hang, then fall
+    static final int MIN_GAP = 3, AIR_GAP = 1, WINDOW = 14; // ticks between the pearl and the wind charge: a same-tick (or 1-2 tick) double click is an insta catch onto yourself, so it never counts
+    static final double MIN_DISTANCE = 3.0, AIR_DISTANCE = 2.0, MAX_UP = 0.65; // the pearl must be this far from your eyes when it is caught (was 4 from your feet: a pearl thrown up while you rise stays right above you, so those catches were refused); after it you rise a little, hang, then fall
     static final double SAME_LINE = Math.toRadians(45); // diagonal catches: you re-aim at the pearl as it rises, so the second throw can point a bit higher
     static final double CATCH_R = 1.5, STEER = Math.toRadians(5), STEER_CONE = Math.toRadians(30); // a diagonal pearl drops under the charge's straight line: bend a little more so they still meet
-    private record Thrown(EnderPearl pearl, Vector aim, long tick) {}
+    /**
+     * air: thrown while airborne (rising off a wind charge). Up there the catch is the rising pearl-catch tech: both thrown 1-2 ticks
+     * apart and caught 2-3 blocks above you, so it needs only AIR_GAP ticks and AIR_DISTANCE. From the ground a double click like
+     * that is an insta catch onto yourself (a free boost), so there it takes MIN_GAP ticks and MIN_DISTANCE.
+     */
+    private record Thrown(EnderPearl pearl, Vector aim, long tick, boolean air) {}
     private final TierNationPvP plugin; private final Map<UUID, Thrown> pearls = new HashMap<>(); private long now;
-    private record Chase(Player player, EnderPearl pearl) {}
+    private record Chase(Player player, EnderPearl pearl, double minDistance) {}
     /** wind charge -> the pearl it's chasing: vanilla bursts a charge the moment it touches the pearl, before our per-tick check sees it */
     private final Map<UUID, Chase> chasing = new HashMap<>();
     PearlCatch(TierNationPvP plugin) { this.plugin = plugin; Bukkit.getScheduler().runTaskTimer(plugin, () -> now++, 1, 1); }
@@ -27,16 +32,16 @@ final class PearlCatch {
     /** Did this player throw a pearl in the last WINDOW ticks (so a wind charge now is a pearl catch, not a reset)? */
     boolean recentPearl(Player p) { Thrown t = pearls.get(p.getUniqueId()); return t != null && t.pearl.isValid() && now - t.tick <= WINDOW; }
     void launched(Player p, Projectile thrown) {
-        if (thrown instanceof EnderPearl pearl) { pearls.put(p.getUniqueId(), new Thrown(pearl, p.getEyeLocation().getDirection(), now)); return; }
+        if (thrown instanceof EnderPearl pearl) { pearls.put(p.getUniqueId(), new Thrown(pearl, p.getEyeLocation().getDirection(), now, !p.isOnGround())); return; }
         if (!(thrown instanceof WindCharge charge)) return;
-        Thrown t = pearls.get(p.getUniqueId()); if (t == null || !t.pearl.isValid() || now - t.tick < MIN_GAP || now - t.tick > WINDOW) return;
+        Thrown t = pearls.get(p.getUniqueId()); if (t == null || !t.pearl.isValid() || now - t.tick < (t.air ? AIR_GAP : MIN_GAP) || now - t.tick > WINDOW) return;
         if (p.getEyeLocation().getDirection().angle(t.aim) > SAME_LINE) return;
         pearls.remove(p.getUniqueId()); // one catch per pearl
         EnderPearl pearl = t.pearl;
         // Minemen wind charge reset: a wind charge fired down in the air stalls you (see Events.windThrown), so a pearl thrown down
         // just before it is not caught onto: no teleport down.
         Session session = plugin.session(p); boolean reset = t.aim.getY() < -0.85 && p.getEyeLocation().getDirection().getY() < -0.85 && session != null && Boolean.TRUE.equals(session.windResets());
-        chasing.put(charge.getUniqueId(), new Chase(p, pearl));
+        double minD = t.air ? AIR_DISTANCE : MIN_DISTANCE; chasing.put(charge.getUniqueId(), new Chase(p, pearl, minD));
         new BukkitRunnable() {
             int life = 0; Vector lastCharge = charge.getLocation().toVector(), lastPearl = pearl.getLocation().toVector();
             @Override public void run() {
@@ -48,7 +53,7 @@ final class PearlCatch {
                 lastCharge = nowCharge; lastPearl = nowPearl;
                 Vector gap = nowPearl.clone().subtract(nowCharge); double d = gap.length();
                 if (reset) { cancel(); return; } // pearl + wind charge straight down in a resets match: that's the reset (the wind charge stalls you), never a catch down onto the pearl
-                if (!reset && closest <= CATCH_R && pearl.getLocation().distance(p.getEyeLocation()) >= MIN_DISTANCE) {
+                if (!reset && closest <= CATCH_R && pearl.getLocation().distance(p.getEyeLocation()) >= minD) {
                     doCatch(p, pearl, charge);
                     cancel(); return;
                 }
@@ -89,7 +94,7 @@ final class PearlCatch {
         EnderPearl pearl = c.pearl(); Player p = c.player();
         if (!pearl.isValid() || !p.isOnline()) { chasing.remove(charge.getUniqueId()); return false; }
         boolean onIt = pearl.equals(hitEntity) || (where != null && where.getWorld() == pearl.getWorld() && where.distance(pearl.getLocation()) <= CATCH_R + 0.6);
-        if (!onIt || pearl.getLocation().distance(p.getEyeLocation()) < MIN_DISTANCE) { chasing.remove(charge.getUniqueId()); return false; }
+        if (!onIt || pearl.getLocation().distance(p.getEyeLocation()) < c.minDistance()) { chasing.remove(charge.getUniqueId()); return false; }
         doCatch(p, pearl, charge); return true;
     }
 }

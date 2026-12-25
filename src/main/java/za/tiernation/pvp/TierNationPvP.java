@@ -498,6 +498,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "restart" -> { if (!p.hasPermission("tiernation.admin")) p.sendMessage(Ui.bad("Only admins can do that.")); else restart(); }
             case "fly" -> { if (!staffUp(p)) { p.sendMessage(Ui.bad("/fly is for Staff and above.")); break; } if (session(p) != null) { p.sendMessage(Ui.bad("You can only fly in spawn.")); break; } var s = settings(p); s.fly = !s.fly; profiles.touch(); applySettings(p); if (s.fly) p.setFlying(true); p.sendMessage(Ui.line(s.fly ? "Flying on. /fly again to stop." : "Flying off.", s.fly ? NamedTextColor.GREEN : NamedTextColor.YELLOW)); }
             case "usage" -> { p.sendMessage(Ui.line(usage(), NamedTextColor.AQUA)); p.sendMessage(Ui.line(doctor.report(), NamedTextColor.AQUA)); }
+            case "credits" -> { p.sendMessage(Ui.line(SpawnData.CREDIT, NamedTextColor.GOLD)); p.sendMessage(Ui.line("TiersHQ plugin and bot: made for TiersHQ", NamedTextColor.GRAY)); }
             case "ping" -> { Player who = a.length > 0 ? Bukkit.getPlayerExact(a[0]) : p; if (who == null) p.sendMessage(Ui.bad("Nobody online called " + a[0] + ".")); else doctor.show(p, who); }
             case "duel" -> duel(p, a);
             case "accept" -> accept(p, a);

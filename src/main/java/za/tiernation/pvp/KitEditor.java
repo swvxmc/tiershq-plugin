@@ -105,7 +105,7 @@ final class KitEditor {
     }
     /** Editing a kit takes you into the kit shop in spawn (unless you're already in there). */
     private void toKits(Player p) {
-        if (!SpawnData.present()) return; Location at = new Location(plugin.arenas.lobby().getWorld(), SpawnData.KITS_X, ArenaWorld.FLOOR + SpawnData.KITS_Y, SpawnData.KITS_Z, SpawnData.KITS_YAW, 10);
+        if (!SpawnData.present() || !SpawnData.KIT_ROOM) return; Location at = new Location(plugin.arenas.lobby().getWorld(), SpawnData.KITS_X, ArenaWorld.FLOOR + SpawnData.KITS_Y, SpawnData.KITS_Z, SpawnData.KITS_YAW, 10);
         if (p.getWorld() == at.getWorld() && p.getLocation().distanceSquared(at) < 7 * 7) return;
         p.setFallDistance(0); p.teleport(at); p.playSound(p, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 1.4f);
     }

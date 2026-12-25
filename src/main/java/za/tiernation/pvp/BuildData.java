@@ -26,6 +26,7 @@ final class BuildData {
             palette = pal; grid = g;
         } catch (Exception e) { grid = null; }
     }
+    int bottom() { return present() ? y0 : ArenaShape.MIN_Y; }
     int top() { return present() ? y0 + ny - 1 : ArenaShape.MAX_Y; }
     /** Furthest any block is from the middle, sideways. */
     int reach() { return present() ? Math.max(Math.max(Math.abs(x0), Math.abs(x0 + nx - 1)), Math.max(Math.abs(z0), Math.abs(z0 + nz - 1))) : 0; }

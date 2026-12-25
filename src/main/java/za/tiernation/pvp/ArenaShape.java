@@ -58,7 +58,7 @@ public final class ArenaShape {
 
     /** Block name at a local position, or null for air. */
     public static String block(Theme t, int x, int y, int z) {
-        if (t == Theme.LOBBY && SpawnData.present()) return y < MIN_Y ? null : SpawnData.at(x, y, z); // a hand-built spawn replaces the generated one
+        if (t == Theme.LOBBY && SpawnData.present()) return SpawnData.at(x, y, z); // its own bounds (it reaches below MIN_Y) // a hand-built spawn replaces the generated one
         boolean built = t == Theme.ROYAL && BuildData.ROYAL.present();
         if (y < MIN_Y || y > (built ? BuildData.ROYAL.top() : MAX_Y)) return null;
         int r = radius(t);

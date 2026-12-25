@@ -32,14 +32,15 @@ final class Lobby {
     }
     /** The hand-built spawn: hosts round the plaza facing spawn, a title over the centrepiece, a label over each portal. */
     private void custom() {
-        play = host(-10, 1, 20, "Play", "Ranked and casual", NamedTextColor.RED, Material.NETHERITE_SPEAR, "NETHERITE");
-        train = host(11, 1, 20, "Training", "Drills with scores", NamedTextColor.GREEN, Material.DIAMOND_SWORD, "DIAMOND");
-        bots = host(-5, 1, 25, "Bot Fights", "Four levels, four gamemodes", NamedTextColor.DARK_GREEN, Material.NETHERITE_AXE, "IRON");
-        boards = host(6, 1, 25, "Leaderboards", "Top players in every gamemode", NamedTextColor.GOLD, Material.GOLDEN_HELMET, "GOLDEN");
-        text(SpawnData.TITLE_X, SpawnData.TITLE_Y, SpawnData.TITLE_Z, 2.4f, Component.text("Tiers", NamedTextColor.WHITE, TextDecoration.BOLD).append(Component.text("HQ", TextColor.color(0xFF3B3B), TextDecoration.BOLD)).append(Component.text("\n" + Kits.MODES.size() + " gamemodes, ranked and casual", NamedTextColor.WHITE).decoration(TextDecoration.BOLD, false)));
-        for (int i = 0; i < SpawnData.PORTALS.length; i++) { double px = SpawnData.PORTALS[i][0], pz = SpawnData.PORTALS[i][1], dx = 0.5 - px, dz = 48 - pz, n = Math.hypot(dx, dz); // in front of the portal, towards the middle of the portal plaza
+        int[][] h = SpawnData.HOSTS;
+        play = host(h[0][0], h[0][1], h[0][2], "Play", "Ranked and casual", NamedTextColor.RED, Material.NETHERITE_SPEAR, "NETHERITE");
+        train = host(h[1][0], h[1][1], h[1][2], "Training", "Drills with scores", NamedTextColor.GREEN, Material.DIAMOND_SWORD, "DIAMOND");
+        bots = host(h[2][0], h[2][1], h[2][2], "Bot Fights", "Four levels, four gamemodes", NamedTextColor.DARK_GREEN, Material.NETHERITE_AXE, "IRON");
+        boards = host(h[3][0], h[3][1], h[3][2], "Leaderboards", "Top players in every gamemode", NamedTextColor.GOLD, Material.GOLDEN_HELMET, "GOLDEN");
+        text(SpawnData.TITLE_X, SpawnData.TITLE_Y, SpawnData.TITLE_Z, 2.4f, Component.text("Tiers", NamedTextColor.WHITE, TextDecoration.BOLD).append(Component.text("HQ", TextColor.color(0xFF3B3B), TextDecoration.BOLD)).append(Component.text("\n" + Kits.MODES.size() + " gamemodes, ranked and casual", NamedTextColor.WHITE).decoration(TextDecoration.BOLD, false)).append(Component.text("\n" + SpawnData.CREDIT, NamedTextColor.GRAY).decoration(TextDecoration.BOLD, false)));
+        for (int i = 0; i < SpawnData.PORTALS.length; i++) { double px = SpawnData.PORTALS[i][0], pz = SpawnData.PORTALS[i][1], dx = SpawnData.PLAZA_X - px, dz = SpawnData.PLAZA_Z - pz, n = Math.hypot(dx, dz); // in front of the portal, towards the middle of the portal plaza
             text(px + dx / n * 3.5, 5.2, pz + dz / n * 3.5, 1.6f, Component.text(SpawnData.PORTAL_NAMES[i], TextColor.fromHexString(SpawnData.PORTAL_COLOURS[i]), TextDecoration.BOLD).append(Component.text("\nWalk in", NamedTextColor.GRAY).decoration(TextDecoration.BOLD, false))); }
-        left = text(-15.5, 4.2, 27, 1.1f, Component.empty()); right = text(16.5, 4.2, 27, 1.1f, Component.empty()); boards();
+        double[][] b = SpawnData.BOARDS; left = text(b[0][0], b[0][1], b[0][2], 1.1f, Component.empty()); right = text(b[1][0], b[1][1], b[1][2], 1.1f, Component.empty()); boards();
     }
     private Mannequin host(int x, int y, int z, String name, String about, TextColor color, Material held, String armor) {
         Mannequin m = host(x, z, name, about, color, held, armor);

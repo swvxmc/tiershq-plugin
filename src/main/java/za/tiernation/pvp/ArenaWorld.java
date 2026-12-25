@@ -16,7 +16,7 @@ public final class ArenaWorld {
     private final BitSet used = new BitSet(); private final Random random = new Random();
 
     /** Raise this whenever the shapes change, so old saved chunks are never mixed with new maps. */
-    private static final int MAPS = 22; // 21: deep layered ground under every arena; 22: 200 arenas
+    private static final int MAPS = 23; // 23: PvPHQ Christmas spawn // 21: deep layered ground under every arena; 22: 200 arenas
 
     public ArenaWorld(String name) {
         world = new WorldCreator(name + "_v" + MAPS).generator(new Generator()).generateStructures(false).createWorld();
@@ -174,7 +174,7 @@ public final class ArenaWorld {
             Theme theme = theme(slot); int ox = chunkX * 16 - centreX(slot), oz = chunkZ * 16 - centreZ(slot), r = theme == Theme.STADIUM ? ArenaShape.STADIUM_OUTER : ArenaShape.radius(theme) + 4;
             if (Math.abs(ox + 8) > r + 8 || Math.abs(oz + 8) > r + 8) return;
             int top = theme == Theme.LOBBY ? Math.max(ArenaShape.MAX_Y, SpawnData.top()) : theme == Theme.ROYAL ? Math.max(ArenaShape.MAX_Y, BuildData.ROYAL.top()) : ArenaShape.MAX_Y;
-            for (int bx = 0; bx < 16; bx++) for (int bz = 0; bz < 16; bz++) for (int y = ArenaShape.MIN_Y; y <= top; y++) {
+            for (int bx = 0; bx < 16; bx++) for (int bz = 0; bz < 16; bz++) for (int y = theme == Theme.LOBBY ? Math.min(ArenaShape.MIN_Y, SpawnData.bottom()) : ArenaShape.MIN_Y; y <= top; y++) {
                 String name = ArenaShape.block(theme, ox + bx, y, oz + bz);
                 if (name == null) continue;
                 if (name.indexOf('[') >= 0) data.setBlock(bx, FLOOR + y, bz, states.computeIfAbsent(name, n -> Bukkit.createBlockData("minecraft:" + n.toLowerCase(java.util.Locale.ROOT))));

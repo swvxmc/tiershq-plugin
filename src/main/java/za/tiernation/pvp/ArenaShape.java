@@ -55,14 +55,21 @@ public final class ArenaShape {
     public static boolean isPod(Theme t, int x, int y, int z) { return t.ordinal() < Theme.RANKED_COUNT && !gated(t) && pod(t, x, y, z) != null; }
     /** Maps where you start behind a gate in the wall instead of in a drop room (the real Castle Court: a room behind each side wall). */
     public static boolean gated(Theme t) { return switch (t) { case CASTLE, MUSHROOM, GRASSLAND -> built(t) != null; default -> false; }; }
-    /** x of the gate (its field-side face) on each side: -1 west, 1 east. The MCTiers maps are centred half a block off, so their east side is one block nearer. */
-    public static int gateX(Theme t, int side) { int w = t == Theme.CASTLE ? 63 : 146; return side < 0 ? -w : t == Theme.CASTLE ? w : w - 1; }
-    /** x where you stand in the gate room on each side (5 blocks behind the gate). */
-    public static int roomX(Theme t, int side) { return gateX(t, side) + side * 5; }
-    /** The gate openings on gated maps: x of the opening (either side), its z from GATE_Z0 to GATE_Z1 and y from GATE_Y0 to GATE_Y1. */
-    public static final int GATE_Z0 = -2, GATE_Z1 = 2, GATE_Y0 = 2, GATE_Y1 = 6;
-    /** Where you stand in the gate room, facing the gate: x (either side, as a block), y of your feet. */
-    public static final int GATE_ROOM_Y = 2;
+    /**
+     * A start gate: its field-side face (x, west and east), the opening (z0..z1, y0..y1, relative to the floor), how far behind the face
+     * you stand (at roomZ, feet at y0), and whether stepping out launches you (the tower doors of the MCTiers maps are high up the wall).
+     */
+    public record Gate(int west, int east, int z0, int z1, int y0, int y1, int back, int roomZ, boolean launch) {
+        public int face(int side) { return side < 0 ? west : east; }
+        public int room(int side) { return face(side) + side * back; }
+        /** Towards the field from this side's gate. */
+        public int out(int side) { return -side; }
+    }
+    /** Castle Court: the rooms behind the middle of the side walls. The MCTiers maps: rooms inside the west and east towers (their east side is one block nearer: those maps are centred half a block off). */
+    static final Gate CASTLE_GATE = new Gate(-63, 63, -2, 2, 2, 6, 5, 0, false), TOWER_GATE = new Gate(-133, 132, -60, -58, 18, 22, 4, -59, true);
+    public static Gate gate(Theme t) { return t == Theme.CASTLE ? CASTLE_GATE : TOWER_GATE; }
+    public static int gateX(Theme t, int side) { return gate(t).face(side); }
+    public static int roomX(Theme t, int side) { return gate(t).room(side); }
 
     /** The packed build that replaces this map's generated one, if any. */
     static BuildData built(Theme t) { BuildData b = switch (t) { case ROYAL -> BuildData.ROYAL; case HQ -> BuildData.HQ; case CASTLE -> BuildData.CASTLE; case MUSHROOM -> BuildData.MUSHROOM; case GRASSLAND -> BuildData.GRASS; default -> null; }; return b != null && b.present() ? b : null; }

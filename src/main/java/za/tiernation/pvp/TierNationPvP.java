@@ -305,10 +305,15 @@ public final class TierNationPvP extends JavaPlugin {
         return true;
     }
     private boolean busy(Player p) { if (session(p) == null) return false; p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); return true; }
-    void ffa(Player p, String kit) {
-        if (busy(p)) return; Ffa f = ffas.get(kit);
-        if (f == null || !running.contains(f)) { ArenaShape.Theme want = kit.endsWith("Mace") ? ArenaShape.Theme.HQ : kit.equals("Crystal") ? ArenaShape.Theme.MUSHROOM : null; var arena = arenas.take(false, want, kit); if (arena == null && want != null) arena = arenas.take(false, null, kit); // Mace and Spear Mace FFA are on HQ Stadium
-            if (arena == null) { p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment.")); return; } f = new Ffa(this, arena, kit); ffas.put(kit, f); running.add(f); }
+    /** The FFA map a gamemode uses unless you pick: HQ Stadium for Mace and Spear Mace, the Mushroom Arena for Crystal. */
+    static ArenaShape.Theme ffaMap(String kit) { return kit.endsWith("Mace") ? ArenaShape.Theme.HQ : kit.equals("Crystal") ? ArenaShape.Theme.MUSHROOM : null; }
+    /** Maps you can pick for this gamemode's FFA (more than one: the menu asks). */
+    static List<ArenaShape.Theme> ffaMaps(String kit) { return kit.endsWith("Mace") ? List.of(ArenaShape.Theme.HQ, ArenaShape.Theme.MUSHROOM) : List.of(); }
+    void ffa(Player p, String kit) { ffa(p, kit, ffaMap(kit)); }
+    void ffa(Player p, String kit, ArenaShape.Theme map) {
+        if (busy(p)) return; String key = kit + "|" + map; Ffa f = ffas.get(key);
+        if (f == null || !running.contains(f)) { var arena = arenas.take(false, map, kit); if (arena == null && map != null) arena = arenas.take(false, null, kit); // one FFA per gamemode and map
+            if (arena == null) { p.sendMessage(Ui.bad("All arenas are busy. Try again in a moment.")); return; } f = new Ffa(this, arena, kit); ffas.put(key, f); running.add(f); }
         queue.leave(p.getUniqueId()); p.closeInventory(); sessions.put(p.getUniqueId(), f); applySettings(p); f.add(p);
     }
     void bot(Player p, String kit, int level, int toWin) {

@@ -199,8 +199,16 @@ final class Ui {
     static void ffa(TierNationPvP plugin, Player p) {
         Menu m = new Menu("Free for All", 3); int slot = 10;
         for (String kit : Ffa.ARENAS) { var s = plugin.profiles.of(p.getUniqueId(), p.getName()).ffa.get(kit); int in = 0; for (Player o : Bukkit.getOnlinePlayers()) if (plugin.session(o) instanceof Ffa f && f.kit().equals(kit)) in++;
-            m.put(slot, icon(Kits.MODES.get(kit).icon(), Component.text(kit, NamedTextColor.GOLD), "Playing now: " + in, "", "Kills " + (s == null ? 0 : s.kills) + ", deaths " + (s == null ? 0 : s.deaths), "Best streak " + (s == null ? 0 : s.best), "", "Click to join"), c -> plugin.ffa(p, kit)); slot += 2; }
+            m.put(slot, icon(Kits.MODES.get(kit).icon(), Component.text(kit, NamedTextColor.GOLD), "Playing now: " + in, "", "Kills " + (s == null ? 0 : s.kills) + ", deaths " + (s == null ? 0 : s.deaths), "Best streak " + (s == null ? 0 : s.best), "", TierNationPvP.ffaMaps(kit).isEmpty() ? "Click to join" : "Click to pick a map"), c -> { if (TierNationPvP.ffaMaps(kit).isEmpty()) plugin.ffa(p, kit); else ffaMaps(plugin, p, kit); }); slot += 2; }
         m.put(22, icon(Material.BOOK, Component.text("Kit editor", NamedTextColor.AQUA), "Click to edit your kits"), c -> plugin.editor.list(p)); p.openInventory(m.inv);
+    }
+
+    /** Pick which map to play this gamemode's FFA on. */
+    static void ffaMaps(TierNationPvP plugin, Player p, String kit) {
+        Menu m = new Menu(kit + " FFA", 3); var maps = TierNationPvP.ffaMaps(kit); int slot = maps.size() == 2 ? 11 : 10;
+        for (var map : maps) { int in = 0; for (Player o : Bukkit.getOnlinePlayers()) if (plugin.session(o) instanceof Ffa f && f.kit().equals(kit) && f.arena().theme == map) in++;
+            m.put(slot, icon(MAPS.getOrDefault(map, Material.GRASS_BLOCK), Component.text(map.title, NamedTextColor.GOLD), "Playing now: " + in, "", map == TierNationPvP.ffaMap(kit) ? "The main " + kit + " FFA" : "", "Click to join"), c -> plugin.ffa(p, kit, map)); slot += maps.size() == 2 ? 4 : 2; }
+        m.put(22, icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> ffa(plugin, p)); p.openInventory(m.inv);
     }
 
     /* ---------- settings ---------- */

@@ -24,7 +24,7 @@ public class Checks {
     is(Elo.after(1000,1000,true,10)==1012&&Elo.after(1000,1000,false,10)==988,"even match moves 12");
     is(Elo.after(1000,1000,true,0)==1024,"placements count double"); is(Elo.after(1900,1000,true,10)==1901,"a win always gains"); is(Elo.after(100,1500,false,10)==100,"floor");
     is(Elo.after(1000,1600,true,10)>Elo.after(1000,1200,true,10),"upsets pay more");
-    for(int i=1;i<10;i++) is(Elo.seed(Elo.TIERS.get(i-1))>Elo.seed(Elo.TIERS.get(i)),"seed order"); is(Elo.seed(null)==1000&&Elo.rank(1000).equals("LT5"),"no tier"); for(String t:Elo.TIERS) is(Elo.rank(Elo.seed(t)).equals(t),"a "+t+" starts as "+t);
+    for(int i=1;i<10;i++) is(Elo.seed(Elo.TIERS.get(i-1))>Elo.seed(Elo.TIERS.get(i)),"seed order"); is(Elo.seed(null)==Elo.START&&Elo.rank(Elo.START).equals("LT4")&&Elo.rank(Elo.BOTTOM).equals("LT5"),"no tier: new players start at LT4"); for(String t:Elo.TIERS) is(Elo.rank(Elo.seed(t)).equals(t),"a "+t+" starts as "+t);
     { var seen=new java.util.ArrayList<String>(); for(int e=100;e<3000;e++){String k=Elo.rank(e); if(seen.isEmpty()||!seen.get(seen.size()-1).equals(k))seen.add(k);} is(seen.equals(Elo.RANKS)&&seen.size()==15,"all 15 ranks in order"); }
     // Matchmaking
     UUID p=UUID.randomUUID(),q=UUID.randomUUID(),r=UUID.randomUUID(),s=UUID.randomUUID(); Matchmaker m=new Matchmaker();
@@ -71,7 +71,7 @@ public class Checks {
       is(HidePasswords.secret("Bob issued server command: /login hunter2")&&HidePasswords.secret("Bob issued server command: /L hunter2")&&HidePasswords.secret("Bob issued server command: /register a a")&&HidePasswords.secret("Bob issued server command: /reg a a")&&HidePasswords.secret("Bob issued server command: /changepassword a b")&&HidePasswords.secret("Bob issued server command: /tiernationpvp:login x"),"password commands are kept out of the log");
       is(!HidePasswords.secret("Bob issued server command: /leave")&&!HidePasswords.secret("Bob issued server command: /lobby")&&!HidePasswords.secret("Bob issued server command: /restart")&&!HidePasswords.secret("Bob joined the game"),"other commands still show in the log");
       { double ga=Insight.gameLevel(12,0.8,0.3,1.0,2,6,0), gb=Insight.gameLevel(12,0.8,0.3,1.0,2,-1,0), gc=Insight.gameLevel(3,0.3,0.7,0.0,11,-1,0), gd=Insight.gameLevel(8,0.55,0.45,0.6,8,8,0);
-        is(Math.round(ga)>=6&&Math.round(ga)<=7&&gb<=7.01&&gc>=6&&gc<=11&&Math.round(gd)==8,"insight compares both tiers: LT3 beats HT5 3-0 reads "+Insight.tierFor(ga)+" (untested "+Insight.tierFor(gb)+"), losing 0-3 to LT2 reads "+Insight.tierFor(gc)); }
+        is(Math.round(ga)>=6&&Math.round(ga)<=7&&gb<=7.01&&gc>=6&&gc<=11&&Math.round(gd)>=8&&Math.round(gd)<=9,"insight compares both tiers: LT3 beats HT5 3-0 reads "+Insight.tierFor(ga)+" (untested "+Insight.tierFor(gb)+"), losing 0-3 to LT2 reads "+Insight.tierFor(gc)); }
       { double gu=Insight.gameLevel(12,0.85,0.25,1.0,-1,-1,0), ge=Insight.gameLevel(12,0.85,0.25,1.0,Insight.UNKNOWN_OPP,2,-1,0);
         is(gu<=5.01&&ge<=5.01&&gu>=3,"winning 3-0 against an unknown player reads at most HT4, not tier 2 ("+Insight.tierFor(gu)+")"); }
       // opponent strength: same stats against a stronger opponent should read as a higher tier once the model learns it

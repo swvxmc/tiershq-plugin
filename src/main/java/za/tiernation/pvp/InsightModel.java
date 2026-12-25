@@ -57,6 +57,8 @@ final class InsightModel {
     }
     private static List<Sample> clean(List<Sample> l) { List<Sample> out = new ArrayList<>(); for (Sample s : l) if (s != null && s.kit != null && s.f != null && s.tier >= 0 && s.tier <= 14 && s.weight > 0) out.add(s); return out; }
 
+    /** Enough real data to let Insight move Elo much: 20+ tested games from 5+ different players in this gamemode. */
+    boolean ready(String kit) { var l = live.stream().filter(s -> kit == null || s.kit.equals(kit)).toList(); return l.size() >= 20 && l.stream().map(s -> s.who).filter(java.util.Objects::nonNull).distinct().count() >= 5; }
     int liveCount(String kit) { return (int) live.stream().filter(s -> kit == null || s.kit.equals(kit)).count(); }
     int videoCount(String kit) { return (int) video.stream().filter(s -> kit == null || s.kit.equals(kit)).count(); }
     Fit fit(String kit) { return fits.get(kit); }

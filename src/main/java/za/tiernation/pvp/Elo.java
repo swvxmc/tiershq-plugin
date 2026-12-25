@@ -4,7 +4,7 @@ import java.util.List;
 
 /** Rating maths. No Bukkit here, so it can be tested on its own. */
 public final class Elo {
-    public static final int START = 1000, FLOOR = 100, PLACEMENTS = 5; // placement games before your rank shows (Insight places you)
+    public static final int START = 1190, BOTTOM = 1010, FLOOR = 100, PLACEMENTS = 5; // START: new players begin at LT4, the middle of the server, not at the bottom; BOTTOM: an LT5 rating
     /** The tested tiers on the website. It has no mid tiers. */
     public static final List<String> TIERS = List.of("HT1", "LT1", "HT2", "LT2", "HT3", "LT3", "HT4", "LT4", "HT5", "LT5");
     private static final int[] SEED = {1850, 1730, 1670, 1550, 1490, 1370, 1310, 1190, 1130, 1010};

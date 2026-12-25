@@ -9,7 +9,7 @@ import java.util.*;
 
 /** Ratings, records and drill bests, plus the list of members whose website tier is shown. */
 public final class Profiles {
-    public static final class Rating { public int elo = Elo.START, wins, losses, streak; /** Insight: the tier your play looks like (rank index, -1 = not graded yet) */ public double insight = -1; public int insightGames; public Map<String, Double> insightStats; /** set by staff with /setrank: counts as placed */ public boolean placed; public int played() { return wins + losses; } /** games for placement purposes */ public int counted() { return placed ? Math.max(played(), Elo.PLACEMENTS + 1) : played(); } }
+    public static final class Rating { public int elo = Elo.START, wins, losses, streak; /** Insight: the tier your play looks like (rank index, -1 = not graded yet) */ public double insight = -1; public int insightGames; public Map<String, Double> insightStats; /** set by staff with /setrank: counts as placed */ public boolean placed; /** the tier staff gave with /setrank (e.g. after a tier test), or null */ public String staffTier; public int played() { return wins + losses; } /** games for placement purposes */ public int counted() { return placed ? Math.max(played(), Elo.PLACEMENTS + 1) : played(); } }
     public static final class Best { public double all, day; public String on = ""; }
     public static final class Profile { public String name = "?"; public Map<String, Rating> ratings = new HashMap<>(); public Map<String, Best> drills = new HashMap<>(); public Settings settings = new Settings();
         public String role; public String nick; public String skin; /** achievements unlocked (ids) */ public Set<String> achievements = new HashSet<>(); /** skin picture you last wore (textures.minecraft.net), for the website */ public String tex; /** jail: until this time (ms), -1 for good, 0 not jailed */ public long jailUntil; public String jailReason; /** kits a tier test was offered for */ public Set<String> tests = new HashSet<>(); /** armour piece to "pattern:material" */ public Map<String, String> trims = new HashMap<>(); /** trims: one set for every kit, or each kit its own (kitTrims, falling back to trims) */ /** automute */ public long muteUntil; public int muteOffenses; public boolean trimsPerKit; public Map<String, Map<String, String>> kitTrims = new HashMap<>(); /** kit to: which kit slot sits in each inventory slot, -1 for none */ public Map<String, int[]> layouts = new HashMap<>(); public Map<String, Ffa> ffa = new HashMap<>(); public Set<UUID> friends = new LinkedHashSet<>();
@@ -32,7 +32,7 @@ public final class Profiles {
     public Profile of(UUID id, String name) { Profile p = data.players.computeIfAbsent(id, k -> new Profile()); if (name != null && !name.equals(p.name) && !name.equals(p.nick)) { p.name = name; dirty = true; } return p; }
     public Rating rating(UUID id, String name, String kit, String siteTier) {
         Rating r = of(id, name).ratings.computeIfAbsent(kit, k -> new Rating());
-        if (r.played() == 0) r.elo = Elo.seed(siteTier); // the website tier only decides where you start
+        if (r.played() == 0 && !r.placed) r.elo = Elo.seed(siteTier); // the website tier only decides where you start
         return r;
     }
     public UUID find(String name) { return data.players.entrySet().stream().filter(e -> e.getValue().name.equalsIgnoreCase(name)).map(Map.Entry::getKey).findFirst().orElse(null); }

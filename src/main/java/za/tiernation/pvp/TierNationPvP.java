@@ -350,16 +350,19 @@ public final class TierNationPvP extends JavaPlugin {
     final Map<UUID, String> perfNote = new HashMap<>();
     private int scaled(Player p, String kit, int before, int change, boolean won) {
         double perf = insight.lastPerf(p.getUniqueId(), kit); if (Double.isNaN(perf)) return change;
-        double m = Elo.performance(perf, Elo.RANKS.indexOf(Elo.rank(before)), won); int out = (int) Math.round(change * m); out = won ? Math.max(1, out) : Math.min(-1, out);
+        double m = Elo.performance(perf, Elo.RANKS.indexOf(Elo.rank(before)), won);
+        if (!insight.model.ready(kit)) m = 1 + (m - 1) / 3; // until Insight has learned from 5+ tested players here, it nudges Elo (about ±10%) instead of steering it
+        int out = (int) Math.round(change * m); out = won ? Math.max(1, out) : Math.min(-1, out);
         int pct = (int) Math.round((m - 1) * 100); perfNote.put(p.getUniqueId(), "played like " + Insight.tierFor(perf) + (pct == 0 ? "" : ", " + (won ? (pct > 0 ? "+" : "") + pct + "% Elo" : (pct > 0 ? pct + "% less lost" : -pct + "% more lost"))));
         return out;
     }
     private void calibrate(Player p, Profiles.Rating r, int before, String kit) {
         if (r.insight < 0 || r.insightGames == 0 || r.placed) return;
-        if (r.counted() == Elo.PLACEMENTS) { int target = Insight.eloFor(r.insight); r.elo = (int) Math.round(0.75 * target + 0.25 * r.elo); // placements: Insight decides most of where you start
-            p.sendMessage(Ui.line("Placements done! From how you fight, Insight placed you at ", NamedTextColor.AQUA).append(Ui.tierTag(Elo.rank(r.elo))).append(Component.text(" in " + kit + ".", NamedTextColor.AQUA))); return; }
+        boolean ready = insight.model.ready(kit); double say = ready ? 0.6 : 0.25; // results decide placements; Insight only gets a big say once it has learned from tested players
+        if (r.counted() == Elo.PLACEMENTS) { int target = Insight.eloFor(r.insight); r.elo = (int) Math.round(say * target + (1 - say) * r.elo);
+            p.sendMessage(Ui.line("Placements done! From your results and how you fight, you're placed at ", NamedTextColor.AQUA).append(Ui.tierTag(Elo.rank(r.elo))).append(Component.text(" in " + kit + ".", NamedTextColor.AQUA))); return; }
         // after placements: if your long-run Insight level is 3+ tiers away from your rank, results that move you towards it count 25% more
-        if (r.counted() > Elo.PLACEMENTS && r.insightGames >= 8) { double off = r.insight - Elo.RANKS.indexOf(Elo.rank(r.elo)); int change = r.elo - before;
+        if (ready && r.counted() > Elo.PLACEMENTS && r.insightGames >= 8) { double off = r.insight - Elo.RANKS.indexOf(Elo.rank(r.elo)); int change = r.elo - before;
             if (off >= 3 && change > 0 || off <= -3 && change < 0) r.elo = Math.max(Elo.FLOOR, before + (int) Math.round(change * 1.25)); }
     }
     private final Map<UUID, List<Runnable>> waiting = new HashMap<>();
@@ -440,7 +443,7 @@ public final class TierNationPvP extends JavaPlugin {
                 String name = on != null ? auth.realName(on) : profiles.of(id, null).name;
                 if (to.equals("WEBSITE")) { var e = on != null ? tiers(on) : feed.named(name); to = e == null ? null : e.tiers().get(kit); if (to == null) { sender.sendMessage(Ui.bad(name + " has no " + kit + " tier on the website.")); return true; } }
                 if (!Elo.RANKS.contains(to)) { sender.sendMessage(Ui.bad("Tier must be one of " + String.join(", ", Elo.RANKS) + " or website.")); return true; }
-                var r = profiles.rating(id, name, kit, null); r.elo = to.equals("LT5") ? Elo.START : Elo.floor(to) + 20; r.placed = true; profiles.touch(); save(false);
+                var r = profiles.rating(id, name, kit, null); r.elo = to.equals("LT5") ? Elo.BOTTOM : Elo.floor(to) + 20; r.placed = true; r.staffTier = to; profiles.touch(); save(false);
                 if (on != null) { tag(on); on.sendMessage(Ui.line("Your ranked " + kit + " rank is now " + to + " (" + r.elo + " Elo).", NamedTextColor.GREEN)); }
                 sender.sendMessage(Ui.line(name + "'s ranked " + kit + " rank is now " + to + " (" + r.elo + " Elo, placements done).", NamedTextColor.GREEN)); return true; }
             case "topbar" -> {

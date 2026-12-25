@@ -88,6 +88,19 @@ final class InsightModel {
     /** How much to believe the model over Insight's hand-made scale: 0..0.9, growing with (weighted) samples and shrinking with cross-validated error. */
     double trust(String kit) { Fit f = fits.containsKey(kit) ? fits.get(kit) : fits.get("*"); if (f == null) return 0; double own = fits.containsKey(kit) ? 1 : 0.5; return own * Math.min(0.9, f.n() / 50.0) * Math.max(0.25, Math.min(1, 1.25 - f.error() / 5)); }
     Fit solve(String kit) { return solve(live, video, kit); }
+    /**
+     * {tier, trust} for a fight by this player, from a model that never saw this player's own games. Otherwise a player whose games
+     * taught it (a tested or /setrank tier) would just be told the tier they were labelled with, instead of being judged.
+     */
+    synchronized double[] judgeWithout(String kit, Map<String, Double> grade, String who) {
+        boolean seen = who != null && live.stream().anyMatch(s -> who.equals(s.who));
+        if (!seen) { double p = predict(kit, grade); return new double[]{p, Double.isNaN(p) ? 0 : trust(kit)}; }
+        List<Sample> rest = live.stream().filter(s -> !who.equals(s.who)).toList();
+        Fit own = solve(rest, video, kit), any = own != null ? own : solve(rest, video, null);
+        if (any == null) return new double[]{Double.NaN, 0};
+        double t = (own != null ? 1 : 0.5) * Math.min(0.9, any.n() / 50.0) * Math.max(0.25, Math.min(1, 1.25 - any.error() / 5));
+        return new double[]{any.predict(grade), t};
+    }
 
     /**
      * Ridge regression for one gamemode (null = all), tuned and checked by grouped cross-validation: every player (or video)

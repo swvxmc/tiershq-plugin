@@ -229,6 +229,13 @@ final class Events implements Listener {
     @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST) public void eyesDrag(org.bukkit.event.inventory.InventoryDragEvent e) { if (e.getWhoClicked() instanceof Player p && eyes(p)) e.setCancelled(true); }
     @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST) public void eyesEat(org.bukkit.event.player.PlayerItemConsumeEvent e) { if (eyes(e.getPlayer())) e.setCancelled(true); }
     @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST) public void eyesHit(org.bukkit.event.entity.EntityDamageByEntityEvent e) { if (e.getDamager() instanceof Player p && eyes(p) || e.getEntity() instanceof Player v && eyes(v)) e.setCancelled(true); }
+    /** A wind charge that flies straight into the pearl it's chasing (or bursts right beside it) is a pearl catch, not a burst. */
+    @EventHandler(priority = org.bukkit.event.EventPriority.LOW, ignoreCancelled = true) public void pearlCaught(org.bukkit.event.entity.ProjectileHitEvent e) {
+        if (e.getEntity() instanceof EnderPearl pearl && e.getHitEntity() instanceof WindCharge wc) { if (plugin.catcher.hit(wc, pearl, pearl.getLocation())) e.setCancelled(true); return; } // the pearl ran into the charge: same thing
+        if (!(e.getEntity() instanceof WindCharge c)) return;
+        Location where = e.getHitBlock() != null ? c.getLocation() : e.getHitEntity() != null ? e.getHitEntity().getLocation() : c.getLocation();
+        if (plugin.catcher.hit(c, e.getHitEntity(), where)) e.setCancelled(true);
+    }
     @EventHandler(priority = org.bukkit.event.EventPriority.LOWEST) public void eyesPassThrough(org.bukkit.event.entity.ProjectileHitEvent e) { if (e.getHitEntity() instanceof Player v && eyes(v)) e.setCancelled(true); }
     @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true) public void eyesSwing(org.bukkit.event.player.PlayerAnimationEvent e) {
         Match m = plugin.watching(e.getPlayer()) == null && plugin.session(e.getPlayer()) instanceof Match x ? x : null; if (m == null || m.pov.isEmpty()) return;

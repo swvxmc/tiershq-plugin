@@ -82,9 +82,11 @@ final class Insight implements Listener {
     /** This game's level (rank index) for the player, or NaN if the game wasn't graded. */
     double lastPerf(UUID id, String kit) { return lastPerf.getOrDefault(id + "|" + kit, Double.NaN); }
     /** Insight's judgement of one fight: the hand-made scale, blended with the learned model as it earns trust. */
-    double judge(String kit, Map<String, Double> grade, double handScore) {
-        double hand = index(kit, handScore), learned = model.predict(kit, grade);
-        if (Double.isNaN(learned)) return hand; double t = model.trust(kit); return hand * (1 - t) + learned * t;
+    double judge(String kit, Map<String, Double> grade, double handScore) { return judge(kit, grade, handScore, null); }
+    /** As above, but the learned model never judges a player with what it learned from that same player's games. */
+    double judge(String kit, Map<String, Double> grade, double handScore, String who) {
+        double hand = index(kit, handScore); double[] lt = model.judgeWithout(kit, grade, who);
+        if (Double.isNaN(lt[0])) return hand; return hand * (1 - lt[1]) + lt[0] * lt[1];
     }
     private void save() { var y = new YamlConfiguration(); for (var e : samples.entrySet()) y.set(e.getKey(), e.getValue().stream().map(d -> String.format(Locale.ROOT, "%.4f:%.0f", d[0], d[1])).toList()); try { y.save(file); } catch (java.io.IOException e) { plugin.getLogger().warning("Could not save insight calibration: " + e); } }
 
@@ -224,7 +226,7 @@ final class Insight implements Listener {
         // mostly show how weak the opponent was.
         double t = Math.max(0, Math.min(1, trust)), wOpp = cap >= 4 ? 1 - 0.4 * t : 1 - 0.25 * t;
         double room = cap >= 4 ? cap + 1 : cap, level = Math.max(opp - room, Math.min(opp + room, wOpp * vs + (1 - wOpp) * perf));
-        if (self >= 0) level = 0.75 * level + 0.25 * self; // one game never outweighs a tier you were tested at
+        if (self >= 0) level = 0.85 * level + 0.15 * self; // a tier you were tested at on the website steadies one game a little (a /setrank tier never does: you get judged)
         return Math.max(0, Math.min(Elo.RANKS.size() - 1, level));
     }
     static String tierFor(double index) { return Elo.RANKS.get((int) Math.round(Math.max(0, Math.min(Elo.RANKS.size() - 1, index)))); }
@@ -254,7 +256,7 @@ final class Insight implements Listener {
         int total = Math.max(1, rounds[0] + rounds[1]); double[] sc = new double[2], perf = new double[2]; List<Map<String, Double>> grades = new ArrayList<>();
         int[] opp = new int[2]; for (int i = 0; i < 2; i++) opp[i] = knownIndex(players[1 - i], kit, plugin.rating(players[1 - i], kit)); // how strong each player's opponent is known to be
         double[][] anchor = new double[2][]; for (int i = 0; i < 2; i++) anchor[i] = anchor(players[1 - i], kit, plugin.rating(players[1 - i], kit)); // and how sure we are of it
-        for (int i = 0; i < 2; i++) { var g = grade(f[i], rounds[i] / (double) total); if (opp[i] >= 0) g.put("opp", opp[i] / 14.0); grades.add(g); sc[i] = score(g, kit); perf[i] = judge(kit, g, sc[i]); }
+        for (int i = 0; i < 2; i++) { var g = grade(f[i], rounds[i] / (double) total); if (opp[i] >= 0) g.put("opp", opp[i] / 14.0); grades.add(g); sc[i] = score(g, kit); perf[i] = judge(kit, g, sc[i], players[i].getUniqueId().toString()); }
         // learn from every fair match (who played better, and with which skills), tested players or not
         duels.add(new DuelModel.Duel(kit, players[0].getUniqueId().toString(), players[1].getUniqueId().toString(), grades.get(0), grades.get(1), rounds[0] / (double) total, total, System.currentTimeMillis()));
         DuelModel.Fit df = duels.fit(kit); double dt = duels.trust(kit); double[] ruler = df == null ? null : scale(); boolean scaled = ruler != null && dt > 0;
@@ -271,7 +273,7 @@ final class Insight implements Listener {
         for (int i = 0; i < 2; i++) {
             Player p = players[i]; var r = plugin.rating(p, kit); var o = plugin.rating(players[1 - i], kit); double mine = perf[i];
             // Like a tier test: the score against someone of a known tier says the most. Winning 4-2 against a tier is worth a step up (as bridge tests work), a close loss keeps you near it.
-            int self = testedIndex(p, kit, r);
+            var site = plugin.tiers(p); String st = site == null ? null : site.tiers().get(kit); int self = st != null && Elo.RANKS.contains(st) ? Elo.RANKS.indexOf(st) : -1; // website tier only
             mine = gameLevel(perf[i], outplay[i], sc[1 - i], rounds[i] / (double) total, anchor[i][0], anchor[i][1], self, trustAll);
             lastPerf.put(p.getUniqueId() + "|" + kit, mine); // what ranked uses: the reading against this opponent
             double w = r.insightGames < 5 ? 0.5 : 0.25; if (r.insight < 0) r.insight = self >= 0 ? self : mine; r.insight = r.insight * (1 - w) + mine * w; r.insightGames++;

@@ -16,8 +16,6 @@ final class PearlCatch {
     static final int MIN_GAP = 0, WINDOW = 14; // ticks between the pearl and the wind charge: same-tick double clicks count
     static final double MIN_DISTANCE = 4, MAX_UP = 0.65; // the pearl must be this far from you when it is caught; after it you rise a little, hang, then fall
     static final double SAME_LINE = Math.toRadians(35); // wider than the old 28: aim now matters through the flight instead
-    /** Upward speed after a wind charge reset: about the hop of a vanilla burst under your feet. */
-    static final double RESET_UP = 0.62;
     static final double CATCH_R = 1.2, STEER = Math.toRadians(3), STEER_CONE = Math.toRadians(20);
     private record Thrown(EnderPearl pearl, Vector aim, long tick) {}
     private final TierNationPvP plugin; private final Map<UUID, Thrown> pearls = new HashMap<>(); private long now;
@@ -32,7 +30,7 @@ final class PearlCatch {
         EnderPearl pearl = t.pearl;
         // Minemen wind charge reset: pearl and wind charge both thrown (near) straight down. The charge bursts on your pearl right under
         // you instead of catching onto it: the pearl is used up (no teleport), your fall stops dead with no fall damage, and you pop up a little.
-        Session session = plugin.session(p); boolean reset = t.aim.getY() < -0.85 && p.getEyeLocation().getDirection().getY() < -0.85 && session != null && !Boolean.FALSE.equals(session.windResets());
+        Session session = plugin.session(p); boolean reset = t.aim.getY() < -0.85 && p.getEyeLocation().getDirection().getY() < -0.85 && session != null && Boolean.TRUE.equals(session.windResets());
         new BukkitRunnable() {
             int life = 0; Vector lastCharge = charge.getLocation().toVector(), lastPearl = pearl.getLocation().toVector();
             @Override public void run() {
@@ -44,10 +42,10 @@ final class PearlCatch {
                 lastCharge = nowCharge; lastPearl = nowPearl;
                 Vector gap = nowPearl.clone().subtract(nowCharge); double d = gap.length();
                 if (reset && closest <= CATCH_R + 0.3) {
-                    Location at = pearl.getLocation(); pearl.remove(); charge.teleport(at); charge.explode(); // the burst happens on the pearl, right below you
-                    if (p.isOnline()) { Vector v = p.getVelocity(); p.setFallDistance(0); p.setVelocity(v.setY(Math.max(v.getY(), RESET_UP)));
-                        Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) { p.setFallDistance(0); Vector w = p.getVelocity(); if (w.getY() < RESET_UP - 0.1) p.setVelocity(w.setY(RESET_UP - 0.08)); } });
-                        p.getWorld().playSound(at, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1, 1.1f); }
+                    // The burst happens on the pearl, right below you, and only stops your fall: no launch back up. Your sideways speed stays.
+                    Location at = pearl.getLocation(); pearl.remove(); charge.remove();
+                    p.getWorld().spawnParticle(Particle.GUST_EMITTER_SMALL, at, 1); p.getWorld().playSound(at, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 1, 1.1f);
+                    if (p.isOnline()) { Events.stopFall(p); Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) Events.stopFall(p); }); }
                     cancel(); return;
                 }
                 if (!reset && closest <= CATCH_R && pearl.getLocation().distance(p.getLocation()) >= MIN_DISTANCE) {

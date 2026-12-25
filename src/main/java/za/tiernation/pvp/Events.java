@@ -62,17 +62,19 @@ final class Events implements Listener {
     static boolean underFeet(Player p, Location hit) { Location l = p.getLocation(); return Math.hypot(hit.getX() - l.getX(), hit.getZ() - l.getZ()) < 3.5 && hit.getY() <= l.getY() + 0.8 && hit.getY() > l.getY() - 9; }
     /** Players who threw a wind charge downwards while in the air, until when (ms). If they land before it bursts, the landing counts as the reset. */
     private final java.util.Map<java.util.UUID, Long> resetPending = new java.util.HashMap<>();
-    private static void bounce(Player p) { org.bukkit.util.Vector v = p.getVelocity(); p.setFallDistance(0); if (v.getY() < 0.62) p.setVelocity(v.setY(0.62)); }
+    /** A wind charge reset: the fall stops dead (no launch back up), fall damage is gone, sideways speed is kept. */
+    static void stopFall(Player p) { org.bukkit.util.Vector v = p.getVelocity(); p.setFallDistance(0); p.setVelocity(v.setY(0)); }
+    private static void bounce(Player p) { stopFall(p); }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void windThrown(ProjectileLaunchEvent e) {
         if (!(e.getEntity() instanceof org.bukkit.entity.WindCharge) || !(e.getEntity().getShooter() instanceof Player p) || p.isOnGround()) return;
-        Session s = plugin.session(p); if (s == null || Boolean.FALSE.equals(s.windResets()) || p.getLocation().getPitch() < 45) return;
+        Session s = plugin.session(p); if (s == null || !Boolean.TRUE.equals(s.windResets()) || p.getLocation().getPitch() < 45) return;
         resetPending.put(p.getUniqueId(), System.currentTimeMillis() + 1500);
     }
     /** Safety net: landed before your downward wind charge burst? No fall damage, and the bounce, exactly as if it had. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true) public void windLanding(EntityDamageEvent e) {
         if (e.getCause() != EntityDamageEvent.DamageCause.FALL || !(e.getEntity() instanceof Player p)) return;
         Long until = resetPending.remove(p.getUniqueId()); if (until == null || until < System.currentTimeMillis()) return;
-        Session s = plugin.session(p); if (s == null || Boolean.FALSE.equals(s.windResets())) return;
+        Session s = plugin.session(p); if (s == null || !Boolean.TRUE.equals(s.windResets())) return;
         e.setCancelled(true); Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) bounce(p); });
     }
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true) public void windReset(org.bukkit.event.entity.ProjectileHitEvent e) {
@@ -80,17 +82,18 @@ final class Events implements Listener {
         Session s = plugin.session(p); if (s == null || !underFeet(p, w.getLocation())) return;
         if (p.isOnGround() && !resetPending.containsKey(p.getUniqueId())) return;
         resetPending.remove(p.getUniqueId());
-        Boolean on = s.windResets(); org.bukkit.util.Vector before = p.getVelocity(); float fall = p.getFallDistance();
+        Boolean on = s.windResets(); if (on == null) return; // not a resets match: wind charges are vanilla
+        org.bukkit.util.Vector before = p.getVelocity(); float fall = p.getFallDistance();
         if (Boolean.FALSE.equals(on)) { Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) { p.setVelocity(before); p.setFallDistance(fall + 0.5f); } }); return; }
         // Minemen tech, every time: the fall stops dead, fall damage is gone, and you get the bounce even if the burst was a bit far.
         p.setFallDistance(0);
         Runnable reset = () -> { if (p.isOnline()) bounce(p); };
-        Bukkit.getScheduler().runTask(plugin, reset); Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) p.setFallDistance(0); }, 2);
+        Bukkit.getScheduler().runTask(plugin, reset); Bukkit.getScheduler().runTaskLater(plugin, reset, 1); Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) p.setFallDistance(0); }, 2);
     }
     /** Wind charge optimiser: when your own wind charge bursts next to you, you get the full boost however far off-centre it was or how laggy it is. */
     @EventHandler(ignoreCancelled = true) public void windBoost(org.bukkit.event.entity.ProjectileHitEvent e) {
         if (!(e.getEntity() instanceof org.bukkit.entity.WindCharge w) || !(w.getShooter() instanceof Player p) || !plugin.settings(p).windBoost || plugin.session(p) == null) return;
-        if (Boolean.FALSE.equals(plugin.session(p).windResets()) && !p.isOnGround() && underFeet(p, w.getLocation())) return; // resets are off here
+        if (plugin.session(p).windResets() != null && !p.isOnGround() && underFeet(p, w.getLocation())) return; // a resets match, under your feet in the air: a reset (or resets off), never a boost
         Location hit = w.getLocation(); org.bukkit.util.Vector dir = p.getLocation().add(0, 0.9, 0).toVector().subtract(hit.toVector()); double d = dir.length();
         if (d > 2.6 || d < 1e-3) return;
         org.bukkit.util.Vector push = dir.normalize().multiply(1.15);

@@ -265,6 +265,7 @@ final class Events implements Listener {
         if (plugin.customKits.building(p)) { if (!CustomKits.opens(e)) e.setCancelled(true); return; }
         Session s = plugin.session(p);
         if (s != null && s.over() && e.getAction().isRightClick() && e.getItem() != null && (e.getItem().getType() == Material.PAPER || e.getItem().getType() == Material.BARRIER)) { e.setCancelled(true); Material type = e.getItem().getType(); Bukkit.getScheduler().runTask(plugin, () -> s.button(p, type)); return; }
+        if (s != null && e.getClickedBlock() != null && e.getClickedBlock().getType() == Material.SPRUCE_FENCE_GATE && s.arena() != null && s.arena().gated()) e.setUseInteractedBlock(Event.Result.DENY); // the start gates open and shut on their own
         if (s != null) { if (!s.active(p)) { e.setUseItemInHand(Event.Result.DENY); e.setUseInteractedBlock(Event.Result.DENY); } return; }
         if (e.getItem() != null && e.getAction().isRightClick() && e.getItem().getType() == Material.FEATHER && plugin.flightItems(p)) { e.setCancelled(true); plugin.takeOffElytra(p); return; }
         if (e.getItem() != null && e.getAction().isRightClick() && (e.getItem().getType() == Material.WIND_CHARGE || e.getItem().getType() == Material.FIREWORK_ROCKET || e.getItem().getType() == Material.ELYTRA) && plugin.flightItems(p)) { e.setUseInteractedBlock(Event.Result.DENY); return; } // spawn toys

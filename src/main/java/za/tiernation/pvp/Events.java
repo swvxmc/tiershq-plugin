@@ -78,7 +78,9 @@ final class Events implements Listener {
      * short beat (wind-reset.hold-ticks, height held only) and keep part of your sideways speed (wind-reset.keep-sideways), so you
      * stall without freezing. Fall damage is gone. The charge is used up on the spot (no launch). A hit or landing ends the hold.
      */
-    static final float STALL_PITCH = 15;
+    static final float STALL_PITCH = 80; // look (nearly) straight down: 90 is straight down
+    /** Wind charges thrown in the air without looking down: never a reset, even if they burst under you. */
+    private final java.util.Set<java.util.UUID> shallow = new java.util.HashSet<>();
     /** Jump + wind charge is the normal boost, never a reset: a jump in the last JUMP_GRACE ticks means vanilla wind charges. */
     static final int JUMP_GRACE = 10;
     private final java.util.Map<java.util.UUID, Integer> jumpedAt = new java.util.HashMap<>();
@@ -87,7 +89,8 @@ final class Events implements Listener {
     private final java.util.Set<java.util.UUID> stalling = new java.util.HashSet<>();
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void windThrown(ProjectileLaunchEvent e) {
         if (!(e.getEntity() instanceof org.bukkit.entity.WindCharge charge) || !(e.getEntity().getShooter() instanceof Player p) || p.isOnGround() || p.isGliding() || p.isInWater() || p.isInsideVehicle()) return;
-        Session s = plugin.session(p); if (s == null || !Boolean.TRUE.equals(s.windResets()) || p.getLocation().getPitch() < STALL_PITCH) return;
+        Session s = plugin.session(p); if (s == null || !Boolean.TRUE.equals(s.windResets())) return;
+        if (p.getLocation().getPitch() < STALL_PITCH) { shallow.add(charge.getUniqueId()); return; }
         if (plugin.catcher.recentPearl(p)) return; // a wind charge right after your own pearl is a pearl catch, not a reset
         if (justJumped(p)) return; // jump + wind charge: the normal boost
         Location feet = p.getLocation(); charge.remove(); // used up right under you: no burst, no launch
@@ -126,12 +129,13 @@ final class Events implements Listener {
     }
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true) public void windReset(org.bukkit.event.entity.ProjectileHitEvent e) {
         if (!(e.getEntity() instanceof org.bukkit.entity.WindCharge w) || !(w.getShooter() instanceof Player p)) return;
+        if (shallow.remove(w.getUniqueId())) return; // not looking down when thrown: a normal wind charge
         Session s = plugin.session(p); if (s == null || !underFeet(p, w.getLocation())) return;
         if (p.isOnGround() && !resetPending.containsKey(p.getUniqueId())) return;
         resetPending.remove(p.getUniqueId());
         Boolean on = s.windResets(); if (on == null) return; // not a resets match: wind charges are vanilla
         if (justJumped(p)) return; // jump + wind charge under your feet: the normal boost, untouched
-        if (Boolean.TRUE.equals(on) && !p.isOnGround()) { // thrown shallower than STALL_PITCH but it burst under you: same reset, no launch
+        if (Boolean.TRUE.equals(on) && !p.isOnGround()) { // thrown looking down but it burst under you a moment later: same reset, no launch
             resetPending.remove(p.getUniqueId()); Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) stall(p); }); return; }
         org.bukkit.util.Vector before = p.getVelocity(); float fall = p.getFallDistance();
         if (Boolean.FALSE.equals(on)) { Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) { p.setVelocity(before); p.setFallDistance(fall + 0.5f); } }); return; }

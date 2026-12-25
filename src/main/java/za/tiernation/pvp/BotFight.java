@@ -47,6 +47,8 @@ public final class BotFight implements Session {
     @Override public boolean owns(Entity e) { return bot != null && e.equals(bot.body); }
     @Override public void hit(Player p, EntityDamageByEntityEvent e) { if (!active(p)) { e.setCancelled(true); return; } if (e.getDamager() instanceof Player && bot.blocks(p.getInventory().getItemInMainHand().getType())) { e.setCancelled(true); return; } bot.hurt(); }
     @Override public void botDied() { won(true); }
+    /** Punch during the countdown to start straight away (also between rounds). */
+    void punch() { if (ready && !over && !fighting && clock > 2 && Math.max(you, them) < toWin && bot != null && bot.alive()) { clock = 1; player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 2f); } }
     void botPopped() { if (bot != null) bot.popped(); }
     @Override public void died(Player p) { won(false); }
     @Override public void left(Player p) { close(); }

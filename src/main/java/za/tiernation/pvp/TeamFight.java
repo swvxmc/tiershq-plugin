@@ -32,7 +32,7 @@ public final class TeamFight implements Session {
     private List<Player> here() { return team.keySet().stream().filter(p -> p.isOnline() && plugin.session(p) == this).toList(); }
 
     private void begin() {
-        arena.reset(); arena.cages(false); state = State.COUNTDOWN; clock = 3 * 20;
+        arena.reset(); arena.cages(false); state = State.COUNTDOWN; clock = 3 * 20; readyUp.clear();
         double r = Math.min(ArenaShape.radius(arena.theme) * 0.45, 22);
         for (int t = 0; t < teams.size(); t++) {
             List<Player> ps = teams.get(t);
@@ -46,6 +46,13 @@ public final class TeamFight implements Session {
                 if (teams.size() == 2) p.sendMessage(Ui.line("You're on the " + (t == 0 ? "red" : "blue") + " team.", COLORS[t]));
             }
         }
+    }
+    private final java.util.Set<java.util.UUID> readyUp = new java.util.HashSet<>();
+    /** Everyone punching during the countdown starts the fight straight away. */
+    void punch(Player p) {
+        if (state != State.COUNTDOWN || clock <= 2 || !readyUp.add(p.getUniqueId())) return; p.playSound(p, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.6f);
+        if (readyUp.containsAll(here().stream().map(Player::getUniqueId).toList())) clock = 1;
+        else for (Player o : here()) o.sendActionBar(Component.text(readyUp.size() + "/" + here().size() + " ready: punch to start now", NamedTextColor.GREEN));
     }
     @Override public void tick() {
         if (state == State.LOADING) return;

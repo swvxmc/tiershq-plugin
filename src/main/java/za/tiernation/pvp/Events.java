@@ -234,7 +234,7 @@ final class Events implements Listener {
     @EventHandler public void startWatch(com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent e) {
         Match w = plugin.watching(e.getPlayer()); if (w != null && e.getNewSpectatorTarget() instanceof Player t && plugin.session(t) == w) { e.setCancelled(true); Bukkit.getScheduler().runTask(plugin, () -> { if (e.getPlayer().isOnline() && plugin.watching(e.getPlayer()) == w) { w.watchScreen(e.getPlayer(), t); e.getPlayer().sendMessage(TierNationPvP.spectateHelp(t)); } }); } }
     @EventHandler public void jumped(com.destroystokyo.paper.event.player.PlayerJumpEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t) t.jumped(); }
-    @EventHandler public void punch(PlayerAnimationEvent e) { if (e.getAnimationType() != PlayerAnimationType.ARM_SWING) return; Session s = plugin.session(e.getPlayer()); if (s instanceof Match m) m.punch(e.getPlayer()); else if (s instanceof Training t) t.swing(); }
+    @EventHandler public void punch(PlayerAnimationEvent e) { if (e.getAnimationType() != PlayerAnimationType.ARM_SWING) return; Session s = plugin.session(e.getPlayer()); if (s instanceof Match m) m.punch(e.getPlayer()); else if (s instanceof BotFight b) b.punch(); else if (s instanceof TeamFight f) f.punch(e.getPlayer()); else if (s instanceof Training t) t.swing(); }
     @EventHandler public void slotChange(PlayerItemHeldEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t) t.slot(); }
     /** F in a drill: reset. Right-click a floating drill button. */
     @EventHandler public void resetKey(PlayerSwapHandItemsEvent e) { if (plugin.session(e.getPlayer()) instanceof Training t && !t.usesF()) { e.setCancelled(true); t.resetKey(); } }

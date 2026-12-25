@@ -296,9 +296,9 @@ final class Social {
         m.put(49, Ui.icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> partyMenu(p)); p.openInventory(m.inv);
     }
     private void kitMenu(Player p, String title, java.util.function.Consumer<String> pick) {
-        Ui.Menu m = new Ui.Menu(title, 4); int slot = 0;
-        for (Kits.Mode k : Kits.MODES.values()) { if (slot >= 27) break; m.put(slot++, Ui.icon(k.icon(), Component.text(k.name(), NamedTextColor.GOLD), "Click to fight"), c -> { p.closeInventory(); pick.accept(k.name()); }); }
-        for (String id : plugin.customKits.ids(p)) { if (slot >= 27) break; m.put(slot++, Ui.icon(Material.CHEST, Component.text(id, NamedTextColor.AQUA), "Your custom kit", "Click to fight"), c -> { p.closeInventory(); pick.accept(id); }); }
-        m.put(31, Ui.icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> partyMenu(p)); p.openInventory(m.inv);
+        Ui.Menu m = new Ui.Menu(title, 6); int slot = 0;
+        for (Kits.Mode k : Kits.MODES.values()) { if (slot >= 45) break; m.put(slot++, Ui.icon(k.icon(), Component.text(k.name(), NamedTextColor.GOLD), "Click to fight"), c -> { p.closeInventory(); pick.accept(k.name()); }); }
+        for (String id : plugin.customKits.ids(p)) { if (slot >= 45) break; m.put(slot++, Ui.icon(Material.CHEST, Component.text(id, NamedTextColor.AQUA), "Your custom kit", "Click to fight"), c -> { p.closeInventory(); pick.accept(id); }); }
+        m.put(49, Ui.icon(Material.ARROW, Component.text("Back", NamedTextColor.GRAY)), c -> partyMenu(p)); p.openInventory(m.inv);
     }
 }

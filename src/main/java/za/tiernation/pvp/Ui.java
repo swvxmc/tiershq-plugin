@@ -151,11 +151,12 @@ final class Ui {
     private static ItemStack pane(Material m) { ItemStack i = new ItemStack(m); i.editMeta(x -> { x.setHideTooltip(true); }); return i; }
     private static Component arrow(String label, String value) { return Component.text("▶ ", NamedTextColor.GOLD).append(Component.text(label, NamedTextColor.GRAY)).append(Component.text(value, NamedTextColor.WHITE)).decoration(TextDecoration.ITALIC, false); }
     static void play(TierNationPvP plugin, Player p) {
-        Menu m = new Menu("Play", 5); int main = 0, sub = 0;
+        Menu m = new Menu("Play", 6); int main = 0, sub = 0;
         for (Kits.Mode mode : Kits.MODES.values()) {
             String k = mode.name(); var r = plugin.rating(p, k);
             // 16 main gamemodes in two rows of eight, the sub tiers underneath.
-            int slot = mode.sub() ? 38 + sub++ + (sub > 2 ? 1 : 0) : 9 + main % 8 + main++ / 8 * 9;
+            int slot = mode.sub() ? 36 + sub % 9 + sub++ / 9 * 9 : 9 + main % 9 + main++ / 9 * 9;
+            if (slot > 53) continue;
             List<String> lore = new ArrayList<>();
             if (mode.sub()) lore.add("Sub tier"); if (mode.draft()) lore.add("Draft kit: no official kit yet");
             lore.add(r.counted() < Elo.PLACEMENTS ? "Placements " + r.played() + "/" + Elo.PLACEMENTS : Elo.rank(r.elo) + "  " + r.elo + " Elo"); lore.add(r.wins + " wins, " + r.losses + " losses");
@@ -246,9 +247,9 @@ final class Ui {
         p.openInventory(m.inv);
     }
     static void duelKit(TierNationPvP plugin, Player p, Player t) {
-        Menu m = new Menu("Duel " + t.getName(), 3); int slot = 0;
-        for (Kits.Mode k : Kits.MODES.values()) m.put(slot++, icon(k.icon(), Component.text(k.name(), NamedTextColor.GOLD), "Click to choose"), c -> duelSetup(plugin, p, t, k.name(), null, 3));
-        for (String id : plugin.customKits.ids(p)) { if (slot >= 27) break; m.put(slot++, icon(Material.CHEST, Component.text(id, NamedTextColor.AQUA), "Your custom kit", "Click to choose"), c -> duelSetup(plugin, p, t, id, null, 3)); }
+        Menu m = new Menu("Duel " + t.getName(), 6); int slot = 0;
+        for (Kits.Mode k : Kits.MODES.values()) if (slot < 54) m.put(slot++, icon(k.icon(), Component.text(k.name(), NamedTextColor.GOLD), "Click to choose"), c -> duelSetup(plugin, p, t, k.name(), null, 3));
+        for (String id : plugin.customKits.ids(p)) { if (slot >= 54) break; m.put(slot++, icon(Material.CHEST, Component.text(id, NamedTextColor.AQUA), "Your custom kit", "Click to choose"), c -> duelSetup(plugin, p, t, id, null, 3)); }
         p.openInventory(m.inv);
     }
     static final Map<ArenaShape.Theme, Material> MAPS = new LinkedHashMap<>();

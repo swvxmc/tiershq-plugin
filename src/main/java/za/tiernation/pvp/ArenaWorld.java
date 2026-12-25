@@ -42,26 +42,23 @@ public final class ArenaWorld {
      * Built chunks are saved to disk, so this only does real work the first time; after that it just checks and finishes.
      */
     public void prebuild(org.bukkit.plugin.Plugin plugin) {
+        java.io.File done = new java.io.File(plugin.getDataFolder(), "arenas-built-v" + MAPS + "-" + (RANKED_SLOTS + DOJO_SLOTS));
+        if (done.exists()) { plugin.getLogger().info("All " + (RANKED_SLOTS + DOJO_SLOTS) + " arenas are ready."); return; }
         java.util.ArrayDeque<long[]> todo = new java.util.ArrayDeque<>();
         for (int slot = 1; slot <= RANKED_SLOTS + DOJO_SLOTS; slot++) {
             Theme t = theme(slot); int r = (t == Theme.STADIUM ? ArenaShape.STADIUM_OUTER : ArenaShape.radius(t) + 4) + 8, cx = centreX(slot), cz = centreZ(slot);
-            for (int x = (cx - r) >> 4; x <= (cx + r) >> 4; x++) for (int z = (cz - r) >> 4; z <= (cz + r) >> 4; z++) todo.add(new long[]{x, z, slot});
+            for (int x = (cx - r) >> 4; x <= (cx + r) >> 4; x++) for (int z = (cz - r) >> 4; z <= (cz + r) >> 4; z++) todo.add(new long[]{x, z});
         }
-        int total = todo.size(); int[] inFlight = {0}, done = {0}, built = {0}; long start = System.currentTimeMillis();
-        plugin.getLogger().info("Checking " + (RANKED_SLOTS + DOJO_SLOTS) + " arenas (" + total + " chunks) and building any that are missing in the background.");
+        int total = todo.size(); int[] inFlight = {0}, done2 = {0}; long start = System.currentTimeMillis();
+        plugin.getLogger().info("Building " + (RANKED_SLOTS + DOJO_SLOTS) + " arenas (" + total + " chunks) in the background. This happens once.");
+        // only async loads (never isChunkGenerated, which waits on the disk on the server thread and froze it), a few at a time, paused while busy
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
-            if (Bukkit.getAverageTickTime() > 35) return; // the server is busy: wait
-            while (inFlight[0] < 6 && !todo.isEmpty()) {
-                long[] c = todo.poll(); int x = (int) c[0], z = (int) c[1];
-                if (world.isChunkGenerated(x, z)) { done[0]++; continue; }
-                inFlight[0]++; built[0]++;
-                world.getChunkAtAsync(x, z, true).whenComplete((ch, err) -> { inFlight[0]--; done[0]++; });
-            }
-            if (todo.isEmpty() && inFlight[0] == 0) {
-                task.cancel();
-                plugin.getLogger().info(built[0] == 0 ? "All " + (RANKED_SLOTS + DOJO_SLOTS) + " arenas are ready." : "Built " + built[0] + " arena chunks in " + (System.currentTimeMillis() - start) / 1000 + " s: all " + (RANKED_SLOTS + DOJO_SLOTS) + " arenas are ready.");
-            }
-        }, 200, 1);
+            if (Bukkit.getAverageTickTime() > 30) return;
+            while (inFlight[0] < 4 && !todo.isEmpty()) { long[] c = todo.poll(); inFlight[0]++; world.getChunkAtAsync((int) c[0], (int) c[1], true).whenComplete((ch, err) -> { inFlight[0]--; done2[0]++; }); }
+            if (done2[0] > 0 && done2[0] % 2000 == 0) plugin.getLogger().info("Arenas: " + done2[0] + " of " + total + " chunks built");
+            if (todo.isEmpty() && inFlight[0] == 0) { task.cancel(); try { done.createNewFile(); } catch (java.io.IOException ignored) {}
+                plugin.getLogger().info("All " + (RANKED_SLOTS + DOJO_SLOTS) + " arenas are built (" + (System.currentTimeMillis() - start) / 1000 + " s)."); }
+        }, 200, 2);
     }
 
     /** A free arena, picked at random so matches move between maps. Null when everything is busy. */

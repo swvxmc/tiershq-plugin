@@ -87,7 +87,10 @@ final class Events implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void jumpSeen(com.destroystokyo.paper.event.player.PlayerJumpEvent e) { jumpedAt.put(e.getPlayer().getUniqueId(), Bukkit.getCurrentTick()); }
     private boolean justJumped(Player p) { Integer t = jumpedAt.get(p.getUniqueId()); return t != null && Bukkit.getCurrentTick() - t <= JUMP_GRACE; }
     private final java.util.Set<java.util.UUID> stalling = new java.util.HashSet<>();
+    /** Our own reset (kept, off by default): wind-reset.builtin: true turns it back on in place of the WindCharge Reset rules. */
+    private boolean builtin() { return plugin.getConfig().getBoolean("wind-reset.builtin", false); }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void windThrown(ProjectileLaunchEvent e) {
+        if (!builtin()) return;
         if (!(e.getEntity() instanceof org.bukkit.entity.WindCharge charge) || !(e.getEntity().getShooter() instanceof Player p) || p.isOnGround() || p.isGliding() || p.isInWater() || p.isInsideVehicle()) return;
         Session s = plugin.session(p); if (s == null || !Boolean.TRUE.equals(s.windResets())) return;
         if (p.getLocation().getPitch() < STALL_PITCH) { shallow.add(charge.getUniqueId()); return; }
@@ -122,7 +125,7 @@ final class Events implements Listener {
     }
     /** Safety net: landed before your downward wind charge burst? No fall damage, and the bounce, exactly as if it had. */
     @EventHandler(priority = EventPriority.LOW, ignoreCancelled = true) public void windLanding(EntityDamageEvent e) {
-        if (e.getCause() != EntityDamageEvent.DamageCause.FALL || !(e.getEntity() instanceof Player p)) return;
+        if (!builtin() || e.getCause() != EntityDamageEvent.DamageCause.FALL || !(e.getEntity() instanceof Player p)) return;
         Long until = resetPending.remove(p.getUniqueId()); if (until == null || until < System.currentTimeMillis()) return;
         Session s = plugin.session(p); if (s == null || !Boolean.TRUE.equals(s.windResets())) return;
         e.setCancelled(true); Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) bounce(p); });
@@ -134,6 +137,7 @@ final class Events implements Listener {
         if (p.isOnGround() && !resetPending.containsKey(p.getUniqueId())) return;
         resetPending.remove(p.getUniqueId());
         Boolean on = s.windResets(); if (on == null) return; // not a resets match: wind charges are vanilla
+        if (Boolean.TRUE.equals(on) && !builtin()) return; // the WindCharge Reset rules handle resets now (WindChargeReset)
         if (justJumped(p)) return; // jump + wind charge under your feet: the normal boost, untouched
         if (Boolean.TRUE.equals(on) && !p.isOnGround()) { // thrown looking down but it burst under you a moment later: same reset, no launch
             resetPending.remove(p.getUniqueId()); Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) stall(p); }); return; }

@@ -57,8 +57,23 @@ tiertest:
   how: "Apply in the TierNation Discord with /apply"
 # Wind charge resets (ranked Spear Mace, duels with resets on): fire a wind charge down in the air to stall.
 wind-reset:
-  hold-ticks: 6 # how long you hang (20 ticks = 1 s)
-  keep-sideways: 0.6 # how much of your sideways speed you keep (1 = all, 0 = none)
+  # The WindCharge Reset mod's rules (rebuilt for Paper): fire a wind charge while falling, looking down, high up.
+  # builtin: true brings back our old reset (hold-ticks and keep-sideways below) instead.
+  builtin: false
+  enabled: true
+  min-fall-velocity: -0.25
+  min-pitch-down: 55
+  min-ground-distance: 10
+  cooldown-ms: 400
+  vertical-brake: 0.25
+  min-upward-velocity: 0.12
+  max-upward-velocity: 0.45
+  horizontal-multiplier: 0.85
+  sound: true
+  sound-volume: 1.0
+  sound-pitch: 0.67
+  hold-ticks: 6 # old reset: how long you hang (20 ticks = 1 s)
+  keep-sideways: 0.6 # old reset: how much of your sideways speed you keep (1 = all, 0 = none)
 
 ranked:
   # Promotion games (a win would rank someone up) use the tier test brackets (Sword FT7, into HT3+ FT10...). false = always match.rounds-to-win.
@@ -83,7 +98,7 @@ trims: [owner, admin, staff, media]
 spawn-flight-ranks: [media, owner, admin, vip, vip+, staff, helper]
 # Ranks that may /fly in spawn (Staff and up always can).
 fly-ranks: [vip, vip+, media]
-# Our own pearl catch help. Off: the RESTPearlCatch plugin handles catches (wind charge resets are still ours).
+# Our own pearl catch help. Off: the RESTPearlCatch plugin handles catches.
 pearl-catch:
   builtin: false
 # Rainbow trims: the colours they cycle through by default (players can pick their own in /trims > Rainbow settings).

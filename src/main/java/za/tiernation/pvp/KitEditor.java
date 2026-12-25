@@ -19,7 +19,24 @@ final class KitEditor {
     static final String[] PIECES = {"helmet", "chestplate", "leggings", "boots"};
     static final List<String> PATTERNS = List.of("bolt", "coast", "dune", "eye", "flow", "host", "raiser", "rib", "sentry", "shaper", "silence", "snout", "spire", "tide", "vex", "ward", "wayfinder", "wild");
     static final Map<String, Material> MATERIALS = new LinkedHashMap<>();
-    static { MATERIALS.put("amethyst", Material.AMETHYST_SHARD); MATERIALS.put("copper", Material.COPPER_INGOT); MATERIALS.put("diamond", Material.DIAMOND); MATERIALS.put("emerald", Material.EMERALD); MATERIALS.put("gold", Material.GOLD_INGOT); MATERIALS.put("iron", Material.IRON_INGOT); MATERIALS.put("lapis", Material.LAPIS_LAZULI); MATERIALS.put("netherite", Material.NETHERITE_INGOT); MATERIALS.put("quartz", Material.QUARTZ); MATERIALS.put("redstone", Material.REDSTONE); MATERIALS.put("resin", Material.RESIN_BRICK); }
+    static { MATERIALS.put("amethyst", Material.AMETHYST_SHARD); MATERIALS.put("copper", Material.COPPER_INGOT); MATERIALS.put("diamond", Material.DIAMOND); MATERIALS.put("emerald", Material.EMERALD); MATERIALS.put("gold", Material.GOLD_INGOT); MATERIALS.put("iron", Material.IRON_INGOT); MATERIALS.put("lapis", Material.LAPIS_LAZULI); MATERIALS.put("netherite", Material.NETHERITE_INGOT); MATERIALS.put("quartz", Material.QUARTZ); MATERIALS.put("redstone", Material.REDSTONE); MATERIALS.put("resin", Material.RESIN_BRICK); MATERIALS.put("rainbow", Material.NETHER_STAR); }
+    /** Rainbow trims cycle through these trim materials in game (red, orange, yellow, green, cyan, blue, purple). */
+    static final List<String> RAINBOW = List.of("redstone", "copper", "gold", "emerald", "diamond", "lapis", "amethyst");
+    private static final NamespacedKey RAINBOW_TAG = new NamespacedKey("tiernation", "rainbow");
+    /** How often (ticks) rainbow armor moves to the next colour. */
+    static final int RAINBOW_TICKS = 6;
+    private int rainbowStep;
+    /** Moves every worn rainbow-trimmed piece to the next colour, each piece one step on from the one above it, so a colour wave runs down the armor. */
+    void rainbowTick() {
+        rainbowStep++; Registry<TrimMaterial> reg = RegistryAccess.registryAccess().getRegistry(RegistryKey.TRIM_MATERIAL);
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            ItemStack[] armor = p.getInventory().getArmorContents(); boolean changed = false; // boots, leggings, chestplate, helmet
+            for (int i = 0; i < armor.length; i++) { ItemStack a = armor[i]; if (a == null || !(a.getItemMeta() instanceof ArmorMeta m) || !m.hasTrim() || !m.getPersistentDataContainer().has(RAINBOW_TAG)) continue;
+                TrimMaterial next = reg.get(Key.key(RAINBOW.get(Math.floorMod(rainbowStep + (3 - i), RAINBOW.size())))); if (next == null) continue;
+                m.setTrim(new ArmorTrim(next, m.getTrim().getPattern())); a.setItemMeta(m); armor[i] = a; changed = true; }
+            if (changed) p.getInventory().setArmorContents(armor);
+        }
+    }
     private static final Set<InventoryAction> MOVES = EnumSet.of(InventoryAction.PICKUP_ALL, InventoryAction.PLACE_ALL, InventoryAction.SWAP_WITH_CURSOR, InventoryAction.HOTBAR_SWAP);
     private final TierNationPvP plugin;
     KitEditor(TierNationPvP plugin) { this.plugin = plugin; }
@@ -52,8 +69,9 @@ final class KitEditor {
     void trim(Player p, String kitName, ItemStack[] kit) { if (!mayTrim(p)) return; var set = trimSet(p, kitName, false); for (int i = 0; i < 4; i++) kit[39 - i] = trimmed(kit[39 - i], set.get(PIECES[i])); }
     static ItemStack trimmed(ItemStack armor, String trim) {
         if (armor == null || trim == null || !trim.contains(":")) return armor; String[] t = trim.split(":");
-        TrimPattern pattern = RegistryAccess.registryAccess().getRegistry(RegistryKey.TRIM_PATTERN).get(Key.key(t[0])); TrimMaterial material = RegistryAccess.registryAccess().getRegistry(RegistryKey.TRIM_MATERIAL).get(Key.key(t[1]));
-        if (pattern != null && material != null) armor.editMeta(ArmorMeta.class, m -> m.setTrim(new ArmorTrim(material, pattern))); return armor;
+        boolean rainbow = t[1].equals("rainbow"); // starts red, then rainbowTick keeps it cycling
+        TrimPattern pattern = RegistryAccess.registryAccess().getRegistry(RegistryKey.TRIM_PATTERN).get(Key.key(t[0])); TrimMaterial material = RegistryAccess.registryAccess().getRegistry(RegistryKey.TRIM_MATERIAL).get(Key.key(rainbow ? RAINBOW.get(0) : t[1]));
+        if (pattern != null && material != null) armor.editMeta(ArmorMeta.class, m -> { m.setTrim(new ArmorTrim(material, pattern)); if (rainbow) m.getPersistentDataContainer().set(RAINBOW_TAG, PersistentDataType.BYTE, (byte) 1); else m.getPersistentDataContainer().remove(RAINBOW_TAG); }); return armor;
     }
 
     /* ---------- menus ---------- */

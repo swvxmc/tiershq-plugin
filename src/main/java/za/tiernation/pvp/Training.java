@@ -50,12 +50,15 @@ public final class Training implements Session {
         WINDMOVE("Wind charge movement", Material.WIND_CHARGE, "Use wind charges to fly through the rings in the air"),
         FALLTIME("Fall timing", Material.FEATHER, "You drop from high up: smash the bot at the very last moment before you land"),
         HEIGHTCTRL("Height control", Material.LADDER, "Wind charge up to the height it asks for, then smash from inside that range"),
-        ELYTRA("Elytra movement", Material.ELYTRA, "Fly through the rings with your elytra and rockets");
+        ELYTRA("Elytra movement", Material.ELYTRA, "Fly through the rings with your elytra and rockets"),
+        DIVEBOMB("Elytra divebomb", Material.PHANTOM_MEMBRANE, "Glide from the sky and smash the bot with your mace on the way down. The further you fall, the more it scores. 10 dives"),
+        BOOST("Elytra boost", Material.FIREWORK_STAR, "Sprint, jump and wind charge under you, then glide. The further you get, the more it scores. 10 launches"),
+        PEARLBOT("Pearl catch bot", Material.ENDER_PEARL, "Stay on your pillar: pearl catch across to the bot's pillar and mace it before you land. 10 tries");
         final String title, about; final Material icon;
         Mode(String title, Material icon, String about) { this.title = title; this.icon = icon; this.about = about; }
         static final List<String> CATEGORIES = List.of("Sword", "Axe", "Mace", "Spear Mace", "Crystal", "UHC", "SMP");
         /** The gamemode this drill trains for, for the training menu. */
-        String category() { return switch (this) { case AIM -> "Sword"; case CRITS -> "Sword"; case TRACK -> "Sword"; case MACE -> "Mace"; case TOTEM -> "Crystal"; case STUN -> "Mace"; case SHIELD -> "Axe"; case LUNGE -> "Spear Mace"; case HOTBAR -> "Utility"; case POT -> "Utility"; case RACE -> "Spear Mace"; case LUNGE_MACE -> "Spear Mace"; case DTAP -> "Spear Mace"; case BACKSTAB -> "Mace"; case HITREACH, WTAP, STAP, STRAFE, BLOCKHIT, COMBO, HITSELECT, JUMPRESET -> "Sword"; case AXECRIT, AXESWAP -> "Axe"; case CRYSTALPOP, CRYSTALTIME -> "Crystal"; case RODCOMBO, WEBTRAP, BLOCKTRAP -> "UHC"; case TOTEMMGMT, SMPCRIT, KBCONTROL -> "SMP"; case WINDMOVE, FALLTIME, HEIGHTCTRL, ELYTRA -> "Mace"; }; }
+        String category() { return switch (this) { case AIM -> "Sword"; case CRITS -> "Sword"; case TRACK -> "Sword"; case MACE -> "Mace"; case TOTEM -> "Crystal"; case STUN -> "Mace"; case SHIELD -> "Axe"; case LUNGE -> "Spear Mace"; case HOTBAR -> "Utility"; case POT -> "Utility"; case RACE -> "Spear Mace"; case LUNGE_MACE -> "Spear Mace"; case DTAP -> "Spear Mace"; case BACKSTAB -> "Mace"; case HITREACH, WTAP, STAP, STRAFE, BLOCKHIT, COMBO, HITSELECT, JUMPRESET -> "Sword"; case AXECRIT, AXESWAP -> "Axe"; case CRYSTALPOP, CRYSTALTIME -> "Crystal"; case RODCOMBO, WEBTRAP, BLOCKTRAP -> "UHC"; case TOTEMMGMT, SMPCRIT, KBCONTROL -> "SMP"; case WINDMOVE, FALLTIME, HEIGHTCTRL, ELYTRA, DIVEBOMB, BOOST, PEARLBOT -> "Mace"; }; }
         boolean streak() { return this == LUNGE_MACE || this == DTAP || this == BACKSTAB; }
     }
     static final String[] LEVELS = {"Easy", "Medium", "Hard"};
@@ -249,7 +252,7 @@ public final class Training implements Session {
     /** The four Minemen-style drills don't count down: the first hit (or the start line) begins them. */
     private boolean hitToStart() { return mode == Mode.RACE || mode == Mode.LUNGE_MACE || mode == Mode.DTAP || mode == Mode.BACKSTAB; }
     /** Like Minemen: drills with a bot don't count down, they start on your first hit. */
-    private boolean waitStart() { return hitToStart() || target != null && mode != Mode.AIM && !crystal() && mode != Mode.BLOCKTRAP && mode != Mode.FALLTIME; }
+    private boolean waitStart() { return hitToStart() || target != null && mode != Mode.AIM && !crystal() && mode != Mode.BLOCKTRAP && mode != Mode.FALLTIME && mode != Mode.DIVEBOMB && mode != Mode.PEARLBOT; }
     @Override public boolean active(Player p) { return ready && !over && clock >= 0; }
     @Override public List<String[]> info(Player p) { if (hitToStart()) { var b = plugin.profiles.of(player.getUniqueId(), player.getName()).drills.get(key()); String today = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg")).toString(); return List.of(new String[]{"drill", mode.title}, new String[]{"difficulty", levelName()}, new String[]{mode == Mode.RACE ? "lunges" : "streak", "" + (mode == Mode.RACE ? lunges : streak)}, new String[]{"daily best", b == null || !today.equals(b.on) ? "0" : fmt(b.day)}, new String[]{"best overall", b == null ? "0" : fmt(b.all)}); } var tb = plugin.profiles.of(player.getUniqueId(), player.getName()).drills.get(key()); String day = java.time.LocalDate.now(java.time.ZoneId.of("Africa/Johannesburg")).toString();
         return List.of(new String[]{"drill", mode.title}, new String[]{"difficulty", LEVELS[level]}, new String[]{"score", "" + score}, new String[]{"missed", "" + misses}, new String[]{"time", waiting ? "-" : Math.max(0, (DRILL_TICKS - Math.max(0, clock)) / 20) + "s"}, new String[]{"daily best", tb == null || !day.equals(tb.on) ? "0" : fmt(tb.day)}, new String[]{"best overall", tb == null ? "0" : fmt(tb.all)}); }
@@ -280,6 +283,9 @@ public final class Training implements Session {
             case WINDMOVE -> inv.setItem(0, Kits.item(Material.WIND_CHARGE, 64));
             case FALLTIME -> inv.setItem(0, Kits.item("mace:N5,U3"));
             case HEIGHTCTRL -> { inv.setItem(0, Kits.item("mace:N5,U3")); inv.setItem(1, Kits.item(Material.WIND_CHARGE, 64)); }
+            case DIVEBOMB -> { inv.setChestplate(Kits.item("elytra:U3")); inv.setItem(0, Kits.item("mace:N5,Z2,U3")); inv.setItem(1, Kits.item(Material.FIREWORK_ROCKET, 64)); }
+            case BOOST -> { inv.setChestplate(Kits.item("elytra:U3")); inv.setItem(0, Kits.item(Material.WIND_CHARGE, 64)); }
+            case PEARLBOT -> { inv.setItem(0, Kits.item("mace:N5,Z2,U3")); inv.setItem(1, Kits.item(Material.ENDER_PEARL, 16)); inv.setItem(2, Kits.item(Material.WIND_CHARGE, 64)); player.setCooldown(Material.ENDER_PEARL, 0); effects(); }
             case ELYTRA -> { inv.setChestplate(Kits.item("elytra:U3")); inv.setItem(0, Kits.item(Material.FIREWORK_ROCKET, 64)); inv.setItem(1, Kits.item(Material.FIREWORK_ROCKET, 64)); }
             case CRYSTALPOP, CRYSTALTIME -> { inv.setItem(0, Kits.item(Material.END_CRYSTAL, 64)); inv.setItem(1, Kits.item(Material.END_CRYSTAL, 64)); }
             default -> inv.setItem(0, Kits.item(Material.DIAMOND_SWORD, 1));
@@ -289,8 +295,13 @@ public final class Training implements Session {
     }
     /** The lunge mace lava field reaches well past the dojo walls. */
     private static final int FIELD = 46;
-    private boolean inside() { if (mode != Mode.LUNGE_MACE) return arena.inside(player.getLocation()); Location l = player.getLocation(); return Math.hypot(l.getX() - arena.x, l.getZ() - arena.z) < FIELD + 2 && l.getY() > ArenaWorld.FLOOR + LAVA_Y - 6; }
-    private Location start() { return mode == Mode.RACE ? arena.at(-19.5, 1, 0.5, -90) : mode == Mode.LUNGE_MACE ? arena.at(0.5, ISLAND_Y + 1, -7.5, 0) : arena.at(0.5, 1, -7.5, 0); }
+    private boolean inside() { Location q = player.getLocation(); if (mode == Mode.BOOST) return Math.hypot(q.getX() - arena.x, q.getZ() - arena.z) < FIELD + 2 && q.getY() > ArenaWorld.FLOOR - 3;
+        if (mode == Mode.DIVEBOMB || mode == Mode.PEARLBOT) return Math.hypot(q.getX() - arena.x, q.getZ() - arena.z) < 26 && q.getY() > ArenaWorld.FLOOR - 3 && q.getY() < ArenaWorld.FLOOR + 90;
+        if (mode != Mode.LUNGE_MACE) return arena.inside(player.getLocation()); Location l = player.getLocation(); return Math.hypot(l.getX() - arena.x, l.getZ() - arena.z) < FIELD + 2 && l.getY() > ArenaWorld.FLOOR + LAVA_Y - 6; }
+    private Location start() { return mode == Mode.RACE ? arena.at(-19.5, 1, 0.5, -90) : mode == Mode.LUNGE_MACE ? arena.at(0.5, ISLAND_Y + 1, -7.5, 0) : mode == Mode.BOOST ? arena.at(0.5, 1, -40.5, 0) : mode == Mode.PEARLBOT ? arena.at(0.5, PILLAR + 1, -14.5, 0) : mode == Mode.DIVEBOMB ? diveStart() : arena.at(0.5, 1, -7.5, 0); }
+    private static final int PILLAR = 8; // pearl catch bot: pillar tops, 8 above the colosseum floor
+    /** Divebomb: up in the sky at the edge of the bowl, looking down at the middle. */
+    private Location diveStart() { double back = level == 2 ? 20 : 15; Location l = arena.at(0.5, 38, -back, 0); l.setPitch(25); return l; }
     private void begin() { if (!waiting) return; waiting = false; clock = 0; if (mode == Mode.HEIGHTCTRL) newBand(); plugin.getLogger().info(player.getName() + " started " + mode.title); Ui.title(player, Component.text("GO!", NamedTextColor.GREEN), Component.empty(), 0, 12, 6); player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 1, 2); }
     /** Fell in the lava: back to the start island, streak over. */
     private void lava() { player.setFireTicks(0); if (player.getLocation().getBlock().getType() == Material.LAVA || player.getLocation().getY() < arena.at(0, LAVA_Y + 0.6, 0, 0).getY()) { player.teleport(start()); player.setFireTicks(0); endStreak("Lava"); again(); } }
@@ -306,13 +317,13 @@ public final class Training implements Session {
     private void spawn() {
         if (target != null) target.remove();
         target = null;
-        if (mode == Mode.TOTEM || mode == Mode.HOTBAR || mode == Mode.POT || mode == Mode.RACE || mode == Mode.WINDMOVE || mode == Mode.ELYTRA) return;
+        if (mode == Mode.TOTEM || mode == Mode.HOTBAR || mode == Mode.POT || mode == Mode.RACE || mode == Mode.WINDMOVE || mode == Mode.ELYTRA || mode == Mode.BOOST) return;
         if (mode == Mode.AIM) {
             target = arena.world().spawn(arena.at(0.5, 2, 0, 0), Slime.class, s -> { s.setSize(3 - level); s.setAI(false); s.setGravity(false); s.setGlowing(true); s.setPersistent(false); });
             jump(); return;
         }
         target = arena.world().spawn(arena.at(0.5, 1, 4.5, 180), Mannequin.class, m -> {
-            m.setImmovable(mode != Mode.TRACK && mode != Mode.HITREACH && !fighter()); if (mode == Mode.HITREACH) { m.getEquipment().setHelmet(new ItemStack(Material.DIAMOND_HELMET)); m.getEquipment().setChestplate(new ItemStack(Material.DIAMOND_CHESTPLATE)); m.getEquipment().setLeggings(new ItemStack(Material.DIAMOND_LEGGINGS)); m.getEquipment().setBoots(new ItemStack(Material.DIAMOND_BOOTS)); m.getEquipment().setItemInMainHand(new ItemStack(Material.DIAMOND_SWORD)); } if (fighter()) { m.getEquipment().setItemInMainHand(new ItemStack(Material.DIAMOND_SWORD)); m.getEquipment().setChestplate(new ItemStack(Material.IRON_CHESTPLATE)); } m.setPersistent(false); m.setDescription(null); m.customName(Component.text(mode == Mode.HITREACH ? "Hit Reach Bot" : mode == Mode.JUMPRESET ? "Jump Reset Bot" : fighter() ? "Sparring Bot" : "Target", NamedTextColor.RED)); m.setCustomNameVisible(true);
+            m.setImmovable(mode != Mode.TRACK && mode != Mode.HITREACH && !fighter()); if (mode == Mode.HITREACH) { m.getEquipment().setHelmet(new ItemStack(Material.DIAMOND_HELMET)); m.getEquipment().setChestplate(new ItemStack(Material.DIAMOND_CHESTPLATE)); m.getEquipment().setLeggings(new ItemStack(Material.DIAMOND_LEGGINGS)); m.getEquipment().setBoots(new ItemStack(Material.DIAMOND_BOOTS)); m.getEquipment().setItemInMainHand(new ItemStack(Material.DIAMOND_SWORD)); } if (fighter()) { m.getEquipment().setItemInMainHand(new ItemStack(Material.DIAMOND_SWORD)); m.getEquipment().setChestplate(new ItemStack(Material.IRON_CHESTPLATE)); } m.setPersistent(false); m.setDescription(null); m.customName(Component.text(mode == Mode.DIVEBOMB ? "Divebomb Bot" : mode == Mode.PEARLBOT ? "Pearl Catch Bot" : mode == Mode.HITREACH ? "Hit Reach Bot" : mode == Mode.JUMPRESET ? "Jump Reset Bot" : fighter() ? "Sparring Bot" : "Target", NamedTextColor.RED)); m.setCustomNameVisible(true);
             if (mode == Mode.STUN || mode == Mode.SHIELD || mode == Mode.AXESWAP || mode == Mode.BACKSTAB || mode == Mode.LUNGE_MACE && level >= 1) m.getEquipment().setItemInOffHand(new ItemStack(Material.SHIELD));
             if (mode == Mode.CRYSTALPOP) m.getEquipment().setItemInOffHand(new ItemStack(Material.TOTEM_OF_UNDYING));
             if (mode == Mode.DTAP) { m.getEquipment().setItemInMainHand(new ItemStack(Material.MACE)); m.getEquipment().setItemInOffHand(new ItemStack(Material.SHIELD)); }
@@ -346,6 +357,9 @@ public final class Training implements Session {
         if (mode == Mode.TRACK) strafeTarget();
         if (fighter()) spar();
         if (mode == Mode.HITREACH) reachBot();
+        if (mode == Mode.DIVEBOMB) { if (clock == 0) newDive(); divebomb(); }
+        if (mode == Mode.BOOST) boost();
+        if (mode == Mode.PEARLBOT) { if (clock == 0) newPillar(); pearlBot(); }
         if (mode == Mode.BLOCKTRAP) { face(); wander(); }
         if (mode == Mode.WINDMOVE || mode == Mode.ELYTRA) { if (clock == 0 && mode == Mode.ELYTRA) skyStart(); rings(); }
         if (mode == Mode.FALLTIME) { face(); if (clock == 0 || dropAt >= 0 && clock - dropAt > 8 && player.isOnGround()) { if (clock > 0) miss("Landed: smash right before you touch down"); drop(); } }
@@ -356,7 +370,7 @@ public final class Training implements Session {
         lungeCheck();
         if (streakSign != null && target != null && target.isValid()) { streakSign.teleport(target.getLocation().add(0, 2.9, 0)); if (signHold > 0 && --signHold == 0) showStreak(null); }
         if (hitToStart()) { if (clock % 4 == 0) bar.name(Component.text(mode.title + " (" + levelName() + ")   " + (mode == Mode.RACE ? "Lunges " + lunges : "Streak " + streak))); bar.progress(1); return; } // endless: streaks, not a timer
-        if (goal()) { bar.progress(Math.max(0, 1 - tries / (float) GOAL)); if (clock % 4 == 0) bar.name(Component.text(mode.title + " (" + LEVELS[level] + ")   " + tries + "/" + GOAL + "   " + (tries == 0 ? "-" : fmt(score)))); return; }
+        if (goal()) { bar.progress(Math.max(0, 1 - tries / (float) goalN())); if (clock % 4 == 0) bar.name(Component.text(mode.title + " (" + LEVELS[level] + ")   " + tries + "/" + goalN() + "   " + (tries == 0 ? "-" : fmt(score)))); return; }
         bar.progress(Math.max(0, 1 - clock / (float) DRILL_TICKS));
         if (clock % 4 == 0) bar.name(Component.text(mode.title + " (" + LEVELS[level] + ")   Score " + score));
         if (clock >= DRILL_TICKS) finishDrill();
@@ -397,6 +411,9 @@ public final class Training implements Session {
                     for (int y = 1; y <= h; y++) put(mx, y, mz, "MUSHROOM_STEM");
                     for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) { double q = Math.hypot(x, z); if (q <= 3.2) put(mx + x, h + 1, mz + z, "RED_MUSHROOM_BLOCK"); if (q <= 3.6 && q > 2.6) put(mx + x, h, mz + z, "RED_MUSHROOM_BLOCK"); } }
             }
+            case DIVEBOMB -> terraces();
+            case BOOST -> field();
+            case PEARLBOT -> colosseum();
             case HITREACH -> bowl(new String[]{"STONE", "ANDESITE", "STONE", "COBBLESTONE", "TUFF"}, new String[]{"STONE", "ANDESITE", "DEEPSLATE"}, new String[]{"BLUE_TERRACOTTA", "LIGHT_BLUE_TERRACOTTA", "PURPLE_TERRACOTTA", "MAGENTA_TERRACOTTA", "RED_TERRACOTTA", "LIME_TERRACOTTA", "MOSS_BLOCK"}, 911);
             case JUMPRESET -> bowl(new String[]{"SNOW_BLOCK", "SNOW_BLOCK", "WHITE_CONCRETE_POWDER", "SNOW_BLOCK"}, new String[]{"SNOW_BLOCK", "PACKED_ICE", "CALCITE"}, new String[]{"SNOW_BLOCK", "BLUE_ICE", "PACKED_ICE"}, 912);
             case WTAP, STAP, STRAFE, BLOCKHIT, COMBO, HITSELECT, SMPCRIT, KBCONTROL -> bowl(new String[]{"GRASS_BLOCK", "GRASS_BLOCK", "GRASS_BLOCK", "MOSS_BLOCK", "COARSE_DIRT"}, new String[]{"STONE", "ANDESITE", "GRAVEL"}, new String[]{"GRASS_BLOCK", "MOSS_BLOCK", "STONE", "SNOW_BLOCK"}, 913);
@@ -417,6 +434,29 @@ public final class Training implements Session {
             String patch = colour[(int) (Math.abs(ArenaShape.noise(x, z, 4, seed + 2)) * 997) % colour.length];
             for (int y = 0; y <= h; y++) put(x, y, z, y == h ? patch : pick(wall, ArenaShape.hash(n + y * 7, seed + 3)));
         }
+    }
+    /** Divebomb: a stone bowl in terraces, each step outlined, so you can judge your height on the way down. */
+    private void terraces() {
+        for (int x = -23; x <= 23; x++) for (int z = -23; z <= 23; z++) { double d = Math.hypot(x, z) + ArenaShape.noise(x, z, 7, 921) * 2.5; if (Math.hypot(x, z) > 23.5) continue;
+            int step = Math.max(0, (int) ((d - 7) / 3)), h = Math.min(8, step); boolean edge = d > 7 && ((d - 7) % 3) < 0.8;
+            for (int y = 0; y <= h; y++) put(x, y, z, y < h ? "STONE" : edge ? "POLISHED_ANDESITE" : ArenaShape.hash(x * 7 + z * 13, 922) > 0.85 ? "ANDESITE" : "SMOOTH_STONE"); }
+    }
+    /** Elytra boost: a long open field (past the dojo walls), start line at one end. */
+    private void field() {
+        World w = arena.world();
+        for (int x = -FIELD - 1; x <= FIELD + 1; x++) for (int z = -FIELD - 1; z <= FIELD + 1; z++) { double d = Math.hypot(x, z); if (d > FIELD + 1.5) continue;
+            put(x, 0, z, d > FIELD ? "MOSSY_STONE_BRICKS" : ArenaShape.hash(x * 11 + z * 5, 931) > 0.82 ? "MOSS_BLOCK" : "GRASS_BLOCK");
+            for (int y = 1; y <= (d > 21 && d < 29 ? ArenaShape.MAX_Y : 9); y++) if (!w.getBlockAt(arena.x + x, ArenaWorld.FLOOR + y, arena.z + z).getType().isAir()) put(x, y, z, "AIR");
+            if (d > FIELD - 3 && d <= FIELD && ArenaShape.hash(x * 3 + z * 17, 932) > 0.93) for (int y = 1; y <= 4 + (int) (ArenaShape.hash(x + z, 933) * 6); y++) put(x, y, z, "BAMBOO"); }
+        for (int x = -3; x <= 3; x++) put(x, 0, -40, "WHITE_CONCRETE"); // the start line
+        for (int k = 1; k <= 8; k++) { int z = -40 + k * 10; if (z > FIELD - 2) break; label(0.5, 1.4, z + 0.5, Component.text(k * 10 + " blocks", NamedTextColor.WHITE), 1.6f); put(-6, 0, z, "YELLOW_CONCRETE"); put(6, 0, z, "YELLOW_CONCRETE"); }
+    }
+    /** Pearl catch bot: a teal colosseum; your pillar at one end, the bot's pillar moves each try. */
+    private void colosseum() {
+        for (int x = -23; x <= 23; x++) for (int z = -23; z <= 23; z++) { double d = Math.hypot(x, z); if (d > 23.5) continue;
+            if (d > 21) { for (int y = 0; y <= 9; y++) put(x, y, z, y == 9 ? "DARK_PRISMARINE_SLAB" : (y % 4 == 3 && ((x + z) & 3) == 0) ? "SEA_LANTERN" : y < 2 ? "DARK_PRISMARINE" : "PRISMARINE_BRICKS"); continue; }
+            put(x, 0, z, ((Math.abs(x) + Math.abs(z)) % 6 == 0) ? "DARK_PRISMARINE" : ArenaShape.hash(x * 5 + z * 9, 941) > 0.7 ? "PRISMARINE" : "PRISMARINE_BRICKS"); }
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) for (int y = 1; y <= PILLAR; y++) put(x, y, -14 + z, y == PILLAR ? (x == 0 && z == 0 ? "SEA_LANTERN" : "DARK_PRISMARINE") : "PRISMARINE_BRICKS");
     }
     private static String pick(String[] from, double r) { return from[Math.min(from.length - 1, (int) (r * from.length))]; }
     private static final int ISLAND_Y = 5, LAVA_Y = -7; // floating island tops, lava 12 blocks below them
@@ -610,13 +650,25 @@ public final class Training implements Session {
                 if (fall >= bandLow && fall <= bandHigh) { point(1); say(Component.text(String.format(Locale.ROOT, "%.1f blocks: right in the range", fall), NamedTextColor.GREEN)); } else miss(String.format(Locale.ROOT, "%.1f blocks: aim for %d–%d", fall, bandLow, bandHigh));
                 Bukkit.getScheduler().runTaskLater(plugin, () -> { if (!over) newBand(); }, 30); }
             case AXECRIT -> { if (!player.getInventory().getItemInMainHand().getType().name().endsWith("_AXE")) miss("Use the axe"); else if (e.isCritical() && charge > 0.84) point(1); else miss(e.isCritical() ? "Too early, let the axe charge" : "Not a crit: hit while falling, without sprinting"); }
+            case DIVEBOMB -> {
+                if (!flying || tries >= goalN()) return;
+                if (player.getInventory().getItemInMainHand().getType() != Material.MACE || player.isOnGround() || fall < 3) { miss("Smash it with the mace, diving"); return; }
+                flying = false; tries++; int got = (int) Math.min(40, Math.round(fall)); score += got; Match.burst(target.getLocation());
+                say(Component.text(String.format(Locale.ROOT, "Smash! +%d (%.1f blocks)", got, fall), NamedTextColor.GREEN).append(Component.text("  |  ✕ " + tries + "/" + goalN() + "  |  " + resetHint(), NamedTextColor.GRAY))); after();
+            }
+            case PEARLBOT -> {
+                if (tries >= goalN()) return;
+                if (player.getInventory().getItemInMainHand().getType() != Material.MACE || player.isOnGround()) { miss("Mace it while you're still in the air"); return; }
+                tries++; int got = 10 + (int) Math.min(20, Math.round(fall)); score += got; Match.burst(target.getLocation()); flying = false;
+                say(Component.text("Caught and smashed! +" + got, NamedTextColor.GREEN).append(Component.text("  |  ✕ " + tries + "/" + goalN() + "  |  " + resetHint(), NamedTextColor.GRAY))); after();
+            }
             case HITREACH -> {
-                if (tries >= GOAL) return; if (charge < 0.9f) { miss("Wait for a full charge"); return; }
+                if (tries >= goalN()) return; if (charge < 0.9f) { miss("Wait for a full charge"); return; }
                 var b = target.getBoundingBox(); Location eye = player.getEyeLocation();
                 double r = eye.toVector().distance(new Vector(Math.clamp(eye.getX(), b.getMinX(), b.getMaxX()), Math.clamp(eye.getY(), b.getMinY(), b.getMaxY()), Math.clamp(eye.getZ(), b.getMinZ(), b.getMaxZ())));
                 tries++; reachSum += r; score = (int) Math.round(reachSum / tries * 100); player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 0.6f, 1f + (float) Math.max(0, r - 2) * 0.6f);
-                say(Component.text(String.format(Locale.ROOT, "Reach: %.2f", r), r >= 2.9 ? NamedTextColor.GREEN : r >= 2.5 ? NamedTextColor.YELLOW : NamedTextColor.RED).append(Component.text("  |  ✕ " + tries + "/" + GOAL + "  |  " + resetHint(), NamedTextColor.GRAY)));
-                if (tries >= GOAL) Bukkit.getScheduler().runTaskLater(plugin, () -> { if (!over) finishDrill(); }, 10);
+                say(Component.text(String.format(Locale.ROOT, "Reach: %.2f", r), r >= 2.9 ? NamedTextColor.GREEN : r >= 2.5 ? NamedTextColor.YELLOW : NamedTextColor.RED).append(Component.text("  |  ✕ " + tries + "/" + goalN() + "  |  " + resetHint(), NamedTextColor.GRAY)));
+                if (tries >= goalN()) Bukkit.getScheduler().runTaskLater(plugin, () -> { if (!over) finishDrill(); }, 10);
             }
             case CRITS -> { if (e.isCritical() && charge > 0.84) point(1); else miss(e.isCritical() ? "Too early, let the sword charge" : "Not a crit: hit while falling, without sprinting"); }
             case TRACK -> { if (charge > 0.84) point(1); else miss("Too early"); }
@@ -635,19 +687,20 @@ public final class Training implements Session {
         if (waiting) c = Component.text(mode == Mode.RACE ? "Cross the start line to begin" : "Hit the bot to begin", NamedTextColor.YELLOW).append(Component.text("  |  " + resetHint(), NamedTextColor.GRAY));
         else if (clock < 0) return;
         else if (hitToStart()) c = Component.text(mode == Mode.RACE ? "Lunges: " + lunges + " | Swapped: " + swapped : "Streak: " + streak, NamedTextColor.AQUA).append(Component.text("  |  " + resetHint(), NamedTextColor.GRAY));
-        else if (goal()) c = Component.text(mode == Mode.HITREACH ? "Avg reach: " + (tries == 0 ? "-" : fmt(score)) : "Accuracy: " + (tries == 0 ? "-" : fmt(score)), NamedTextColor.GREEN).append(Component.text("  |  ✕ " + tries + "/" + GOAL + "  |  " + resetHint(), NamedTextColor.GRAY));
+        else if (goal() && (mode == Mode.DIVEBOMB || mode == Mode.BOOST || mode == Mode.PEARLBOT)) c = Component.text("Score: " + score, NamedTextColor.GREEN).append(Component.text("  |  ✕ " + tries + "/" + goalN() + "  |  " + resetHint(), NamedTextColor.GRAY));
+        else if (goal()) c = Component.text(mode == Mode.HITREACH ? "Avg reach: " + (tries == 0 ? "-" : fmt(score)) : "Accuracy: " + (tries == 0 ? "-" : fmt(score)), NamedTextColor.GREEN).append(Component.text("  |  ✕ " + tries + "/" + goalN() + "  |  " + resetHint(), NamedTextColor.GRAY));
         else c = Component.text("Score: " + score, NamedTextColor.GREEN).append(Component.text("  ✕ " + misses, NamedTextColor.RED)).append(Component.text("  |  " + Math.max(0, (DRILL_TICKS - clock + 19) / 20) + "s  |  " + resetHint(), NamedTextColor.GRAY));
         player.sendActionBar(c);
     }
     /** Drills scored over 20 attempts (like Minemen) instead of a 30 second timer. */
-    boolean goal() { return mode == Mode.HITREACH || mode == Mode.JUMPRESET; }
-    private static final int GOAL = 20;
+    boolean goal() { return mode == Mode.HITREACH || mode == Mode.JUMPRESET || mode == Mode.DIVEBOMB || mode == Mode.BOOST || mode == Mode.PEARLBOT; }
+    private int goalN() { return mode == Mode.HITREACH || mode == Mode.JUMPRESET ? 20 : 10; }
     private int tries; private double reachSum, jrSum;
     /** One jump reset attempt resolved: 1 = perfect, 0.75 = good, 0 = late/early/missed. */
     private void jr(double v, String label, NamedTextColor colour) {
-        if (tries >= GOAL) return; tries++; jrSum += v; if (v > 0) point(v >= 1 ? 2 : 1); else misses++;
-        say(Component.text("Jump Reset: ", NamedTextColor.GRAY).append(Component.text(label, colour)).append(Component.text("  |  ✕ " + tries + "/" + GOAL + "  |  " + resetHint(), NamedTextColor.GRAY)));
-        if (tries >= GOAL) { score = (int) Math.round(jrSum / GOAL * 10000); Bukkit.getScheduler().runTaskLater(plugin, () -> { if (!over) finishDrill(); }, 10); }
+        if (tries >= goalN()) return; tries++; jrSum += v; if (v > 0) point(v >= 1 ? 2 : 1); else misses++;
+        say(Component.text("Jump Reset: ", NamedTextColor.GRAY).append(Component.text(label, colour)).append(Component.text("  |  ✕ " + tries + "/" + goalN() + "  |  " + resetHint(), NamedTextColor.GRAY)));
+        if (tries >= goalN()) { score = (int) Math.round(jrSum / goalN() * 10000); Bukkit.getScheduler().runTaskLater(plugin, () -> { if (!over) finishDrill(); }, 10); }
     }
     /** Hit reach bot: steps in and out of your reach and strafes, so you have to space your hits. */
     private int inOut = 1, inOutFor;
@@ -660,12 +713,56 @@ public final class Training implements Session {
         if (--strafeFor <= 0) { strafe = -strafe; strafeFor = random.nextInt(10, 30); }
         target.setVelocity(v.setY(target.getVelocity().getY()));
     }
+    /* ---------- elytra divebomb, elytra boost, pearl catch bot ---------- */
+    private int tryAt; private boolean flying; private Location takeoff;
+    /** Divebomb: the bot stands somewhere on the floor; you start up in the sky. */
+    private void newDive() {
+        if (target != null) { double a = random.nextDouble(Math.PI * 2), r = level == 0 ? 0 : random.nextDouble(3, 12); target.teleport(arena.at(0.5 + Math.cos(a) * r, 1, 0.5 + Math.sin(a) * r, 0)); }
+        player.teleport(diveStart()); player.setVelocity(new Vector()); player.setFallDistance(0); flying = true; tryAt = clock;
+    }
+    private void divebomb() {
+        face(); if (!flying) return;
+        if (player.isOnGround() && clock - tryAt > 10) { flying = false; tries++; misses++; say(Component.text("Landed: smash the bot on the way down  |  ✕ " + tries + "/" + goalN(), NamedTextColor.RED)); after(); }
+    }
+    private void after() { if (tries >= goalN()) Bukkit.getScheduler().runTaskLater(plugin, () -> { if (!over) finishDrill(); }, 10); else Bukkit.getScheduler().runTaskLater(plugin, () -> { if (over) return; if (mode == Mode.DIVEBOMB) newDive(); else if (mode == Mode.PEARLBOT) newPillar(); else { player.teleport(start()); player.setVelocity(new Vector()); } }, 12); }
+    /** Boost: you take off near the start line; where you land is the score. */
+    private void boost() {
+        Location l = player.getLocation();
+        if (!flying && !player.isOnGround() && l.getY() > arena.at(0, 1.6, 0, 0).getY()) { flying = true; takeoff = l.clone(); tryAt = clock; return; }
+        if (flying && player.isOnGround() && clock - tryAt > 6) {
+            flying = false; double line = Math.hypot(takeoff.getX() - start().getX(), takeoff.getZ() - start().getZ()), far = Math.hypot(l.getX() - takeoff.getX(), l.getZ() - takeoff.getZ());
+            if (line > new double[]{8, 6, 3}[level]) { miss("Take off from the start line"); player.teleport(start()); return; }
+            if (far < 4) return; // just a hop
+            tries++; int got = (int) Math.round(far); score += got; player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 0.6f, 1f + Math.min(1f, got / 60f));
+            say(Component.text("Launch: +" + got, NamedTextColor.GREEN).append(Component.text("  |  ✕ " + tries + "/" + goalN() + "  |  total " + score + "  |  " + resetHint(), NamedTextColor.GRAY))); after();
+        }
+    }
+    /** Pearl catch bot: a fresh pillar for the bot, so far away and in front of you. */
+    private void newPillar() {
+        player.teleport(start()); player.setVelocity(new Vector()); player.setFallDistance(0); player.setCooldown(Material.ENDER_PEARL, 0); player.setCooldown(Material.WIND_CHARGE, 0);
+        player.getInventory().setItem(1, Kits.item(Material.ENDER_PEARL, 16)); flying = false;
+        double d = new double[]{14, 18, 24}[level], spread = new double[]{0, 0.5, 0.9}[level], a = random.nextDouble(-spread, spread);
+        int bx = (int) Math.round(Math.sin(a) * d), bz = (int) Math.round(-14 + Math.cos(a) * d);
+        if (botPillar != null) for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) for (int y = 1; y <= PILLAR; y++) put(botPillar[0] + x, y, botPillar[1] + z, "AIR");
+        botPillar = new int[]{bx, bz}; for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) for (int y = 1; y <= PILLAR; y++) put(bx + x, y, bz + z, y == PILLAR ? (x == 0 && z == 0 ? "SEA_LANTERN" : "DARK_PRISMARINE") : "PRISMARINE_BRICKS");
+        if (target != null) target.teleport(arena.at(bx + 0.5, PILLAR + 1, bz + 0.5, 180)); tryAt = clock;
+    }
+    private int[] botPillar;
+    private void pearlBot() {
+        face(); Location l = player.getLocation();
+        if (!player.isOnGround()) flying = true;
+        if (l.getY() < arena.at(0, PILLAR - 1.5, 0, 0).getY() && player.isOnGround()) { tries++; misses++; say(Component.text("Fell: catch across and mace it before you land  |  ✕ " + tries + "/" + goalN(), NamedTextColor.RED)); after(); flying = false; return; }
+        if (flying && player.isOnGround() && clock - tryAt > 20 && botPillar != null && Math.hypot(l.getX() - arena.x - botPillar[0] - 0.5, l.getZ() - arena.z - botPillar[1] - 0.5) < 2.5) { flying = false; tries++; misses++; say(Component.text("Landed on its pillar: mace it in the air  |  ✕ " + tries + "/" + goalN(), NamedTextColor.RED)); after(); }
+    }
     /** What each difficulty changes, for the difficulty picker. */
     static String levelInfo(Mode m, int lv) {
         return switch (m) {
             case LUNGE_MACE -> new String[]{"The bot spawns one lunge away.", "Two lunges away, with a shield.", "Three lunges away, with a shield."}[lv];
             case STUN -> new String[]{"5 s to mace after the axe.", "2.5 s to mace after the axe.", "0.5 s: a real stun slam."}[lv];
             case JUMPRESET -> new String[]{"Within 250 ms of the hit counts.", "Within 180 ms.", "Within 120 ms."}[lv];
+            case DIVEBOMB -> new String[]{"The bot stands still in the middle.", "It stands somewhere new each dive.", "Somewhere new, and you start further away."}[lv];
+            case BOOST -> new String[]{"Any landing counts.", "Land on your feet in the field.", "Only launches from right on the line count."}[lv];
+            case PEARLBOT -> new String[]{"The bot's pillar is 14 blocks away.", "18 blocks away, off to the side.", "24 blocks away, anywhere in front."}[lv];
             case HITREACH -> new String[]{"The bot moves slowly in and out.", "Faster, it strafes a little.", "Fast in and out, strafing."}[lv];
             case AIM -> new String[]{"Big target, close to your crosshair.", "Smaller, spread wider.", "Tiny, anywhere in front of you."}[lv];
             case TRACK -> new String[]{"Slow strafes.", "Faster strafes, quicker turns.", "Fast, jittery strafes."}[lv];
@@ -691,7 +788,7 @@ public final class Training implements Session {
     }
     @Override public boolean owns(Entity e) { return e.equals(target); }
     /** Wind charges are free to use here. */
-    @Override public void launched(Projectile p) { int slot = mode == Mode.MACE || mode == Mode.HEIGHTCTRL ? 1 : mode == Mode.STUN ? 2 : mode == Mode.WINDMOVE ? 0 : -1; if (slot > 0) Bukkit.getScheduler().runTask(plugin, () -> { if (!over) player.getInventory().setItem(slot, Kits.item(Material.WIND_CHARGE, 64)); }); }
+    @Override public void launched(Projectile p) { int slot = mode == Mode.MACE || mode == Mode.HEIGHTCTRL ? 1 : mode == Mode.STUN || mode == Mode.PEARLBOT ? 2 : mode == Mode.WINDMOVE || mode == Mode.BOOST ? 0 : -1; if (slot >= 0 && p instanceof WindCharge) Bukkit.getScheduler().runTask(plugin, () -> { if (!over) player.getInventory().setItem(slot, Kits.item(Material.WIND_CHARGE, 64)); }); }
 
     private void finishDrill() {
         int best = plugin.profiles.drill(player.getUniqueId(), player.getName(), mode.name() + ":" + level, score);
@@ -706,7 +803,7 @@ public final class Training implements Session {
     /** Back to the start of this drill: same room, new run. */
     private void restart() {
         if (over) return; if (streak > 0) endStreak("Reset");
-        score = 0; misses = 0; totemTotal = 0; bestStreak = 0; streak = 0; combo = 0; bestCombo = 0; popped = 0; want = -1; totemWait = 20; ring = null; dropAt = -1; popAt = -1000; airborne = false; inAir = false; lunges = 0; swapped = 0; finished = false; lastBoom = -1000; jumpWait = false; kbAt = -1; tries = 0; reachSum = 0; jrSum = 0;
+        score = 0; misses = 0; totemTotal = 0; bestStreak = 0; streak = 0; combo = 0; bestCombo = 0; popped = 0; want = -1; totemWait = 20; ring = null; dropAt = -1; popAt = -1000; airborne = false; inAir = false; lunges = 0; swapped = 0; finished = false; lastBoom = -1000; jumpWait = false; kbAt = -1; tries = 0; reachSum = 0; jrSum = 0; flying = false; takeoff = null;
         cleanup(); setup();
     }
     @Override public boolean damage(Player victim, EntityDamageEvent e, Entity attacker) { return fighter() && attacker != null && attacker.equals(target); } // only the sparring bot can hit you

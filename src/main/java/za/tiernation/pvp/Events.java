@@ -70,11 +70,12 @@ final class Events implements Listener {
      * short beat (wind-reset.hold-ticks, height held only) and keep part of your sideways speed (wind-reset.keep-sideways), so you
      * stall without freezing. Fall damage is gone. The charge is used up on the spot (no launch). A hit or landing ends the hold.
      */
-    static final float STALL_PITCH = 40;
+    static final float STALL_PITCH = 15;
     private final java.util.Set<java.util.UUID> stalling = new java.util.HashSet<>();
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void windThrown(ProjectileLaunchEvent e) {
         if (!(e.getEntity() instanceof org.bukkit.entity.WindCharge charge) || !(e.getEntity().getShooter() instanceof Player p) || p.isOnGround() || p.isGliding() || p.isInWater() || p.isInsideVehicle()) return;
         Session s = plugin.session(p); if (s == null || !Boolean.TRUE.equals(s.windResets()) || p.getLocation().getPitch() < STALL_PITCH) return;
+        if (plugin.catcher.recentPearl(p)) return; // a wind charge right after your own pearl is a pearl catch, not a reset
         Location feet = p.getLocation(); charge.remove(); // used up right under you: no burst, no launch
         p.getWorld().spawnParticle(Particle.GUST_EMITTER_SMALL, feet.clone().add(0, -0.3, 0), 1); p.getWorld().playSound(feet, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 0.9f, 1.15f);
         stall(p);

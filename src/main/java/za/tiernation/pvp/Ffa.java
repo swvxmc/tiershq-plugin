@@ -14,6 +14,8 @@ public final class Ffa implements Session {
     private static final int PROTECTED = 60, TAG = 15 * 20;
     static final class Fighter { int safe = PROTECTED, tag, kills, deaths, streak; UUID last; }
     private final TierNationPvP plugin; private final ArenaWorld.Arena arena; private final String kit; final Map<Player, Fighter> in = new LinkedHashMap<>();
+    /** Wind charge resets are on in Spear Mace FFA, as in ranked Spear Mace. Other FFAs keep vanilla wind charges. */
+    @Override public Boolean windResets() { return "Spear Mace".equals(kit) ? Boolean.TRUE : null; }
     private boolean ready, over; private int clock;
 
     Ffa(TierNationPvP plugin, ArenaWorld.Arena arena, String kit) {

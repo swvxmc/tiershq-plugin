@@ -21,6 +21,8 @@ final class PearlCatch {
     private final TierNationPvP plugin; private final Map<UUID, Thrown> pearls = new HashMap<>(); private long now;
     PearlCatch(TierNationPvP plugin) { this.plugin = plugin; Bukkit.getScheduler().runTaskTimer(plugin, () -> now++, 1, 1); }
 
+    /** Did this player throw a pearl in the last WINDOW ticks (so a wind charge now is a pearl catch, not a reset)? */
+    boolean recentPearl(Player p) { Thrown t = pearls.get(p.getUniqueId()); return t != null && t.pearl.isValid() && now - t.tick <= WINDOW; }
     void launched(Player p, Projectile thrown) {
         if (thrown instanceof EnderPearl pearl) { pearls.put(p.getUniqueId(), new Thrown(pearl, p.getEyeLocation().getDirection(), now)); return; }
         if (!(thrown instanceof WindCharge charge)) return;

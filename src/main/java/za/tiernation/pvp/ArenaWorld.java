@@ -136,15 +136,15 @@ public final class ArenaWorld {
                     float sign = a ? 1 : -1;
                     var d = world.spawn(hinge, org.bukkit.entity.BlockDisplay.class, b -> { b.setBlock(data); b.setPersistent(false); b.setTransformation(door(h, 0)); b.setInterpolationDuration(0); b.setTeleportDuration(0); });
                     doors.add(d);
-                    Bukkit.getScheduler().runTaskLater(plugin(), () -> { if (d.isValid()) { d.setInterpolationDelay(0); d.setInterpolationDuration(4); d.setTransformation(door(h, sign * 50)); } }, 2);
-                    Bukkit.getScheduler().runTaskLater(plugin(), () -> { if (d.isValid()) { d.setInterpolationDelay(0); d.setInterpolationDuration(4); d.setTransformation(door(h, sign * 92)); } }, 6);
+                    Bukkit.getScheduler().runTaskLater(plugin(), () -> { if (d.isValid()) { d.setInterpolationDelay(0); d.setInterpolationDuration(9); d.setTransformation(door(h, sign * 50)); } }, 2);
+                    Bukkit.getScheduler().runTaskLater(plugin(), () -> { if (d.isValid()) { d.setInterpolationDelay(0); d.setInterpolationDuration(9); d.setTransformation(door(h, sign * 92)); } }, 11);
                 }
                 Location c = new Location(world, cx + 0.5, top, cz + 0.5);
                 world.playSound(c, Sound.BLOCK_IRON_TRAPDOOR_OPEN, 1.3f, 0.6f); world.playSound(c, Sound.BLOCK_PISTON_CONTRACT, 0.8f, 0.7f);
             }
             dropFloor(true);
             // The cage and the swung-open floor vanish together, in the same tick, once everyone has dropped clear.
-            Bukkit.getScheduler().runTaskLater(plugin(), () -> { for (var d : doors) d.remove(); doors.clear(); cages(false); }, 24);
+            Bukkit.getScheduler().runTaskLater(plugin(), () -> { for (var d : doors) d.remove(); doors.clear(); cages(false); }, 34);
         }
         /** A 3 x 1 x 1.5 floor half turned by this many degrees about its hinge edge (which sits at the entity). */
         private static org.bukkit.util.Transformation door(org.joml.Vector3f hinge, float degrees) {
@@ -163,26 +163,50 @@ public final class ArenaWorld {
         public void release() { reset(); used.clear(slot); }
         /** The portcullis: real spruce fences filling each opening (5 x 5), down until the fight starts. */
         public void closeGates() {
-            if (!gated()) return;
+            if (!gated()) return; gateRound++; for (var d : gateBars) d.remove(); gateBars.clear();
             for (int side = -1; side <= 1; side += 2) for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) for (int dy = -3; dy <= 12; dy++) { // drop rooms built before this map had gates
                 Block b = world.getBlockAt(x + side * ArenaShape.podX(theme) + dx, FLOOR + ArenaShape.POD_Y + dy, z + dz); if (!b.getType().isAir()) b.setType(Material.AIR, false); }
-            gates(0);
+            fences(true);
         }
-        /** FIGHT: the portcullis (real spruce fences) slides up into the wall, a row every 3 ticks (it drops back next round). */
+        /** How long the portcullis takes to slide (ticks), and how long after FIGHT it comes back down. */
+        static final int GATE_SLIDE = 30, GATE_SHUT_AFTER = 100;
+        private int gateRound; private final List<org.bukkit.entity.BlockDisplay> gateBars = new ArrayList<>();
+        /** FIGHT: the fences turn into one piece that slides smoothly up into the wall; a few seconds later it slides back down and anyone still in a gate room is put out into the courtyard. */
         public void openGates() {
-            if (!gated()) return; int rows = ArenaShape.GATE_Y1 - ArenaShape.GATE_Y0 + 1;
-            for (int k = 1; k <= rows; k++) { int step = k; Bukkit.getScheduler().runTaskLater(plugin(), () -> {
-                gates(step);
-                for (int side = -1; side <= 1; side += 2) { Location c = new Location(world, x + side * ArenaShape.GATE_X + 0.5, FLOOR + ArenaShape.GATE_Y1, z + 0.5);
-                    world.playSound(c, Sound.BLOCK_CHAIN_PLACE, 1.1f, 0.6f + step * 0.05f); if (step == 1) world.playSound(c, Sound.BLOCK_PISTON_EXTEND, 1f, 0.5f); }
-            }, (long) (k - 1) * 3); }
+            if (!gated()) return; int round = ++gateRound, rows = ArenaShape.GATE_Y1 - ArenaShape.GATE_Y0 + 1;
+            fences(false); slide(0, rows + 0.3f);
+            for (int side = -1; side <= 1; side += 2) { Location c = gateCentre(side); world.playSound(c, Sound.BLOCK_PISTON_EXTEND, 1f, 0.5f); world.playSound(c, Sound.BLOCK_CHAIN_PLACE, 1.2f, 0.6f); }
+            Bukkit.getScheduler().runTaskLater(plugin(), () -> { if (gateRound != round) return; for (var d : gateBars) d.remove(); gateBars.clear(); }, GATE_SLIDE + 2);
+            Bukkit.getScheduler().runTaskLater(plugin(), () -> { if (gateRound != round) return;
+                slide(rows + 0.3f, 0); for (int side = -1; side <= 1; side += 2) { Location c = gateCentre(side); world.playSound(c, Sound.BLOCK_PISTON_CONTRACT, 1f, 0.5f); world.playSound(c, Sound.BLOCK_CHAIN_PLACE, 1.2f, 0.5f); }
+                Bukkit.getScheduler().runTaskLater(plugin(), () -> { if (gateRound != round) return; putOut(); for (var d : gateBars) d.remove(); gateBars.clear(); fences(true); }, GATE_SLIDE);
+            }, GATE_SHUT_AFTER);
         }
-        /** The portcullis raised by this many rows (0 = shut): a grid of spruce fences filling the opening, bottom rows open as it rises. */
-        private void gates(int raised) {
-            BlockData fence = Bukkit.createBlockData("minecraft:spruce_fence[north=true,south=true,east=false,west=false,waterlogged=false]"), air = Material.AIR.createBlockData();
-            for (int side = -1; side <= 1; side += 2)
-                for (int gz = ArenaShape.GATE_Z0; gz <= ArenaShape.GATE_Z1; gz++) for (int gy = ArenaShape.GATE_Y0; gy <= ArenaShape.GATE_Y1; gy++)
-                    world.getBlockAt(x + side * ArenaShape.GATE_X, FLOOR + gy, z + gz).setBlockData(gy - raised >= ArenaShape.GATE_Y0 ? fence : air, false);
+        private Location gateCentre(int side) { return new Location(world, x + side * ArenaShape.GATE_X + 0.5, FLOOR + ArenaShape.GATE_Y0 + 2, z + 0.5); }
+        /** The portcullis as display blocks, moved from one height to another (blocks above its shut place) over GATE_SLIDE ticks. */
+        private void slide(float from, float to) {
+            for (var d : gateBars) d.remove(); gateBars.clear(); BlockData fence = fenceData();
+            for (int side = -1; side <= 1; side += 2) for (int gz = ArenaShape.GATE_Z0; gz <= ArenaShape.GATE_Z1; gz++) for (int gy = ArenaShape.GATE_Y0; gy <= ArenaShape.GATE_Y1; gy++) {
+                var d = world.spawn(new Location(world, x + side * ArenaShape.GATE_X, FLOOR + gy, z + gz), org.bukkit.entity.BlockDisplay.class, b -> { b.setBlock(fence); b.setPersistent(false); b.setTransformation(lift(from)); b.setInterpolationDuration(0); });
+                gateBars.add(d);
+            }
+            List<org.bukkit.entity.BlockDisplay> now = new ArrayList<>(gateBars);
+            Bukkit.getScheduler().runTaskLater(plugin(), () -> { for (var d : now) if (d.isValid()) { d.setInterpolationDelay(0); d.setInterpolationDuration(GATE_SLIDE - 2); d.setTransformation(lift(to)); } }, 2);
+        }
+        private static org.bukkit.util.Transformation lift(float up) { return new org.bukkit.util.Transformation(new org.joml.Vector3f(0, up, 0), new org.joml.Quaternionf(), new org.joml.Vector3f(1, 1, 1), new org.joml.Quaternionf()); }
+        /** Anyone still in a gate room (or standing in the gateway) when it shuts is put just outside it, facing the middle. */
+        private void putOut() {
+            for (Player p : world.getPlayers()) { if (p.getGameMode() == GameMode.SPECTATOR) continue; Location l = p.getLocation(); double lx = l.getX() - x, lz = l.getZ() - z, ly = l.getY() - FLOOR;
+                if (Math.abs(lx) < ArenaShape.GATE_X - 0.2 || Math.abs(lx) > ArenaShape.GATE_X + 9 || Math.abs(lz) > 8 || ly < 0 || ly > 14) continue;
+                int side = lx < 0 ? -1 : 1, ox = side * (ArenaShape.GATE_X - 4);
+                p.teleport(at(ox + 0.5, ArenaShape.ground(theme, ox, 0) + 1, 0.5, side < 0 ? -90 : 90)); p.setFallDistance(0); p.playSound(p, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 1.2f); }
+        }
+        private static BlockData fenceData() { return Bukkit.createBlockData("minecraft:spruce_fence[north=true,south=true,east=false,west=false,waterlogged=false]"); }
+        /** The real fence blocks: down (solid) or gone (while it's up, or sliding). */
+        private void fences(boolean shut) {
+            BlockData fence = fenceData(), air = Material.AIR.createBlockData();
+            for (int side = -1; side <= 1; side += 2) for (int gz = ArenaShape.GATE_Z0; gz <= ArenaShape.GATE_Z1; gz++) for (int gy = ArenaShape.GATE_Y0; gy <= ArenaShape.GATE_Y1; gy++)
+                world.getBlockAt(x + side * ArenaShape.GATE_X, FLOOR + gy, z + gz).setBlockData(shut ? fence : air, false);
         }
         /** Loads the ground before anyone falls onto it. */
         public CompletableFuture<Void> load() {

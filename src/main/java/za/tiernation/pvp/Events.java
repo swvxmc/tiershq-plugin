@@ -27,7 +27,7 @@ final class Events implements Listener {
         e.joinMessage(Component.text("[+] ", NamedTextColor.GREEN).append(name)); p.sendMessage(Ui.line("Tip: right-click a player in spawn to duel them.", NamedTextColor.GRAY));
         Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline() && plugin.session(p) == null) Ui.title(p, Component.text("TIERSHQ", net.kyori.adventure.text.format.TextColor.color(0xFF3B3B), net.kyori.adventure.text.format.TextDecoration.BOLD), name, 6, 40, 12); }, 30);
     }
-    @EventHandler public void quit(PlayerQuitEvent e) { plugin.leave(e.getPlayer()); plugin.insight.quit(e.getPlayer()); plugin.social.quit(e.getPlayer()); plugin.boards.quit(e.getPlayer()); e.quitMessage(Component.text("[-] ", NamedTextColor.RED).append(Component.text(e.getPlayer().getName(), NamedTextColor.GRAY))); }
+    @EventHandler public void quit(PlayerQuitEvent e) { jumpedAt.remove(e.getPlayer().getUniqueId()); plugin.leave(e.getPlayer()); plugin.insight.quit(e.getPlayer()); plugin.social.quit(e.getPlayer()); plugin.boards.quit(e.getPlayer()); e.quitMessage(Component.text("[-] ", NamedTextColor.RED).append(Component.text(e.getPlayer().getName(), NamedTextColor.GRAY))); }
     @EventHandler public void respawn(PlayerRespawnEvent e) { e.setRespawnLocation(plugin.arenas.lobby()); Bukkit.getScheduler().runTask(plugin, () -> { if (plugin.session(e.getPlayer()) == null) plugin.toLobby(e.getPlayer()); }); }
     @EventHandler(ignoreCancelled = true) public void chat(AsyncChatEvent e) {
         // Chat runs off the main thread, so use the tab name that was prepared on it.
@@ -71,11 +71,17 @@ final class Events implements Listener {
      * stall without freezing. Fall damage is gone. The charge is used up on the spot (no launch). A hit or landing ends the hold.
      */
     static final float STALL_PITCH = 15;
+    /** Jump + wind charge is the normal boost, never a reset: a jump in the last JUMP_GRACE ticks means vanilla wind charges. */
+    static final int JUMP_GRACE = 10;
+    private final java.util.Map<java.util.UUID, Integer> jumpedAt = new java.util.HashMap<>();
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void jumpSeen(com.destroystokyo.paper.event.player.PlayerJumpEvent e) { jumpedAt.put(e.getPlayer().getUniqueId(), Bukkit.getCurrentTick()); }
+    private boolean justJumped(Player p) { Integer t = jumpedAt.get(p.getUniqueId()); return t != null && Bukkit.getCurrentTick() - t <= JUMP_GRACE; }
     private final java.util.Set<java.util.UUID> stalling = new java.util.HashSet<>();
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void windThrown(ProjectileLaunchEvent e) {
         if (!(e.getEntity() instanceof org.bukkit.entity.WindCharge charge) || !(e.getEntity().getShooter() instanceof Player p) || p.isOnGround() || p.isGliding() || p.isInWater() || p.isInsideVehicle()) return;
         Session s = plugin.session(p); if (s == null || !Boolean.TRUE.equals(s.windResets()) || p.getLocation().getPitch() < STALL_PITCH) return;
         if (plugin.catcher.recentPearl(p)) return; // a wind charge right after your own pearl is a pearl catch, not a reset
+        if (justJumped(p)) return; // jump + wind charge: the normal boost
         Location feet = p.getLocation(); charge.remove(); // used up right under you: no burst, no launch
         p.getWorld().spawnParticle(Particle.GUST_EMITTER_SMALL, feet.clone().add(0, -0.3, 0), 1); p.getWorld().playSound(feet, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 0.9f, 1.15f);
         stall(p);
@@ -106,6 +112,7 @@ final class Events implements Listener {
         if (p.isOnGround() && !resetPending.containsKey(p.getUniqueId())) return;
         resetPending.remove(p.getUniqueId());
         Boolean on = s.windResets(); if (on == null) return; // not a resets match: wind charges are vanilla
+        if (justJumped(p)) return; // jump + wind charge under your feet: the normal boost, untouched
         if (Boolean.TRUE.equals(on) && !p.isOnGround()) { // thrown shallower than STALL_PITCH but it burst under you: same reset, no launch
             resetPending.remove(p.getUniqueId()); Bukkit.getScheduler().runTask(plugin, () -> { if (p.isOnline()) stall(p); }); return; }
         org.bukkit.util.Vector before = p.getVelocity(); float fall = p.getFallDistance();
@@ -118,7 +125,7 @@ final class Events implements Listener {
     /** Wind charge optimiser: when your own wind charge bursts next to you, you get the full boost however far off-centre it was or how laggy it is. */
     @EventHandler(ignoreCancelled = true) public void windBoost(org.bukkit.event.entity.ProjectileHitEvent e) {
         if (!(e.getEntity() instanceof org.bukkit.entity.WindCharge w) || !(w.getShooter() instanceof Player p) || !plugin.settings(p).windBoost || plugin.session(p) == null) return;
-        if (plugin.session(p).windResets() != null && !p.isOnGround() && underFeet(p, w.getLocation())) return; // a resets match, under your feet in the air: a reset (or resets off), never a boost
+        if (plugin.session(p).windResets() != null && !p.isOnGround() && !justJumped(p) && underFeet(p, w.getLocation())) return; // a resets match, under your feet in the air: a reset (or resets off), never a boost
         Location hit = w.getLocation(); org.bukkit.util.Vector dir = p.getLocation().add(0, 0.9, 0).toVector().subtract(hit.toVector()); double d = dir.length();
         if (d > 2.6 || d < 1e-3) return;
         org.bukkit.util.Vector push = dir.normalize().multiply(1.15);

@@ -136,15 +136,15 @@ public final class ArenaWorld {
                     float sign = a ? 1 : -1;
                     var d = world.spawn(hinge, org.bukkit.entity.BlockDisplay.class, b -> { b.setBlock(data); b.setPersistent(false); b.setTransformation(door(h, 0)); b.setInterpolationDuration(0); b.setTeleportDuration(0); });
                     doors.add(d);
-                    Bukkit.getScheduler().runTaskLater(plugin(), () -> { if (d.isValid()) { d.setInterpolationDelay(0); d.setInterpolationDuration(9); d.setTransformation(door(h, sign * 50)); } }, 2);
-                    Bukkit.getScheduler().runTaskLater(plugin(), () -> { if (d.isValid()) { d.setInterpolationDelay(0); d.setInterpolationDuration(9); d.setTransformation(door(h, sign * 92)); } }, 11);
+                    Bukkit.getScheduler().runTaskLater(plugin(), () -> { if (d.isValid()) { d.setInterpolationDelay(0); d.setInterpolationDuration(18); d.setTransformation(door(h, sign * 50)); } }, 2);
+                    Bukkit.getScheduler().runTaskLater(plugin(), () -> { if (d.isValid()) { d.setInterpolationDelay(0); d.setInterpolationDuration(18); d.setTransformation(door(h, sign * 92)); } }, 20);
                 }
                 Location c = new Location(world, cx + 0.5, top, cz + 0.5);
                 world.playSound(c, Sound.BLOCK_IRON_TRAPDOOR_OPEN, 1.3f, 0.6f); world.playSound(c, Sound.BLOCK_PISTON_CONTRACT, 0.8f, 0.7f);
             }
             dropFloor(true);
             // The cage and the swung-open floor vanish together, in the same tick, once everyone has dropped clear.
-            Bukkit.getScheduler().runTaskLater(plugin(), () -> { for (var d : doors) d.remove(); doors.clear(); cages(false); }, 34);
+            Bukkit.getScheduler().runTaskLater(plugin(), () -> { for (var d : doors) d.remove(); doors.clear(); cages(false); }, 80); // 4 s: the doors finish swinging and hang open a moment, then the cage goes
         }
         /** A 3 x 1 x 1.5 floor half turned by this many degrees about its hinge edge (which sits at the entity). */
         private static org.bukkit.util.Transformation door(org.joml.Vector3f hinge, float degrees) {

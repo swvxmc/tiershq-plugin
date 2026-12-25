@@ -172,7 +172,7 @@ public final class Match implements Session {
         }
         if (state == State.BREAK) { if (clock <= 0) { if (Math.max(score[0], score[1]) >= toWin) finish(lastWinner, false); else beginRound(); } return; }
         // The glass breaks from the middle outwards, one ring a tick, then both fall in.
-        if (shatter >= 0 && shatter <= 2) { arena.shatter(shatter); if (shatter == 2) for (Player p : players) if (!landed[index(p)]) p.setVelocity(p.getVelocity().setY(-0.35)); shatter++; }
+        if (shatter >= 0 && shatter <= 2) { arena.shatter(shatter); shatter++; } // the floor opens and you just fall (no push down)
         int gone = roundTicks - clock; if (ranked) watchActivity();
         for (int i = 0; i < 2; i++) {
             Player p = players[i];

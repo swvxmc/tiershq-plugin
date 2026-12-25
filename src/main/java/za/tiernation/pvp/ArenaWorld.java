@@ -165,6 +165,8 @@ public final class ArenaWorld {
         /** The portcullis in each gate: dark oak bars (5 upright, 3 across) in front of the invisible wall. */
         public void closeGates() {
             for (var d : bars) d.remove(); bars.clear(); if (!gated()) return;
+            for (int side = -1; side <= 1; side += 2) for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) for (int dy = -3; dy <= 12; dy++) { // drop rooms built before this map had gates
+                Block b = world.getBlockAt(x + side * ArenaShape.podX(theme) + dx, FLOOR + ArenaShape.POD_Y + dy, z + dz); if (!b.getType().isAir()) b.setType(Material.AIR, false); }
             var wood = Bukkit.createBlockData(Material.DARK_OAK_PLANKS); int h = ArenaShape.GATE_Y1 - ArenaShape.GATE_Y0 + 1, w = ArenaShape.GATE_Z1 - ArenaShape.GATE_Z0 + 1;
             for (int side = -1; side <= 1; side += 2) {
                 double gx = x + side * ArenaShape.GATE_X + 0.38, y0 = FLOOR + ArenaShape.GATE_Y0, z0 = z + ArenaShape.GATE_Z0;

@@ -439,102 +439,102 @@ public final class ArenaShape {
         double k = Math.max(0, (d - 82) / (GRASS_RADIUS - 82));
         return (int) (noise(x, z, 11, seed) * 2.6 + noise(x, z, 5, seed + 1) * 1.5) + (int) (k * k * 12 + k * noise(x, z, 6, seed + 2) * 4);
     }
-    /* ---------- Castle Court (after the mcpvp.club duel arena, used with permission) ---------- */
+    /* ---------- Castle Court (the mcpvp.club duel arena, rebuilt from a screenshot, used with permission) ---------- */
     /**
-     * A square grass courtyard (79 x 79) inside castle walls: wooden pillars split each wall into bays of pointed arched windows,
-     * tall thin lancets and red or blue banners, battlements on top, corner towers, and a gatehouse in the middle of the north wall.
-     * Outside, grassy and rocky hills climb away with pine trees, a red-roofed castle and timber houses.
+     * A square grass courtyard (73 x 73) inside 12-high castle walls with a flat mossy top. Wooden pillars with granite capitals
+     * split each wall into bays: two pointed sandstone windows; banner, window, banner; four thin lancets; and on the north wall
+     * four windows round a banner either side of a tall sandstone gatehouse. Outside, rocky hills with pines, a red-roofed castle
+     * and houses.
      */
-    static final int CW_IN = 40, CW_OUT = 43, CW_TOP = 9, CT_TOP = 13, GATE_TOP = 12;
-    private static final int[] CPILLARS = {-33, -20, -7, 7, 20, 33};
-    private static final int[] CBAY_EDGES = {-40, -33, -20, -7, 7, 20, 33, 40};
+    static final int CW_IN = 37, CW_OUT = 40, CW_TOP = 12, GATE_TOP = 15;
+    /** Bays along a wall, start to end: 0 two windows, 1 banner-window-banner, 2 four lancets, 3 four windows and a banner, 4 the gate. */
+    private static final int[] SIDE_BAYS = {0, 1, 2, 0, 2, 1, 0}, NORTH_BAYS = {0, 3, 4, 3, 0};
+    private static final int[] BAY_WIDTH = {9, 11, 9, 20, 11};
     private static final double[][] CPINES = castlePines();
     private static double[][] castlePines() {
         java.util.List<double[]> out = new java.util.ArrayList<>();
-        for (double[] p : scatter(70, 52, 97, 7, 909)) { double m = Math.max(Math.abs(p[0]), Math.abs(p[1]));
-            if (m < 50 || Math.hypot(p[0] - CK_X, p[1] - CK_Z) < 22 || Math.hypot(p[0] - CH_X, p[1] - CH_Z) < 12 || Math.hypot(p[0] - CW_X, p[1] - CW_Z) < 12) continue; out.add(p); }
+        for (double[] p : scatter(80, 48, 97, 6, 909)) { double m = Math.max(Math.abs(p[0]), Math.abs(p[1]));
+            if (m < 46 || Math.hypot(p[0] - CK_X, p[1] - CK_Z) < 24 || Math.hypot(p[0] - CH_X, p[1] - CH_Z) < 12 || Math.hypot(p[0] - CW_X, p[1] - CW_Z) < 12) continue; out.add(p); }
         return out.toArray(double[][]::new);
     }
-    /** The keep (with its tall tower) on the north-west hill, a timber house to its west and a plank house on the east hill. */
-    static final int CK_X = -56, CK_Z = -60, CH_X = -80, CH_Z = -30, CW_X = 72, CW_Z = -28;
+    static final int CK_X = -50, CK_Z = -64, CH_X = -80, CH_Z = -30, CW_X = 66, CW_Z = -34;
     static int courtGround(int x, int z) {
         int e = Math.max(Math.abs(x), Math.abs(z)) - CW_OUT; if (e <= 0) return 0;
-        return 1 + (int) (e * 0.3 + e * e * 0.0026 + noise(x, z, 14, 901) * 7 * Math.min(1, e / 10.0));
+        return 2 + (int) (e * 0.45 + e * e * 0.003 + noise(x, z, 12, 901) * 9 * Math.min(1, e / 8.0));
     }
+    /** What's at position u along a wall: {bay type, place inside the bay}, {-1, pillar index} for a pillar. */
+    private static int[] bayAt(int u, boolean north) {
+        int[] bays = north ? NORTH_BAYS : SIDE_BAYS; int at = -36;
+        for (int b = 0; b < bays.length; b++) { int w = BAY_WIDTH[bays[b]]; if (u < at + w) return new int[]{bays[b], u - at, b}; at += w; if (b < bays.length - 1) { if (u == at) return new int[]{-1, b, b}; at++; } }
+        return new int[]{-2, 0, 0};
+    }
+    /** 1 inside a window: 3-wide pointed windows (y 3 to 7, tip at 8) and 1-wide lancets (y 3 to 8). */
+    private static int window(int u, int y, boolean north) {
+        if (y < 3 || y > 8) return 0; int[] b = bayAt(u, north); int t = b[0], i = b[1];
+        int[] starts = switch (t) { case 0 -> new int[]{1, 5}; case 1 -> new int[]{4}; case 3 -> new int[]{1, 5, 12, 16}; default -> new int[0]; };
+        for (int s : starts) if (i >= s && i <= s + 2) return y <= 7 || i == s + 1 ? 1 : 0;
+        if (t == 2 && (i == 1 || i == 3 || i == 5 || i == 7)) return 1;
+        return 0;
+    }
+    private static boolean banner(int u, boolean north) { int[] b = bayAt(u, north); return b[0] == 1 && (b[1] == 1 || b[1] == 2 || b[1] == 8 || b[1] == 9) || b[0] == 3 && (b[1] == 9 || b[1] == 10); }
     private static String castle(int x, int y, int z, double d) {
         if (y < -5 || d > GRASS_RADIUS + 1) return null;
         int ax = Math.abs(x), az = Math.abs(z), m = Math.max(ax, az);
-        if (m < CW_IN - 1 || y <= 0 && m < CW_IN) { // the courtyard
-            if (y > 0) return null;
-            if (y == 0) { double a = Math.atan2(z, x), r = 22 + 4 * Math.sin(2 * a + 1) + 2 * Math.sin(5 * a + 0.4); return Math.abs(d - r) < 0.55 ? "COARSE_DIRT" : "GRASS_BLOCK"; }
-            return y >= -3 ? "DIRT" : "STONE";
-        }
-        if (ax >= CW_IN && az >= CW_IN && ax <= CW_OUT + 1 && az <= CW_OUT + 1) { // corner towers
+        if (m < CW_IN && y <= 0) { if (y == 0) { double a = Math.atan2(z, x), r = 20 + 4 * Math.sin(2 * a + 1) + 2.5 * Math.sin(3 * a + 0.4); return Math.abs(d - r) < 0.55 ? "COARSE_DIRT" : "GRASS_BLOCK"; } return y >= -3 ? "DIRT" : "STONE"; }
+        if (m < CW_IN - 1) return null; // the courtyard: open sky
+        if (m <= CW_OUT) { // the walls (and the row in front of them)
             if (y <= 0) return y >= -3 ? "DIRT" : "STONE";
-            if (y < CT_TOP) return y == 1 ? "POLISHED_ANDESITE" : stone(x, y, z);
-            if (y == CT_TOP) return "STONE_BRICKS";
-            return y == CT_TOP + 1 && (ax == CW_IN || az == CW_IN || ax == CW_OUT + 1 || az == CW_OUT + 1) && ((x + z) & 1) == 0 ? "STONE_BRICKS" : null;
-        }
-        if (m <= CW_OUT && Math.min(ax, az) < CW_IN) { // the walls, and what stands against their inside face
-            boolean xs = ax > az; int u = xs ? z : x, depth = m; // u runs along the wall
-            String face = xs ? (x < 0 ? "east" : "west") : (z < 0 ? "south" : "north"); boolean north = !xs && z < 0, red = xs ? x < 0 : z > 0;
-            if (y <= 0) return y >= -3 ? "DIRT" : "STONE";
-            int pillar = Integer.MIN_VALUE; for (int p : CPILLARS) if (Math.abs(u - p) <= 1) pillar = p;
-            int ptop = north && Math.abs(pillar) == 7 ? GATE_TOP : CW_TOP + 1;
-            if (depth == CW_IN - 1) { // in front of the wall: pillars and banners
-                if (pillar != Integer.MIN_VALUE) {
-                    if (u == pillar && y < ptop) return y == 1 ? "POLISHED_ANDESITE" : "STRIPPED_SPRUCE_LOG";
-                    if (y == ptop) return "POLISHED_GRANITE"; if (y == 1) return "POLISHED_ANDESITE"; return null;
-                }
-                return y == 8 && banner(u) && !(north && Math.abs(u) <= 5) ? (red ? "RED" : "BLUE") + "_WALL_BANNER[facing=" + face + "]" : null;
+            if (ax >= CW_IN && az >= CW_IN) return y > CW_TOP + 1 ? null : y == CW_TOP + 1 ? (hash(x * 31 + z * 17, 906) > 0.72 ? "MOSS_CARPET" : null) : wallStone(x, y, z, CW_TOP); // corners
+            boolean xs = ax > az; int u = xs ? z : x, depth = m; boolean north = !xs && z < 0, red = xs ? x < 0 : z > 0;
+            String face = xs ? (x < 0 ? "east" : "west") : (z < 0 ? "south" : "north");
+            int[] b = bayAt(u, north); boolean gate = b[0] == 4, pillar = b[0] == -1;
+            boolean gatePillar = pillar && north && (b[1] == 1 || b[1] == 2); int ptop = gatePillar ? GATE_TOP : CW_TOP;
+            if (depth == CW_IN - 1) { // in front of the wall: pillars, capitals, banners and their rails
+                if (pillar) return y < ptop ? "STRIPPED_SPRUCE_LOG" : y == ptop ? "POLISHED_GRANITE" : null;
+                int[] l = bayAt(u - 1, north), r = bayAt(u + 1, north); if (y == ptop && (l[0] == -1 && (!north || !(l[1] == 1 || l[1] == 2)) || r[0] == -1 && (!north || !(r[1] == 1 || r[1] == 2)))) return "GRANITE_SLAB[type=top]";
+                if (gatePillar) return null;
+                if (banner(u, north)) { if (y == 9) return (red ? "RED" : "BLUE") + "_WALL_BANNER[facing=" + face + "]"; if (y == 10) return "DARK_OAK_SLAB[type=bottom]"; }
+                if (y == 10 && (banner(u - 1, north) && !banner(u + 1, north) || banner(u + 1, north) && !banner(u - 1, north))) return "STONE_BRICK_WALL";
+                if (y == 2 && window(u, 3, north) > 0) return "SMOOTH_STONE_SLAB[type=top]"; // window sills
+                return null;
             }
-            boolean gate = north && Math.abs(u) <= 5;
-            int top = gate ? GATE_TOP : CW_TOP;
-            if (y > top + 1) return null;
-            if (y == top + 1) return (depth == CW_IN || depth == CW_OUT) && (u & 1) == 0 ? "STONE_BRICKS" : null; // battlements
-            if (gate) {
-                boolean door = Math.abs(u) <= 1 && y <= 3, arch = Math.abs(u) <= 3 && (y <= 9 || y == 10 && Math.abs(u) <= 2 || y == 11 && Math.abs(u) <= 1);
-                if (depth == CW_IN) return door ? null : arch ? "SMOOTH_SANDSTONE" : y == 1 ? "POLISHED_ANDESITE" : stone(x, y, z);
-                if (depth == CW_IN + 1 && door) return null;
-                if (depth == CW_IN + 2 && door) return "LIGHT_BLUE_STAINED_GLASS";
-                return stone(x, y, z);
+            if (gate) { int g = Math.abs(u); // tall sandstone gatehouse with a stone archway and a light blue door
+                if (y > GATE_TOP + 1) return null;
+                if (y == GATE_TOP + 1) return (depth == CW_IN || depth == CW_OUT) && (u & 1) == 0 ? "SANDSTONE" : null;
+                boolean door = g <= 1 && y <= 4, arch = g <= 2 && y <= 5 || g <= 1 && y == 6;
+                if (depth == CW_IN) return door ? null : arch ? "STONE_BRICKS" : g <= 4 ? (y >= GATE_TOP - 1 ? "CUT_SANDSTONE" : "SMOOTH_SANDSTONE") : wallStone(x, y, z, GATE_TOP);
+                if (depth == CW_IN + 1 && door) return "LIGHT_BLUE_STAINED_GLASS";
+                return y <= GATE_TOP ? "SMOOTH_SANDSTONE" : null;
             }
-            int open = window(u, y), around = open > 0 ? 0 : Math.max(Math.max(window(u - 1, y), window(u + 1, y)), Math.max(window(u, y - 1), window(u, y + 1)));
-            if (depth == CW_IN) return open > 0 ? null : around > 0 ? "SMOOTH_STONE" : y == 1 ? "POLISHED_ANDESITE" : stone(x, y, z);
-            if (depth == CW_IN + 1 && open > 0) return "YELLOW_STAINED_GLASS";
-            if (depth == CW_IN + 2 && open > 0) return "OCHRE_FROGLIGHT";
-            return stone(x, y, z);
+            if (y > CW_TOP + 1) return null;
+            if (y == CW_TOP + 1) return depth > CW_IN && hash(x * 31 + z * 17, 906) > 0.72 ? "MOSS_CARPET" : null;
+            int open = window(u, y, north);
+            if (depth == CW_IN) return open > 0 ? null : y == 9 && window(u, 8, north) > 0 ? "CHISELED_STONE_BRICKS" : wallStone(x, y, z, CW_TOP);
+            if (depth == CW_IN + 1 && open > 0) return y == 8 || y == 7 && window(u, 8, north) == 0 && window(u - 1, 8, north) + window(u + 1, 8, north) > 0 ? "SANDSTONE" : "SMOOTH_SANDSTONE";
+            return wallStone(x, y, z, CW_TOP);
         }
-        // outside: hills, pines, the keep and the houses
+        // outside: rocky hills, pines, the castle and the houses
         int g = courtGround(x, z);
-        String b = building(x, y, z); if (b != null) return b.isEmpty() ? null : b;
-        if (y <= g) { if (y == g) return noise(x, z, 9, 902) > 0.62 && m > CW_OUT + 6 ? (hash(x * 31 + z, 903) > 0.4 ? "STONE" : "ANDESITE") : "GRASS_BLOCK"; return y > g - 3 ? "DIRT" : "STONE"; }
-        if (y == g + 1 && hash(x * 7919 ^ z * 104729, 904) > 0.9 && noise(x, z, 9, 902) <= 0.62) return "SHORT_GRASS";
+        String bl = building(x, y, z); if (bl != null) return bl.isEmpty() ? null : bl;
+        if (y <= g) { if (y == g) return noise(x, z, 8, 902) > 0.5 && m > CW_OUT + 4 ? (hash(x * 31 + z, 903) > 0.4 ? "STONE" : "ANDESITE") : "GRASS_BLOCK"; return y > g - 3 ? "DIRT" : "STONE"; }
+        if (y == g + 1 && hash(x * 7919 ^ z * 104729, 904) > 0.9 && noise(x, z, 8, 902) <= 0.5) return "SHORT_GRASS";
         for (double[] p : CPINES) {
             int px = (int) p[0], pz = (int) p[1]; if (Math.abs(x - px) > 4 || Math.abs(z - pz) > 4) continue;
-            int base = courtGround(px, pz), h = 11 + (int) (p[2] * 6), ty = y - base;
+            int base = courtGround(px, pz), h = 13 + (int) (p[2] * 7), ty = y - base;
             if (x == px && z == pz && ty >= 1 && ty <= h) return "SPRUCE_LOG";
-            if (ty >= 4 && ty <= h + 1) { double r = (h + 2 - ty) * 3.2 / h + ((ty & 1) == 0 ? 0.6 : 0); if (Math.hypot(x - px, z - pz) <= r) return "SPRUCE_LEAVES[persistent=true]"; }
+            if (ty >= 4 && ty <= h + 1) { double r = (h + 2 - ty) * 3.0 / h + ((ty & 1) == 0 ? 0.7 : 0); if (Math.hypot(x - px, z - pz) <= r) return "SPRUCE_LEAVES[persistent=true]"; }
         }
         return null;
     }
-    /** Where the banners hang: between the two arched windows of the banner bays. */
-    private static boolean banner(int u) {
-        for (int b = 0; b < 7; b++) { int lo = CBAY_EDGES[b] + 1, hi = CBAY_EDGES[b + 1] - 1; if (u < lo || u > hi) continue;
-            if (b == 2 || b == 4) return u == lo + 5 || u == lo + 6; if (b == 3) return Math.abs(u) <= 1; return false; }
-        return false;
-    }
-    /** 1 inside a window opening (pointed arches in the banner bays and the corners, thin lancets in the others), else 0. */
-    private static int window(int u, int y) {
-        if (y < 2) return 0;
-        for (int b = 0; b < 7; b++) { int lo = CBAY_EDGES[b] + 1, hi = CBAY_EDGES[b + 1] - 1; if (u < lo || u > hi) continue;
-            if (b == 1 || b == 5) { double c = (lo + hi) / 2.0, k = u - c; boolean lane = Math.abs(Math.abs(k) - 1.5) < 0.6 || Math.abs(Math.abs(k) - 4.5) < 0.6; return lane && y <= 7 ? 1 : 0; }
-            int[][] arches = b == 0 ? new int[][]{{hi - 3, hi - 1}} : b == 6 ? new int[][]{{lo + 1, lo + 3}} : new int[][]{{lo + 1, lo + 3}, {hi - 3, hi - 1}};
-            for (int[] w : arches) if (u >= w[0] && u <= w[1]) return y <= 6 || y == 7 && u == w[0] + 1 ? 1 : 0;
-            return 0; }
-        return 0;
+    /** Wall face: speckled tuff and andesite at the bottom, light stone and stone bricks, a dark band, a smooth cap. */
+    private static String wallStone(int x, int y, int z, int top) {
+        if (y == top) return "SMOOTH_STONE"; if (y == top - 1) return "POLISHED_DEEPSLATE";
+        double h = hash(x * 73856093 ^ y * 19349663 ^ z * 83492791, 905);
+        if (y <= 2) return h > 0.6 ? "TUFF" : h > 0.3 ? "ANDESITE" : "COBBLESTONE";
+        return h > 0.92 ? "CRACKED_STONE_BRICKS" : h > 0.55 ? "STONE_BRICKS" : "STONE";
     }
     private static String stone(int x, int y, int z) { double h = hash(x * 73856093 ^ y * 19349663 ^ z * 83492791, 905); return h > 0.9 ? "CRACKED_STONE_BRICKS" : h > 0.8 ? "ANDESITE" : h > 0.72 ? "MOSSY_STONE_BRICKS" : "STONE_BRICKS"; }
+
     /** The keep and the houses on the hills: a block, "" for air inside them, or null when this isn't part of one. */
     private static String building(int x, int y, int z) {
         // The keep: cream walls with dark timber, a steep red roof, and a slim tower with a pointed red roof.

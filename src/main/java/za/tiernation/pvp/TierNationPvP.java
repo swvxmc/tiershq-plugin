@@ -113,6 +113,18 @@ public final class TierNationPvP extends JavaPlugin {
         i.setItem(7, Ui.hotbar(Material.PLAYER_HEAD, "Friends", "Requests, duels and invites"));
         i.setItem(6, Ui.hotbar(Material.BOOK, "Kit Editor", "Your own layouts and armor trims"));
         i.setItem(8, Ui.hotbar(Material.COMPASS, "Settings", "Duels, tags, sky, speed and more"));
+        if (flightItems(p)) { i.setItem(3, SPAWN_WIND.clone()); i.setItem(4, SPAWN_ELYTRA.clone()); i.setItem(5, SPAWN_ROCKETS.clone()); }
+    }
+    /** Spawn toys for the ranks in spawn-flight-ranks: infinite wind charges (slot 4), an elytra to put on (slot 5), infinite rockets (slot 6). */
+    static final ItemStack SPAWN_WIND = toy(Material.WIND_CHARGE, "Wind Charge", "Infinite, spawn only"), SPAWN_ELYTRA = toy(Material.ELYTRA, "Elytra", "Right-click to put it on"), SPAWN_ROCKETS = toy(Material.FIREWORK_ROCKET, "Rockets", "Infinite, spawn only");
+    private static ItemStack toy(Material m, String name, String line) { ItemStack i = new ItemStack(m, m == Material.ELYTRA ? 1 : 64); i.editMeta(x -> { x.itemName(Component.text(name, NamedTextColor.AQUA, net.kyori.adventure.text.format.TextDecoration.BOLD)); x.lore(List.of(Ui.plain(line, NamedTextColor.GRAY))); if (m == Material.ELYTRA) x.setUnbreakable(true); }); return i; }
+    boolean flightItems(Player p) { List<String> ok = getConfig().getStringList("spawn-flight-ranks"); if (ok.isEmpty()) ok = List.of("media", "owner", "vip", "vip+", "staff", "helper"); final List<String> allowed = ok; return roles(p).stream().anyMatch(r -> allowed.contains(r.id())); }
+    /** Keeps the spawn toys topped up (every few ticks, only while you have the spawn hotbar). */
+    void refillToys(Player p) {
+        var i = p.getInventory(); ItemStack first = i.getItem(0); if (first == null || first.getType() != Material.IRON_SWORD || !flightItems(p)) return;
+        ItemStack w = i.getItem(3); if (w == null || w.getType() != Material.WIND_CHARGE || w.getAmount() < 64) i.setItem(3, SPAWN_WIND.clone());
+        ItemStack r = i.getItem(5); if (r == null || r.getType() != Material.FIREWORK_ROCKET || r.getAmount() < 64) i.setItem(5, SPAWN_ROCKETS.clone());
+        ItemStack chest = i.getChestplate(), e = i.getItem(4); if ((chest == null || chest.getType() != Material.ELYTRA) && (e == null || e.getType() != Material.ELYTRA)) i.setItem(4, SPAWN_ELYTRA.clone());
     }
     /** A role given with /role. Accounts under owners in config.yml are owner until they get another one. */
     /** Every rank this player has, best first. */

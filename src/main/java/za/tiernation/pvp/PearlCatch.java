@@ -30,10 +30,12 @@ final class PearlCatch {
     PearlCatch(TierNationPvP plugin) { this.plugin = plugin; Bukkit.getScheduler().runTaskTimer(plugin, () -> now++, 1, 1); }
 
     /** Did this player throw a pearl in the last WINDOW ticks (so a wind charge now is a pearl catch, not a reset)? */
+    /** Our own catch help, off by default: the RESTPearlCatch plugin does catches now (pearl-catch.builtin: true turns ours back on). Pearls are still tracked so a wind charge right after one is never a reset. */
+    boolean builtin() { return plugin.getConfig().getBoolean("pearl-catch.builtin", false); }
     boolean recentPearl(Player p) { Thrown t = pearls.get(p.getUniqueId()); return t != null && t.pearl.isValid() && now - t.tick <= WINDOW; }
     void launched(Player p, Projectile thrown) {
         if (thrown instanceof EnderPearl pearl) { pearls.put(p.getUniqueId(), new Thrown(pearl, p.getEyeLocation().getDirection(), now, !p.isOnGround())); return; }
-        if (!(thrown instanceof WindCharge charge)) return;
+        if (!(thrown instanceof WindCharge charge) || !builtin()) return;
         Thrown t = pearls.get(p.getUniqueId()); if (t == null || !t.pearl.isValid() || now - t.tick < (t.air ? AIR_GAP : MIN_GAP) || now - t.tick > WINDOW) return;
         if (p.getEyeLocation().getDirection().angle(t.aim) > SAME_LINE) return;
         pearls.remove(p.getUniqueId()); // one catch per pearl
@@ -90,6 +92,7 @@ final class PearlCatch {
      * If it hit the pearl, or burst right next to it, that's a catch. Returns true to stop vanilla's burst.
      */
     boolean hit(WindCharge charge, Entity hitEntity, Location where) {
+        if (!builtin()) return false;
         Chase c = chasing.get(charge.getUniqueId()); if (c == null) return false;
         EnderPearl pearl = c.pearl(); Player p = c.player();
         if (!pearl.isValid() || !p.isOnline()) { chasing.remove(charge.getUniqueId()); return false; }

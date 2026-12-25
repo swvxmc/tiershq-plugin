@@ -79,6 +79,7 @@ final class Lobby {
         if (++ticks % 50 == 0) boards();
         for (Player p : world.getPlayers()) {
             if (plugin.session(p) != null || p.getGameMode() == GameMode.SPECTATOR) continue;
+            plugin.refillToys(p);
             if (SpawnData.present()) { customPortals(p); continue; }
             Location l = p.getLocation(); double side = Math.abs(Math.abs(l.getX() - 0.5) - ArenaShape.PORTAL_X), z = l.getZ();
             boolean in = side < 2.4 && z > ArenaShape.PORTAL_Z - 1.2 && z < ArenaShape.PORTAL_Z + 2.4 && l.getY() < ArenaWorld.FLOOR + 6;

@@ -300,6 +300,8 @@ final class Events implements Listener {
     @EventHandler(ignoreCancelled = true) public void breaks(BlockBreakEvent e) {
         if (!ours(e.getBlock().getWorld()) || staff(e.getPlayer())) return;
         var a = mayBuild(e.getPlayer(), e.getBlock()) ? plugin.session(e.getPlayer()).arena() : null;
+        boolean special = a != null && plugin.session(e.getPlayer()) instanceof Match sm && sm.specialBreak(e.getPlayer(), e.getBlock());
+        if (special) { e.setDropItems(false); a.remember(e.getBlock(), e.getBlock().getBlockData(), false); if (e.getBlock().getType().name().endsWith("_BED")) ((Match) plugin.session(e.getPlayer())).bedBroken(e.getBlock()); return; }
         if (!diggable(a, e.getBlock())) { e.setCancelled(true); return; }
         if (!a.wasPlaced(e.getBlock())) e.setDropItems(false); // nobody mines gold out of the floor
         a.remember(e.getBlock(), e.getBlock().getBlockData(), false);

@@ -24,7 +24,7 @@ public final class Match implements Session {
     @Override public Boolean windResets() { return resets; }
     Match(TierNationPvP plugin, ArenaWorld.Arena arena, Player red, Player blue, String kit, boolean ranked, int firstTo, Boolean resets, Test test) {
         this.plugin = plugin; this.resets = resets; this.test = test; this.arena = arena; this.kit = kit; this.ranked = ranked; players = new Player[]{red, blue};
-        toWin = firstTo; roundTicks = 20 * Math.max(30, plugin.getConfig().getInt("match.round-seconds", 480)); arena.terrain = Kits.mode(kit).terrain();
+        special = Special.of(kit, arena); toWin = special == null ? firstTo : Math.max(firstTo, special.minRounds()); roundTicks = 20 * Math.max(30, plugin.getConfig().getInt("match.round-seconds", 480)); arena.terrain = Kits.mode(kit).terrain();
         for (Player p : players) { Events.clearChat(p); p.sendMessage(Ui.line("Match chat: only you two can see what you type here.", NamedTextColor.GOLD)); matchFound(p); }
         if (test != null) for (Player p : players) p.sendMessage(Ui.line("Tier test: " + test.label(), NamedTextColor.LIGHT_PURPLE));
         arena.load().whenComplete((ok, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
@@ -138,6 +138,7 @@ public final class Match implements Session {
             Player p = players[i]; TierNationPvP.fresh(p, GameMode.SURVIVAL); plugin.kits.give(p, kit); if (i == 0) teamWool(p);
             p.teleport(arena.pod(i == 0), PlayerTeleportEvent.TeleportCause.PLUGIN); p.setCooldown(Material.ENDER_PEARL, 0);
         }
+        if (special != null) { special.build(); for (int i = 0; i < 2; i++) { players[i].teleport(special.spawn(i), PlayerTeleportEvent.TeleportCause.PLUGIN); landed[i] = thud[i] = true; } }
         if (hole()) { holeBox(); for (int i = 0; i < 2; i++) { players[i].teleport(arena.at((i == 0 ? -POCKET : POCKET) + 0.5, 1, 0.5, i == 0 ? -90 : 90), PlayerTeleportEvent.TeleportCause.PLUGIN); landed[i] = thud[i] = true; } }
     }
     /** Hole Fights: one huge stone box, each player starting in a 3x3x3 hollow, no cage and no drop. Dig your way to the other one. */
@@ -177,6 +178,10 @@ public final class Match implements Session {
             if (!landed[i] && gone > 5 && (gone > DROP_LIMIT || (p.getLocation().getY() < ArenaWorld.FLOOR + ArenaShape.POD_Y - 2 && (p.isOnGround() || p.isInWater())))) landed[i] = true;
             if (!landed[i] && gone % 2 == 0) p.getWorld().spawnParticle(Particle.CLOUD, p.getLocation().add(0, 0.2, 0), 3, 0.2, 0.1, 0.2, 0.01);
             if (landed[i] && !thud[i]) { thud[i] = true; landedAt[i] = Bukkit.getCurrentTick(); p.setFallDistance(0); land(p); }
+            if (special != null && landed[i]) {
+                if (special.inEnemyGoal(i, p.getLocation())) { for (Player q : players) q.playSound(q, Sound.ENTITY_PLAYER_LEVELUP, 1, 1.4f); win(i, "goal"); return; }
+                if (p.getLocation().getY() < special.voidY()) { died(p); if (state != State.FIGHT) return; continue; }
+            }
             if (!arena.inside(p.getLocation())) { p.setFallDistance(0); int x = i == 0 ? -10 : 10; p.teleport(arena.at(x + 0.5, ArenaShape.ground(arena.theme, x, 0) + 1, 0.5, i == 0 ? -90 : 90)); }
         }
         if (clock % 20 == 0) for (Player p : players) p.sendActionBar(scoreLine(p)); // heads and score above the hotbar
@@ -198,6 +203,7 @@ public final class Match implements Session {
     @Override public boolean damage(Player victim, EntityDamageEvent e, Entity attacker) {
         int v = index(victim);
         if (state != State.FIGHT) return false;
+        if (special != null && !special.damage(victim, e)) return false;
         if (!landed[v]) { if (e.getCause() == EntityDamageEvent.DamageCause.FALL) landed[v] = true; return false; } // the drop never hurts
         if (e.getCause() == EntityDamageEvent.DamageCause.FALL && Bukkit.getCurrentTick() - landedAt[v] < 60) return false; // nor does stepping off a roof or tree right after it
         if (attacker instanceof Player a && !a.equals(victim)) { if (!a.equals(other(victim)) || !landed[index(a)]) return false; }
@@ -229,7 +235,7 @@ public final class Match implements Session {
         return null;
     }
 
-    @Override public void died(Player p) { if (state == State.FIGHT) win(1 - index(p), null); }
+    @Override public void died(Player p) { if (state != State.FIGHT) return; if (special != null && special.respawns(index(p))) { respawn(index(p)); return; } win(1 - index(p), null); }
     private void win(int w, String how) {
         score[w]++; lastWinner = w; state = State.BREAK; clock = 60;
         Player loser = players[1 - w];
@@ -241,6 +247,22 @@ public final class Match implements Session {
     }
 
     private boolean deathmatch; private final int[] behind = new int[2];
+    /** Sumo, Spleef, The Bridge and Bed Fight: their own map and rules (null for every other gamemode). */
+    private final Special special;
+    /** Back to your own spawn with a fresh kit (The Bridge always, Bed Fight while your bed stands). */
+    private void respawn(int i) {
+        Player p = players[i]; TierNationPvP.fresh(p, GameMode.SURVIVAL); plugin.kits.give(p, kit); if (i == 0) teamWool(p);
+        p.teleport(special.spawn(i), PlayerTeleportEvent.TeleportCause.PLUGIN); p.setFallDistance(0); p.setNoDamageTicks(40);
+        Ui.title(p, Component.empty(), Component.text("Respawned", NamedTextColor.GRAY), 0, 20, 5); p.playSound(p, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 1.2f);
+    }
+    /** Lets a player break this block in this gamemode (snow in Spleef, the other bed in Bed Fight). */
+    boolean specialBreak(Player p, org.bukkit.block.Block b) { return special != null && state == State.FIGHT && special.mayBreak(index(p), b); }
+    /** A bed went: tell both, and that team stops coming back. */
+    void bedBroken(org.bukkit.block.Block b) {
+        if (special == null) return; int owner = special.bedBroken(b); if (owner < 0) return;
+        players[owner].sendMessage(Special.bedLine(true)); players[1 - owner].sendMessage(Special.bedLine(false));
+        for (Player p : players) { p.playSound(p, Sound.ENTITY_WITHER_DEATH, 0.5f, 1.4f); Ui.title(p, Component.empty(), Special.bedLine(p == players[owner]), 0, 30, 8); }
+    }
     /** PvPHQ's chat card when a match is found: ranked or unranked, who, your record against them, your streak. */
     private void matchFound(Player p) {
         Player o = other(p); int[] rec = plugin.matchLog.record(plugin.auth.realName(p), plugin.auth.realName(o)); var r = plugin.rating(p, kit);
@@ -316,7 +338,7 @@ public final class Match implements Session {
     }
     /** After dying you stay where you died and can fly around and watch, but can't touch anything. */
     /** Kits carry blue wool; the red side builds with red. */
-    static void teamWool(Player p) { var inv = p.getInventory(); for (int k = 0; k < inv.getSize(); k++) { var it = inv.getItem(k); if (it != null && it.getType() == Material.BLUE_WOOL) inv.setItem(k, new org.bukkit.inventory.ItemStack(Material.RED_WOOL, it.getAmount())); } }
+    static void teamWool(Player p) { var inv = p.getInventory(); for (int k = 0; k < inv.getSize(); k++) { var it = inv.getItem(k); if (it != null && it.getType() == Material.BLUE_WOOL) inv.setItem(k, new org.bukkit.inventory.ItemStack(Material.RED_WOOL, it.getAmount())); else if (it != null && it.getType() == Material.BLUE_TERRACOTTA) inv.setItem(k, new org.bukkit.inventory.ItemStack(Material.RED_TERRACOTTA, it.getAmount())); } }
     static void ghost(Player p) { TierNationPvP.fresh(p, GameMode.ADVENTURE); p.setAllowFlight(true); p.setFlying(true); p.setCollidable(false); }
     /** Both players punching in the cage skips the rest of the countdown. */
     void punch(Player p) {

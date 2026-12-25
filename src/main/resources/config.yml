@@ -55,10 +55,18 @@ tiertest:
   games: 10
   # How to apply. Shown to the player.
   how: "Apply in the TierNation Discord with /apply"
+# Wind charge resets (ranked Spear Mace, duels with resets on): fire a wind charge down in the air to stall.
+wind-reset:
+  hold-ticks: 4 # how long you hang (20 ticks = 1 s)
+  keep-sideways: 0.6 # how much of your sideways speed you keep (1 = all, 0 = none)
+
 ranked:
   # Promotion games (a win would rank someone up) use the tier test brackets (Sword FT7, into HT3+ FT10...). false = always match.rounds-to-win.
   brackets: true
-  same-opponent-per-hour: 0 # 0 = no limit; set e.g. 5 to stop Elo farming against one player
+  same-opponent-per-hour: 0 # a hard cap on top of farm protection (0 = none)
+  # Farm protection: AFK players or a loser who doesn't fight back = the match doesn't count (and staff are told);
+  # the same two players in 2 hours: 3 games count fully, the 4th half, then none; same public IP (alts) never counts.
+  farm-protection: true
   # On cracked servers ranked stays on while auth is enabled. Set this to true only if a Velocity proxy in online mode checks accounts instead.
   behind-online-mode-proxy: false
 

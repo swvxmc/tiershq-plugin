@@ -171,7 +171,7 @@ public final class Match implements Session {
         if (state == State.BREAK) { if (clock <= 0) { if (Math.max(score[0], score[1]) >= toWin) finish(lastWinner, false); else beginRound(); } return; }
         // The glass breaks from the middle outwards, one ring a tick, then both fall in.
         if (shatter >= 0 && shatter <= 2) { arena.shatter(shatter); if (shatter == 2) for (Player p : players) if (!landed[index(p)]) p.setVelocity(p.getVelocity().setY(-0.35)); shatter++; }
-        int gone = roundTicks - clock;
+        int gone = roundTicks - clock; if (ranked) watchActivity();
         for (int i = 0; i < 2; i++) {
             Player p = players[i];
             if (!landed[i] && gone > 5 && (gone > DROP_LIMIT || (p.getLocation().getY() < ArenaWorld.FLOOR + ArenaShape.POD_Y - 2 && (p.isOnGround() || p.isInWater())))) landed[i] = true;
@@ -203,7 +203,31 @@ public final class Match implements Session {
         if (attacker instanceof Player a && !a.equals(victim)) { if (!a.equals(other(victim)) || !landed[index(a)]) return false; }
         return true;
     }
-    void dealt(Player victim, double amount) { if (state == State.FIGHT) dealt[1 - index(victim)] += amount; }
+    void dealt(Player victim, double amount) { if (state == State.FIGHT) { dealt[1 - index(victim)] += amount; total[1 - index(victim)] += amount; } }
+    /* ---------- ranked protection: was each player really playing? ---------- */
+    private final double[] total = new double[2], moved = new double[2], turned = new double[2]; private final int[] swings = new int[2], activeSec = new int[2], fightSec = new int[2];
+    private final boolean[] act = new boolean[2]; private final Location[] lastLoc = new Location[2];
+    /** Called every fight tick: movement and looking around, sampled per second (a second with either counts as active). */
+    private void watchActivity() {
+        for (int i = 0; i < 2; i++) { Player p = players[i]; Location l = p.getLocation(), was = lastLoc[i]; lastLoc[i] = l;
+            if (was != null && was.getWorld() == l.getWorld()) { double d = Math.hypot(l.getX() - was.getX(), l.getZ() - was.getZ()), r = Math.abs(((l.getYaw() - was.getYaw()) % 360 + 540) % 360 - 180) + Math.abs(l.getPitch() - was.getPitch());
+                if (d < 4) moved[i] += d; turned[i] += Math.min(r, 90); if (d > 0.03 || r > 1.5) act[i] = true; }
+            if (clock % 20 == 0) { fightSec[i]++; if (act[i]) activeSec[i]++; act[i] = false; } }
+    }
+    /**
+     * Should this ranked match count? Returns why not, or null if it's fine.
+     * AFK: someone barely moved, looked around or swung for most of the fight. Throwing: the loser hardly fought back
+     * (dealt under 15% of the damage they took and swung very little), the usual sign of an alt or a friend handing over Elo.
+     */
+    String unfair(int w, boolean forfeit) {
+        if (forfeit) return null; // leaving is a loss, as always
+        for (int i = 0; i < 2; i++) { if (fightSec[i] < 8) continue; double share = activeSec[i] / (double) fightSec[i];
+            if (share < 0.3 || swings[i] < 3 && moved[i] < 6) return players[i].getName() + " was AFK (active " + Math.round(share * 100) + "% of the fight, " + swings[i] + " swings)"; }
+        int l = 1 - w; double took = total[w];
+        if (took < 1) took = 1; double secs = Math.max(1, fightSec[l]);
+        if (fightSec[l] >= 6 && total[l] < 0.15 * Math.max(took, 20) && swings[l] / secs < 0.6) return players[l].getName() + " didn't fight back (dealt " + Math.round(total[l]) + " damage, " + swings[l] + " swings)";
+        return null;
+    }
 
     @Override public void died(Player p) { if (state == State.FIGHT) win(1 - index(p), null); }
     private void win(int w, String how) {
@@ -278,10 +302,11 @@ public final class Match implements Session {
         if (b.isOnline()) Ui.title(b, Ui.banner("DEFEAT", NamedTextColor.RED, "\u2620"), forfeit ? Component.text("You left", NamedTextColor.GRAY) : awayB, 2, 50, 8);
         a.playSound(a, Sound.ITEM_GOAT_HORN_SOUND_0, 1, 1); if (b.isOnline()) b.playSound(b, Sound.ITEM_GOAT_HORN_SOUND_3, 1, 1); // winner: ponder, loser: feel
         for (Player p : players) if (p.isOnline() && plugin.session(p) == this) { ghost(p); var i = p.getInventory(); i.setItem(0, Ui.hotbar(Material.PAPER, "Requeue", (ranked ? "Ranked " : "") + kit + " again")); i.setItem(1, Ui.hotbar(Material.BARRIER, "Back to Lobby", "Go to spawn now")); i.setHeldItemSlot(0); }
-        plugin.insight.finish(players, score, kit); // grade both players before Elo is worked out
+        String unfair = ranked ? unfair(w, forfeit) : null; // AFK or throwing: nothing about this match may change ranked or Insight
+        if (unfair == null) plugin.insight.finish(players, score, kit); // grade both players before Elo is worked out
         int[] before = {plugin.rating(players[0], kit).elo, plugin.rating(players[1], kit).elo};
         int[] eloBefore = {plugin.rating(a, kit).elo, plugin.rating(b, kit).elo};
-        if (ranked) { plugin.rate(a, b, kit); if (test == null) for (Player p : players) if (!(forfeit && p.equals(b))) plugin.requeue(p, kit); } // no auto-requeue after a tier test
+        if (ranked) { plugin.rate(a, b, kit, unfair); if (test == null) for (Player p : players) if (!(forfeit && p.equals(b))) plugin.requeue(p, kit); } // no auto-requeue after a tier test
         if (ranked) { summary(a, true, eloBefore[0]); if (b.isOnline()) summary(b, false, eloBefore[1]); if (!forfeit) achievements(a, w, eloBefore); }
         if (!(forfeit && Math.max(score[0], score[1]) == 0)) { int[] now = {plugin.rating(players[0], kit).elo, plugin.rating(players[1], kit).elo}; // for the website's Matches page
             plugin.matchLog.add(new MatchLog.Entry(kit, ranked, plugin.auth.realName(players[0]), plugin.auth.realName(players[1]), score[0], score[1], now[0], now[1], ranked ? now[0] - before[0] : 0, ranked ? now[1] - before[1] : 0, System.currentTimeMillis())); }
@@ -292,6 +317,7 @@ public final class Match implements Session {
     static void ghost(Player p) { TierNationPvP.fresh(p, GameMode.ADVENTURE); p.setAllowFlight(true); p.setFlying(true); p.setCollidable(false); }
     /** Both players punching in the cage skips the rest of the countdown. */
     void punch(Player p) {
+        if (state == State.FIGHT) swings[index(p)]++;
         if (state != State.COUNTDOWN || clock <= 2 || ready[index(p)]) return;
         ready[index(p)] = true; p.playSound(p, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.6f);
         if (ready[0] && ready[1]) { clock = 1; for (Player o : players) o.playSound(o, Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 2f); }

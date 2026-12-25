@@ -66,11 +66,11 @@ final class Events implements Listener {
     static void stopFall(Player p) { org.bukkit.util.Vector v = p.getVelocity(); p.setFallDistance(0); p.setVelocity(v.setY(0)); }
     private static void bounce(Player p) { stopFall(p); }
     /**
-     * The Minemen wind charge reset, timed from their footage: in the air, fire a wind charge down (under your feet) and all your
-     * momentum stalls: you hang still for STALL_TICKS (0.6 s, measured frame by frame), fall damage is gone, then you drop normally.
-     * The charge is used up on the spot (no launch). A hit taken during the stall (real knockback) ends it early, as does landing.
+     * The Minemen wind charge reset: in the air, fire a wind charge down (under your feet) and your fall is cancelled. You hang for a
+     * short beat (wind-reset.hold-ticks, height held only) and keep part of your sideways speed (wind-reset.keep-sideways), so you
+     * stall without freezing. Fall damage is gone. The charge is used up on the spot (no launch). A hit or landing ends the hold.
      */
-    static final int STALL_TICKS = 12; static final float STALL_PITCH = 50;
+    static final float STALL_PITCH = 50;
     private final java.util.Set<java.util.UUID> stalling = new java.util.HashSet<>();
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true) public void windThrown(ProjectileLaunchEvent e) {
         if (!(e.getEntity() instanceof org.bukkit.entity.WindCharge charge) || !(e.getEntity().getShooter() instanceof Player p) || p.isOnGround() || p.isGliding() || p.isInWater() || p.isInsideVehicle()) return;
@@ -81,13 +81,13 @@ final class Events implements Listener {
     }
     private void stall(Player p) {
         java.util.UUID id = p.getUniqueId(); if (!stalling.add(id)) return;
-        stopFall(p); p.setVelocity(new org.bukkit.util.Vector());
+        int hold = Math.max(0, plugin.getConfig().getInt("wind-reset.hold-ticks", 4)); double keep = Math.clamp(plugin.getConfig().getDouble("wind-reset.keep-sideways", 0.6), 0, 1);
+        org.bukkit.util.Vector v0 = p.getVelocity(); p.setFallDistance(0); p.setVelocity(new org.bukkit.util.Vector(v0.getX() * keep, Math.max(0, Math.min(v0.getY(), 0.1)), v0.getZ() * keep));
         new org.bukkit.scheduler.BukkitRunnable() { int t = 0;
             @Override public void run() {
                 org.bukkit.util.Vector v = p.getVelocity();
-                // over: time's up, they left, landed, or a hit knocked them (anything bigger than one tick of gravity)
-                if (++t > STALL_TICKS || !p.isOnline() || p.isOnGround() || plugin.session(p) == null || Math.abs(v.getX()) > 0.3 || Math.abs(v.getZ()) > 0.3 || v.getY() > 0.3) { stalling.remove(id); p.setFallDistance(0); cancel(); return; }
-                p.setVelocity(new org.bukkit.util.Vector()); p.setFallDistance(0); // hang still
+                if (++t > hold || !p.isOnline() || p.isOnGround() || plugin.session(p) == null || v.getY() > 0.3 || Math.hypot(v.getX(), v.getZ()) > 0.9) { stalling.remove(id); p.setFallDistance(0); cancel(); return; }
+                p.setVelocity(new org.bukkit.util.Vector(v.getX(), 0, v.getZ())); p.setFallDistance(0); // hold your height only: you still drift sideways
             }
         }.runTaskTimer(plugin, 1, 1);
     }

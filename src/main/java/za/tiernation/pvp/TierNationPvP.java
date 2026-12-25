@@ -292,19 +292,43 @@ public final class TierNationPvP extends JavaPlugin {
         queue.leave(p.getUniqueId()); Training t = new Training(this, arena, p, mode, level); running.add(t); sessions.put(p.getUniqueId(), t); applySettings(p);
     }
     /** Ranked result. The same two players only count a few times an hour, so Elo can't be farmed between friends. */
-    void rate(Player winner, Player loser, String kit) {
-        long now = System.currentTimeMillis(); String a = winner.getUniqueId().toString(), b = loser.getUniqueId().toString();
-        ratedPairs.values().removeIf(times -> { times.removeIf(t -> now - t > 3_600_000); return times.isEmpty(); });
-        List<Long> times = ratedPairs.computeIfAbsent(kit + (a.compareTo(b) < 0 ? a + b : b + a), k -> new ArrayList<>());
-        int cap = getConfig().getInt("ranked.same-opponent-per-hour", 0); // 0 = no limit (staff check for Elo farming by hand)
-        if (cap > 0 && times.size() >= cap) { for (Player p : List.of(winner, loser)) p.sendMessage(Ui.line("You two have played a lot this hour, so this one didn't change Elo.", NamedTextColor.YELLOW)); return; }
+    void rate(Player winner, Player loser, String kit) { rate(winner, loser, kit, null); }
+    /** Who won which ranked games against whom (kit|pair → winner uuid, time), for farming checks. */
+    private final Map<String, List<Object[]>> pairWins = new HashMap<>();
+    /** A match staff should look at: told to every online staff member and written to the log. */
+    void alertStaff(String what) {
+        getLogger().warning("[Ranked] " + what);
+        for (Player s : Bukkit.getOnlinePlayers()) if (staffUp(s)) s.sendMessage(Component.text("[Ranked] ", NamedTextColor.RED).append(Component.text(what, NamedTextColor.GRAY)));
+    }
+    /**
+     * Ranked result, with farming protection. unfair: why this match must not count (AFK or not fighting back), or null.
+     * Same two players in two hours: the first 3 count fully, the 4th half, after that nothing. Same network address (alts) never counts.
+     */
+    void rate(Player winner, Player loser, String kit, String unfair) {
+        long now = System.currentTimeMillis(); String a = winner.getUniqueId().toString(), b = loser.getUniqueId().toString(), pair = kit + (a.compareTo(b) < 0 ? a + b : b + a);
+        boolean protect = getConfig().getBoolean("ranked.farm-protection", true);
+        if (protect && unfair == null) { java.net.InetSocketAddress ia = winner.getAddress(), ib = loser.getAddress(); // (players coming through the relay all share its address, so only public ones are compared)
+            if (ia != null && ib != null && ia.getAddress().equals(ib.getAddress()) && !ia.getAddress().isSiteLocalAddress() && !ia.getAddress().isLoopbackAddress()) unfair = "both players are on the same connection (alt accounts?)"; }
+        if (protect && unfair != null) {
+            for (Player p : List.of(winner, loser)) if (p.isOnline()) p.sendMessage(Ui.line("This match didn't change ranked: " + unfair + ".", NamedTextColor.YELLOW));
+            alertStaff(kit + " " + winner.getName() + " beat " + loser.getName() + ", not counted: " + unfair); return; }
+        ratedPairs.values().removeIf(times -> { times.removeIf(t -> now - t > 7_200_000); return times.isEmpty(); });
+        List<Long> times = ratedPairs.computeIfAbsent(pair, k -> new ArrayList<>());
+        int cap = getConfig().getInt("ranked.same-opponent-per-hour", 0); // a hard cap if staff want one (0 = none)
+        if (cap > 0 && times.size() >= cap) { for (Player p : List.of(winner, loser)) p.sendMessage(Ui.line("You two have played a lot recently, so this one didn't change Elo.", NamedTextColor.YELLOW)); return; }
+        double weight = !protect ? 1 : times.size() < 3 ? 1 : times.size() == 3 ? 0.5 : 0; // the same opponent again and again counts less and less
         times.add(now);
+        // one player keeps beating the same opponent: flag it for staff (it may just be a skill gap)
+        List<Object[]> hist = pairWins.computeIfAbsent(pair, k -> new ArrayList<>()); hist.removeIf(x -> now - (long) x[1] > 7_200_000); hist.add(new Object[]{a, now});
+        if (protect && hist.size() >= 5 && hist.stream().skip(hist.size() - 5).allMatch(x -> x[0].equals(a))) alertStaff(winner.getName() + " has beaten " + loser.getName() + " 5 times in a row in " + kit + " ranked within 2 hours (possible Elo farming)");
+        if (weight == 0) { for (Player p : List.of(winner, loser)) if (p.isOnline()) p.sendMessage(Ui.line("You two have played " + (times.size() - 1) + " ranked games in 2 hours, so this one didn't change Elo.", NamedTextColor.YELLOW)); return; }
         var w = rating(winner, kit); var l = rating(loser, kit); int we = w.elo, le = l.elo;
         w.elo = Elo.after(we, le, true, w.counted()); l.elo = Elo.after(le, we, false, l.counted());
         // Insight: after placements, how well each of you played against your rank scales the Elo change
         perfNote.remove(winner.getUniqueId()); perfNote.remove(loser.getUniqueId());
         if (w.counted() >= Elo.PLACEMENTS) w.elo = we + scaled(winner, kit, we, w.elo - we, true);
         if (l.counted() >= Elo.PLACEMENTS) l.elo = Math.max(Elo.FLOOR, le + scaled(loser, kit, le, l.elo - le, false));
+        if (weight < 1) { w.elo = we + (int) Math.round((w.elo - we) * weight); l.elo = Math.max(Elo.FLOOR, le + (int) Math.round((l.elo - le) * weight)); for (Player p : List.of(winner, loser)) if (p.isOnline()) p.sendMessage(Ui.line("Same opponent again: half Elo this time, none after this for a while.", NamedTextColor.YELLOW)); }
         w.wins++; w.streak = Math.max(1, w.streak + 1); l.losses++; l.streak = 0;
         calibrate(winner, w, we, kit); calibrate(loser, l, le, kit);
         profiles.touch(); save(false);

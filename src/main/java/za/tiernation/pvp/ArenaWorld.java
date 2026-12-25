@@ -16,7 +16,7 @@ public final class ArenaWorld {
     private final BitSet used = new BitSet(); private final Random random = new Random();
 
     /** Raise this whenever the shapes change, so old saved chunks are never mixed with new maps. */
-    private static final int MAPS = 26; // 23: PvPHQ Christmas spawn; 24: Castle Court; 25: HQ Stadium, arenas 448 apart; 26: Castle Court remade // 21: deep layered ground under every arena; 22: 200 arenas
+    private static final int MAPS = 27; // 23: PvPHQ Christmas spawn; 24: Castle Court; 25: HQ Stadium, arenas 448 apart; 26: Castle Court remade; 27: the real Castle Court // 21: deep layered ground under every arena; 22: 200 arenas
 
     public ArenaWorld(String name) {
         world = new WorldCreator(name + "_v" + MAPS).generator(new Generator()).generateStructures(false).createWorld();

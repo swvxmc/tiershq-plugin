@@ -7,6 +7,7 @@ import java.util.zip.GZIPInputStream;
 /** A hand-built map packed into the plugin (spawn, arenas): every block, read once on first use. y is relative to the floor. */
 final class BuildData {
     static final BuildData ROYAL = new BuildData("/arenas/royal.bin.gz"); // Aurora Harbor Arena Square, in place of the generated Royal Arena
+    static final BuildData CASTLE = new BuildData("/arenas/castle.bin.gz"); // mcpvp.club's castle courtyard arena, used with permission
     static final BuildData HQ = new BuildData("/arenas/hq.bin.gz"); // PvPHQ's stadium arena, used with permission
 
     private final String resource; private boolean loaded; private short[] grid; private byte[] small; private String[] palette;

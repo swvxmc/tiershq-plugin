@@ -53,7 +53,7 @@ public final class ArenaShape {
     public static boolean isPod(Theme t, int x, int y, int z) { return t.ordinal() < Theme.RANKED_COUNT && pod(t, x, y, z) != null; }
 
     /** The packed build that replaces this map's generated one, if any. */
-    static BuildData built(Theme t) { BuildData b = t == Theme.ROYAL ? BuildData.ROYAL : t == Theme.HQ ? BuildData.HQ : null; return b != null && b.present() ? b : null; }
+    static BuildData built(Theme t) { BuildData b = t == Theme.ROYAL ? BuildData.ROYAL : t == Theme.HQ ? BuildData.HQ : t == Theme.CASTLE ? BuildData.CASTLE : null; return b != null && b.present() ? b : null; }
     /** Highest block of this map (relative to the floor). */
     public static int top(Theme t) { BuildData b = built(t); return b == null ? MAX_Y : Math.max(MAX_Y, b.top()); }
     public static int radius(Theme t) { BuildData bd = built(t); if (bd != null) return bd.reach(); if (t == Theme.LOBBY && SpawnData.present()) return SpawnData.reach(); return t == Theme.DOJO ? SMALL_RADIUS : t == Theme.LOBBY ? LOBBY_RADIUS : t.grass() ? GRASS_RADIUS : t.sword() ? SWORD_RADIUS : RADIUS; }
@@ -84,7 +84,7 @@ public final class ArenaShape {
             case COURT, GARDEN, HALL -> court(t, x, y, z, d);
             case ROYAL -> built ? bd.at(x, y, z) : royal(x, y, z, d);
             case HQ -> built ? bd.at(x, y, z) : meadow(x, y, z, d, 281);
-            case CASTLE -> castle(x, y, z, d);
+            case CASTLE -> built ? bd.at(x, y, z) : castle(x, y, z, d); // the real arena when it's packed in, else our remake
             case DOJO -> dojo(x, y, z, d);
             case LOBBY -> lobby(x, y, z, d);
         };
@@ -476,11 +476,17 @@ public final class ArenaShape {
         if (t == 2 && (i == 1 || i == 3 || i == 5 || i == 7)) return 1;
         return 0;
     }
+    /** The raised blob in the middle of the courtyard (a wobbly loop, after the original's dirt-edged step). */
+    static boolean plateau(int x, int z) { double a = Math.atan2(z, x), r = 21 + 4 * Math.sin(2 * a + 1) + 2.5 * Math.sin(3 * a + 0.4) + 1.5 * Math.sin(5 * a + 2); return Math.hypot(x, z) < r; }
     private static boolean banner(int u, boolean north) { int[] b = bayAt(u, north); return b[0] == 1 && (b[1] == 1 || b[1] == 2 || b[1] == 8 || b[1] == 9) || b[0] == 3 && (b[1] == 9 || b[1] == 10); }
     private static String castle(int x, int y, int z, double d) {
         if (y < -5 || d > GRASS_RADIUS + 1) return null;
         int ax = Math.abs(x), az = Math.abs(z), m = Math.max(ax, az);
-        if (m < CW_IN && y <= 0) { if (y == 0) { double a = Math.atan2(z, x), r = 20 + 4 * Math.sin(2 * a + 1) + 2.5 * Math.sin(3 * a + 0.4); return Math.abs(d - r) < 0.55 ? "COARSE_DIRT" : "GRASS_BLOCK"; } return y >= -3 ? "DIRT" : "STONE"; }
+        if (m < CW_IN && y <= 1) { // the courtyard floor, with a raised blob in the middle (one block up, its dirt side showing)
+            boolean raised = plateau(x, z);
+            if (y == 1) return raised ? "GRASS_BLOCK" : null;
+            if (y == 0) return raised ? "DIRT" : "GRASS_BLOCK";
+            return y >= -3 ? "DIRT" : "STONE"; }
         if (m < CW_IN - 1) return null; // the courtyard: open sky
         if (m <= CW_OUT) { // the walls (and the row in front of them)
             if (y <= 0) return y >= -3 ? "DIRT" : "STONE";

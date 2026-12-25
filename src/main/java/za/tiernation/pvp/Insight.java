@@ -179,22 +179,23 @@ final class Insight implements Listener {
         Fight[] f = {live.remove(players[0].getUniqueId()), live.remove(players[1].getUniqueId())};
         if (f[0] == null || f[1] == null || f[0].hits + f[1].hits + f[0].pops + f[1].pops < 6 && f[0].blastDealt + f[1].blastDealt < 10) return; // too short to judge
         int total = Math.max(1, rounds[0] + rounds[1]); double[] sc = new double[2], perf = new double[2]; List<Map<String, Double>> grades = new ArrayList<>();
-        for (int i = 0; i < 2; i++) { var g = grade(f[i], rounds[i] / (double) total); grades.add(g); sc[i] = score(g, kit); perf[i] = judge(kit, g, sc[i]); }
+        int[] opp = new int[2]; for (int i = 0; i < 2; i++) opp[i] = knownIndex(players[1 - i], kit, plugin.rating(players[1 - i], kit)); // how strong each player's opponent is known to be
+        for (int i = 0; i < 2; i++) { var g = grade(f[i], rounds[i] / (double) total); if (opp[i] >= 0) g.put("opp", opp[i] / 14.0); grades.add(g); sc[i] = score(g, kit); perf[i] = judge(kit, g, sc[i]); }
         boolean learned = false;
         for (int i = 0; i < 2; i++) { // study real gameplay: a tested player's game is a calibration sample
             var tested = plugin.tiers(players[i]); String t = tested == null ? null : tested.tiers().get(kit);
-            if (t != null && Elo.RANKS.contains(t)) { samples.computeIfAbsent(kit, k -> new ArrayList<>()).add(new double[]{sc[i], Elo.RANKS.indexOf(t)}); model.addLive(kit, Elo.RANKS.indexOf(t), grades.get(i)); learned = true; }
+            if (t != null && Elo.RANKS.contains(t)) { samples.computeIfAbsent(kit, k -> new ArrayList<>()).add(new double[]{sc[i], Elo.RANKS.indexOf(t)}); model.addLive(kit, Elo.RANKS.indexOf(t), grades.get(i), players[i].getUniqueId().toString()); learned = true; }
         }
         if (learned) { samples.values().forEach(l -> { while (l.size() > 300) l.removeFirst(); }); save(); }
         for (int i = 0; i < 2; i++) {
             Player p = players[i]; var r = plugin.rating(p, kit); var o = plugin.rating(players[1 - i], kit); double mine = perf[i];
             lastPerf.put(p.getUniqueId() + "|" + kit, perf[i]);
             // Like a tier test: the score against someone of a known tier says the most. Winning 4-2 against a tier is worth a step up (as bridge tests work), a close loss keeps you near it.
-            int known = knownIndex(players[1 - i], kit, o);
+            int known = opp[i];
             if (known >= 0) { double share = rounds[i] / (double) total, theirs = known + Math.max(-3, Math.min(3, (share - 0.5) * 6)) + (perf[i] - perf[1 - i]) / 8; mine = 0.55 * mine + 0.45 * Math.max(0, Math.min(14, theirs)); }
             double w = r.insightGames < 5 ? 0.5 : 0.25; r.insight = r.insight < 0 ? mine : r.insight * (1 - w) + mine * w; r.insightGames++;
             if (r.insightStats == null) r.insightStats = new HashMap<>();
-            for (var e : grades.get(i).entrySet()) r.insightStats.merge(e.getKey(), e.getValue(), (old, now) -> old * (1 - w) + now * w);
+            for (var e : grades.get(i).entrySet()) if (!e.getKey().equals("opp")) r.insightStats.merge(e.getKey(), e.getValue(), (old, now) -> old * (1 - w) + now * w);
             p.sendMessage(report(kit, grades.get(i), r.insight, r.insightGames, mine));
         }
         plugin.profiles.touch();
@@ -218,7 +219,38 @@ final class Insight implements Listener {
             viewer.sendMessage(Component.text(" " + e.getKey() + ": ", NamedTextColor.GOLD).append(Ui.tierTag(tierFor(r.insight))).append(Component.text(" from " + r.insightGames + " games" + (n >= 8 ? ", scale learned from " + n + " tested games" : ""), NamedTextColor.DARK_GRAY)));
             if (r.insightStats != null) viewer.sendMessage(Component.text("   ").append(parts(e.getKey(), r.insightStats))); }
         if (!any) viewer.sendMessage(Component.text(" No graded fights yet: play some 1v1s (ranked or casual).", NamedTextColor.GRAY));
-        var fit = model.fit(kit != null ? kit : "*"); if (fit != null) viewer.sendMessage(Component.text(" Model" + (kit != null ? " for " + kit : "") + ": " + model.liveCount(kit) + " tested games + " + model.videoCount(kit) + " video fights, typical error ±" + String.format(Locale.ROOT, "%.1f", fit.rmse()) + " tiers, trust " + Math.round(model.trust(kit != null ? kit : "*") * 100) + "%", NamedTextColor.DARK_AQUA));
+        var fit = model.fit(kit != null ? kit : "*"); if (fit != null) viewer.sendMessage(Component.text(" Model" + (kit != null ? " for " + kit : "") + ": " + model.liveCount(kit) + " tested games + " + model.videoCount(kit) + " video fights, typical error ±" + String.format(Locale.ROOT, "%.1f", fit.error()) + " sub-tiers" + (Double.isNaN(fit.within1()) ? "" : ", " + Math.round(fit.within1() * 100) + "% within one sub-tier on players it never saw") + ", trust " + Math.round(model.trust(kit != null ? kit : "*") * 100) + "%", NamedTextColor.DARK_AQUA));
+    }
+    /** One row of the accuracy check: a tested player, their real tier and Insight's estimate (rank indexes). */
+    record Check(String name, String kit, int real, double guess, int games) { double err() { return Math.abs(guess - real); } }
+    /** Every player with a tested website tier and enough graded games in a gamemode: what Insight thinks vs the real tier. */
+    List<Check> checks(String kit, int minGames) {
+        List<Check> out = new ArrayList<>();
+        for (var prof : plugin.profiles.all().values()) { var t = plugin.feed.named(prof.name); if (t == null) continue;
+            for (var e : prof.ratings.entrySet()) { if (kit != null && !e.getKey().equals(kit)) continue; var r = e.getValue(); String real = t.tiers().get(e.getKey());
+                if (real == null || !Elo.RANKS.contains(real) || r.insightGames < minGames || r.insight < 0) continue; out.add(new Check(prof.name, e.getKey(), Elo.RANKS.indexOf(real), r.insight, r.insightGames)); } }
+        return out;
+    }
+    /** Summary numbers for a set of checks: [count, mean error in sub-tiers, exact %, within one sub-tier %, right tier number %]. */
+    static double[] score(List<Check> l) {
+        if (l.isEmpty()) return new double[]{0, Double.NaN, Double.NaN, Double.NaN, Double.NaN};
+        double e = 0, ex = 0, w1 = 0, num = 0; for (Check c : l) { long g = Math.round(c.guess()); e += c.err(); if (g == c.real()) ex++; if (c.err() <= 1) w1++; if (g / 3 == c.real() / 3) num++; }
+        int n = l.size(); return new double[]{n, e / n, ex / n * 100, w1 / n * 100, num / n * 100};
+    }
+    /** /insight accuracy [kit]: how close Insight's estimates are to tested players' real tiers. */
+    void accuracy(org.bukkit.command.CommandSender viewer, String kit) {
+        List<Check> all = checks(kit, 3);
+        viewer.sendMessage(Component.text("Insight accuracy" + (kit == null ? "" : " · " + kit) + " (tested players with 3+ graded games)", NamedTextColor.AQUA));
+        if (all.isEmpty()) { viewer.sendMessage(Component.text(" No tested players have 3+ graded games yet. Get some tested players to play ranked or casual 1v1s.", NamedTextColor.GRAY)); return; }
+        Map<String, List<Check>> byKit = new TreeMap<>(); for (Check c : all) byKit.computeIfAbsent(c.kit(), k -> new ArrayList<>()).add(c);
+        if (kit == null) byKit.put("All gamemodes", all);
+        for (var e : byKit.entrySet()) { double[] s = score(e.getValue());
+            viewer.sendMessage(Component.text(" " + e.getKey() + ": ", NamedTextColor.GOLD).append(Component.text(String.format(Locale.ROOT, "%d players · off by %.1f sub-tiers on average · exact %.0f%% · within one %.0f%% · right tier %.0f%%", (int) s[0], s[1], s[2], s[3], s[4]), s[3] >= 80 ? NamedTextColor.GREEN : s[3] >= 60 ? NamedTextColor.YELLOW : NamedTextColor.RED))); }
+        all.sort(Comparator.comparingDouble(Check::err).reversed());
+        viewer.sendMessage(Component.text(" Biggest misses:", NamedTextColor.GRAY));
+        for (Check c : all.subList(0, Math.min(5, all.size()))) viewer.sendMessage(Component.text("  " + c.name() + " " + c.kit() + ": tested " + Elo.RANKS.get(c.real()) + ", Insight says " + tierFor(c.guess()) + " (" + c.games() + " games)", NamedTextColor.DARK_GRAY));
+        for (String k : kit == null ? byKit.keySet().stream().filter(x -> !x.equals("All gamemodes")).toList() : List.of(kit)) { var fit = model.fit(k);
+            if (fit != null && !Double.isNaN(fit.within1())) viewer.sendMessage(Component.text(" Model " + k + ": " + String.format(Locale.ROOT, "±%.1f sub-tiers, %.0f%% within one on unseen players", fit.cv(), fit.within1() * 100), NamedTextColor.DARK_AQUA)); }
     }
     void quit(Player p) { live.remove(p.getUniqueId()); }
 }

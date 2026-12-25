@@ -469,7 +469,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "usage" -> p.sendMessage(Ui.line(usage(), NamedTextColor.AQUA));
             case "duel" -> duel(p, a);
             case "accept" -> accept(p, a);
-            case "insight" -> { Player t = a.length == 0 ? p : Bukkit.getPlayerExact(a[0]); if (t == null) { p.sendMessage(Ui.bad("That player isn't online.")); break; } String k = a.length > 1 ? Kits.find(String.join("", Arrays.copyOfRange(a, 1, a.length))) : null; insight.show(p, t, k); }
+            case "insight" -> { if (a.length > 0 && a[0].equalsIgnoreCase("accuracy")) { if (!staffUp(p)) { p.sendMessage(Ui.bad("That's for Staff and above.")); break; } insight.accuracy(p, a.length > 1 ? Kits.find(String.join("", Arrays.copyOfRange(a, 1, a.length))) : null); break; } Player t = a.length == 0 ? p : Bukkit.getPlayerExact(a[0]); if (t == null) { p.sendMessage(Ui.bad("That player isn't online.")); break; } String k = a.length > 1 ? Kits.find(String.join("", Arrays.copyOfRange(a, 1, a.length))) : null; insight.show(p, t, k); }
             case "stats" -> { Player t = a.length == 0 ? p : Bukkit.getPlayerExact(a[0]); if (t == null) { p.sendMessage(Ui.bad("That player isn't online.")); break; } p.sendMessage(Ui.line("", NamedTextColor.WHITE).append(badge(t)).append(Component.text(t.getName(), NamedTextColor.GOLD))); int shown = 0; for (String k : Kits.MODES.keySet()) { var r = rating(t, k); if (r.played() == 0) continue; shown++; p.sendMessage(Component.text(k + ": " + r.elo + " " + Elo.rank(r.elo) + ", " + r.wins + "W " + r.losses + "L", NamedTextColor.GRAY)); } if (shown == 0) p.sendMessage(Component.text("No ranked matches yet.", NamedTextColor.GRAY)); }
             case "matchinv" -> { if (sender instanceof Player viewer && a.length > 0) matchInv(viewer, a[0]); return true; }
             case "spectate" -> {
@@ -584,7 +584,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "nick" -> n == 1 ? List.of("off", "reset") : List.of();
             case "msg" -> n == 1 ? null : List.of();
             case "mute", "unmute" -> n == 1 ? null : List.of();
-            case "insight" -> n == 1 ? null : n == 2 ? kits : List.of();
+            case "insight" -> n == 1 ? java.util.stream.Stream.concat(java.util.stream.Stream.of("accuracy"), Bukkit.getOnlinePlayers().stream().map(Player::getName)).toList() : n == 2 ? kits : List.of();
             case "resetranks" -> n == 1 ? java.util.stream.Stream.concat(java.util.stream.Stream.of("all"), Bukkit.getOnlinePlayers().stream().map(Player::getName)).toList() : n == 2 ? java.util.stream.Stream.concat(kits.stream(), java.util.stream.Stream.of("confirm")).toList() : List.of("confirm");
             case "friend" -> n == 1 ? List.of("add", "accept", "deny", "remove", "list") : n == 2 ? first.equals("remove") && s instanceof Player p ? profiles.of(p.getUniqueId(), p.getName()).friends.stream().map(id -> profiles.of(id, null).name).toList() : first.equals("list") ? List.of() : null : List.of();
             case "party" -> n == 1 ? List.of("create", "invite", "join", "leave", "kick", "disband", "public", "private", "list", "leader", "split", "ffa", "duel", "chat")

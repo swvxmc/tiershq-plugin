@@ -66,7 +66,13 @@ public class Checks {
       for(int i=0;i<80;i++){ double t=rnd.nextInt(15); java.util.Map<String,Double> f=new java.util.HashMap<>(); f.put("acc",Math.min(1,t/14*0.8+0.1+rnd.nextGaussian()*0.05)); f.put("trade",Math.min(1,Math.max(0,t/14+rnd.nextGaussian()*0.08))); f.put("crit",0.5+rnd.nextGaussian()*0.1); f.put("rounds",0.5); im.addLive("Sword",t,f); }
       double lo=im.predict("Sword",java.util.Map.of("acc",0.15,"trade",0.1)), hi=im.predict("Sword",java.util.Map.of("acc",0.85,"trade",0.95)), mid=im.predict("Sword",java.util.Map.of("acc",0.5));
       is(lo<4&&hi>10&&mid>lo&&mid<hi&&im.fit("Sword").rmse()<2.5&&im.trust("Sword")>0.5,"insight model learns tiers ("+String.format("%.1f %.1f %.1f",lo,mid,hi)+")");
+      var sf=im.fit("Sword"); is(!Double.isNaN(sf.cv())&&sf.cv()<2.5&&sf.within1()>0.5&&sf.b()>=0.9,"insight model is checked on unseen players ("+String.format("cv %.2f, within one %.0f%%, stretch %.2f, ridge %.2f",sf.cv(),sf.within1()*100,sf.b(),sf.lambda())+")");
       is(Double.isNaN(new InsightModel(null,null).predict("Axe",java.util.Map.of("acc",0.5))),"no model without samples");
+      // opponent strength: same stats against a stronger opponent should read as a higher tier once the model learns it
+      { InsightModel om=new InsightModel(null,null); java.util.Random r2=new java.util.Random(11);
+        for(int i=0;i<160;i++){ double t=r2.nextInt(15), o=Math.max(0,Math.min(14,t+r2.nextGaussian()*3)); double edge=(t-o)/14; java.util.Map<String,Double> f=new java.util.HashMap<>(); f.put("trade",Math.max(0,Math.min(1,0.5+edge*1.2+r2.nextGaussian()*0.05))); f.put("acc",Math.max(0,Math.min(1,0.45+edge+r2.nextGaussian()*0.05))); f.put("opp",o/14); om.addLive("Axe",t,f,"p"+(i%40)); }
+        double weak=om.predict("Axe",java.util.Map.of("trade",0.6,"acc",0.55,"opp",3/14.0)), strong=om.predict("Axe",java.util.Map.of("trade",0.6,"acc",0.55,"opp",11/14.0));
+        is(strong>weak+4,"insight weighs opponent strength ("+String.format("%.1f vs %.1f",weak,strong)+")"); }
       var json=new java.io.ByteArrayInputStream("[{\"kit\":\"Mace\",\"tier\":12,\"weight\":0.5,\"f\":{\"acc\":0.8}},{\"kit\":null,\"tier\":3}]".getBytes()); is(new InsightModel(null,json).videoCount(null)==1,"video samples load, bad ones skipped"); }
     is(Elo.performance(8,6,true)>1.25&&Elo.performance(8,6,false)<0.75&&Elo.performance(4,6,true)<0.75&&Elo.performance(Double.NaN,6,true)==1&&Elo.performance(20,0,true)==1.6,"insight scales Elo by performance");
     // Knockback sync: a player 0.4 above the ground falling at 0.3/tick lands within 2 ticks; one 5 up does not; standing still a block up takes ~4 ticks

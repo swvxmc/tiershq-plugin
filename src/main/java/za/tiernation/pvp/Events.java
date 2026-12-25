@@ -211,7 +211,7 @@ final class Events implements Listener {
     @EventHandler(ignoreCancelled = true) public void launch(ProjectileLaunchEvent e) {
         if (!(e.getEntity().getShooter() instanceof Player p) || !ours(p.getWorld())) return;
         Session s = plugin.session(p);
-        if (s == null && (e.getEntity() instanceof org.bukkit.entity.WindCharge || e.getEntity() instanceof Firework) && plugin.flightItems(p)) return; // spawn toys fly
+        if (s == null && e.getEntity() instanceof org.bukkit.entity.WindCharge && plugin.flightItems(p)) return; // spawn toys fly
         if (s == null || !s.active(p)) { e.setCancelled(true); return; }
         s.launched(e.getEntity()); plugin.catcher.launched(p, e.getEntity());
     }
@@ -268,7 +268,7 @@ final class Events implements Listener {
         if (s != null && e.getClickedBlock() != null && e.getClickedBlock().getType() == Material.SPRUCE_FENCE && s.arena() != null && s.arena().gated()) e.setUseInteractedBlock(Event.Result.DENY); // the start gates open and shut on their own
         if (s != null) { if (!s.active(p)) { e.setUseItemInHand(Event.Result.DENY); e.setUseInteractedBlock(Event.Result.DENY); } return; }
         if (e.getItem() != null && e.getAction().isRightClick() && e.getItem().getType() == Material.FEATHER && plugin.flightItems(p)) { e.setCancelled(true); plugin.takeOffElytra(p); return; }
-        if (e.getItem() != null && e.getAction().isRightClick() && (e.getItem().getType() == Material.WIND_CHARGE || e.getItem().getType() == Material.FIREWORK_ROCKET || e.getItem().getType() == Material.ELYTRA) && plugin.flightItems(p)) { e.setUseInteractedBlock(Event.Result.DENY); return; } // spawn toys
+        if (e.getItem() != null && e.getAction().isRightClick() && (e.getItem().getType() == Material.WIND_CHARGE || e.getItem().getType() == Material.ELYTRA) && plugin.flightItems(p)) { e.setUseInteractedBlock(Event.Result.DENY); return; } // spawn toys
         e.setCancelled(true);
         if (e.getAction().isRightClick() && e.getItem() != null) { switch (e.getItem().getType()) { case IRON_SWORD -> Ui.queue(plugin, p, Ui.lastRanked(p)); case GOLDEN_SWORD -> Ui.queue(plugin, p, true); case COMPASS -> Ui.settings(plugin, p); case DIAMOND_SWORD -> Ui.play(plugin, p); case NETHERITE_AXE -> Ui.duelPlayers(plugin, p); case NETHER_STAR -> Ui.ffa(plugin, p); case GOAT_HORN -> plugin.social.partyMenu(p); case PLAYER_HEAD -> plugin.social.friendsMenu(p); case CHEST -> plugin.customKits.menu(p); case ZOMBIE_HEAD -> Ui.bot(plugin, p, 3); case BOOK -> plugin.editor.list(p); case TARGET -> Ui.train(plugin, p); case GOLD_INGOT -> Ui.top(plugin, p); case COMPARATOR -> Ui.settings(plugin, p); default -> {} } }
     }

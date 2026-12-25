@@ -113,7 +113,7 @@ public final class TierNationPvP extends JavaPlugin {
         i.setItem(7, Ui.hotbar(Material.PLAYER_HEAD, "Friends", "Requests, duels and invites"));
         i.setItem(6, Ui.hotbar(Material.BOOK, "Kit Editor", "Your own layouts and armor trims"));
         i.setItem(8, Ui.hotbar(Material.COMPASS, "Settings", "Duels, tags, sky, speed and more"));
-        if (toysOn(p)) { i.setItem(3, SPAWN_WIND.clone()); i.setItem(4, SPAWN_ELYTRA.clone()); i.setItem(5, SPAWN_ROCKETS.clone()); }
+        if (toysOn(p)) { i.setItem(3, SPAWN_WIND.clone()); i.setItem(4, SPAWN_ELYTRA.clone()); } // no rockets any more
     }
     /** Spawn toys for the ranks in spawn-flight-ranks: infinite wind charges (slot 4), an elytra to put on (slot 5), infinite rockets (slot 6). */
     static final ItemStack SPAWN_WIND = toy(Material.WIND_CHARGE, "Wind Charge", "Infinite, spawn only"), SPAWN_ELYTRA = toy(Material.ELYTRA, "Elytra", "Right-click to put it on"), SPAWN_ROCKETS = toy(Material.FIREWORK_ROCKET, "Rockets", "Infinite, spawn only");
@@ -121,14 +121,14 @@ public final class TierNationPvP extends JavaPlugin {
     boolean flightItems(Player p) { if (staffUp(p)) return true; List<String> ok = getConfig().getStringList("spawn-flight-ranks"); if (ok.isEmpty()) ok = List.of("media", "owner", "admin", "vip", "vip+", "staff", "helper"); final List<String> allowed = ok; return roles(p).stream().anyMatch(r -> allowed.contains(r.id())); }
     /** Has the spawn toys and hasn't turned them off with /spawnitems. */
     boolean toysOn(Player p) { return flightItems(p) && settings(p).toys; }
-    /** /spawnitems: turn your spawn wind charges, elytra and rockets off (they leave your inventory) or back on. */
+    /** /spawnitems: turn your spawn wind charges and elytra off (they leave your inventory) or back on. */
     void toggleToys(Player p) {
         if (!flightItems(p)) { p.sendMessage(Ui.bad("Spawn items are for Media, VIP, VIP+, Helper, Staff, Admin and Owner.")); return; }
         var s = settings(p); s.toys = !s.toys; profiles.touch();
         if (!s.toys) { var i = p.getInventory(); for (int slot = 3; slot <= 5; slot++) { ItemStack it = i.getItem(slot); if (it != null && (it.getType() == Material.WIND_CHARGE || it.getType() == Material.ELYTRA || it.getType() == Material.FIREWORK_ROCKET || it.getType() == Material.FEATHER) && session(p) == null) i.setItem(slot, null); }
             ItemStack chest = i.getChestplate(); if (session(p) == null && chest != null && chest.getType() == Material.ELYTRA) { i.setChestplate(null); p.setGliding(false); } }
         else if (session(p) == null) refillToys(p);
-        p.sendMessage(Ui.line(s.toys ? "Spawn items on: wind charges, elytra and rockets." : "Spawn items off. /spawnitems to get them back.", s.toys ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
+        p.sendMessage(Ui.line(s.toys ? "Spawn items on: wind charges and elytra." : "Spawn items off. /spawnitems to get them back.", s.toys ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
     }
     /** Who may /fly in spawn: Staff and up, plus the ranks in fly-ranks (VIP, VIP+ and Media). */
     boolean canFly(Player p) { if (staffUp(p)) return true; List<String> ok = getConfig().getStringList("fly-ranks"); if (ok.isEmpty()) ok = List.of("vip", "vip+", "media"); final List<String> allowed = ok; return roles(p).stream().anyMatch(r -> allowed.contains(r.id())); }
@@ -136,7 +136,7 @@ public final class TierNationPvP extends JavaPlugin {
     void refillToys(Player p) {
         var i = p.getInventory(); ItemStack first = i.getItem(0); if (first == null || first.getType() != Material.IRON_SWORD || !toysOn(p)) return;
         ItemStack w = i.getItem(3); if (w == null || w.getType() != Material.WIND_CHARGE || w.getAmount() < 64) i.setItem(3, SPAWN_WIND.clone());
-        ItemStack r = i.getItem(5); if (r == null || r.getType() != Material.FIREWORK_ROCKET || r.getAmount() < 64) i.setItem(5, SPAWN_ROCKETS.clone());
+        ItemStack r = i.getItem(5); if (r != null && r.getType() == Material.FIREWORK_ROCKET) i.setItem(5, null); // rockets were taken out of spawn
         ItemStack chest = i.getChestplate(), e = i.getItem(4); boolean wearing = chest != null && chest.getType() == Material.ELYTRA;
         if (wearing && (e == null || e.getType() != Material.FEATHER)) i.setItem(4, SPAWN_OFF.clone()); // slot 5 becomes "take it off"
         else if (!wearing && (e == null || e.getType() != Material.ELYTRA)) i.setItem(4, SPAWN_ELYTRA.clone());

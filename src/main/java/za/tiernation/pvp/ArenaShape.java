@@ -54,11 +54,15 @@ public final class ArenaShape {
     /** True for a block that belongs to a drop room (it vanishes once both players have dropped). */
     public static boolean isPod(Theme t, int x, int y, int z) { return t.ordinal() < Theme.RANKED_COUNT && !gated(t) && pod(t, x, y, z) != null; }
     /** Maps where you start behind a gate in the wall instead of in a drop room (the real Castle Court: a room behind each side wall). */
-    public static boolean gated(Theme t) { return t == Theme.CASTLE && BuildData.CASTLE.present(); }
+    public static boolean gated(Theme t) { return switch (t) { case CASTLE, MUSHROOM, GRASSLAND -> built(t) != null; default -> false; }; }
+    /** x of the gate (its field-side face) on each side: -1 west, 1 east. The MCTiers maps are centred half a block off, so their east side is one block nearer. */
+    public static int gateX(Theme t, int side) { int w = t == Theme.CASTLE ? 63 : 146; return side < 0 ? -w : t == Theme.CASTLE ? w : w - 1; }
+    /** x where you stand in the gate room on each side (5 blocks behind the gate). */
+    public static int roomX(Theme t, int side) { return gateX(t, side) + side * 5; }
     /** The gate openings on gated maps: x of the opening (either side), its z from GATE_Z0 to GATE_Z1 and y from GATE_Y0 to GATE_Y1. */
-    public static final int GATE_X = 63, GATE_Z0 = -2, GATE_Z1 = 2, GATE_Y0 = 2, GATE_Y1 = 6;
+    public static final int GATE_Z0 = -2, GATE_Z1 = 2, GATE_Y0 = 2, GATE_Y1 = 6;
     /** Where you stand in the gate room, facing the gate: x (either side, as a block), y of your feet. */
-    public static final int GATE_ROOM_X = 68, GATE_ROOM_Y = 2;
+    public static final int GATE_ROOM_Y = 2;
 
     /** The packed build that replaces this map's generated one, if any. */
     static BuildData built(Theme t) { BuildData b = switch (t) { case ROYAL -> BuildData.ROYAL; case HQ -> BuildData.HQ; case CASTLE -> BuildData.CASTLE; case MUSHROOM -> BuildData.MUSHROOM; case GRASSLAND -> BuildData.GRASS; default -> null; }; return b != null && b.present() ? b : null; }

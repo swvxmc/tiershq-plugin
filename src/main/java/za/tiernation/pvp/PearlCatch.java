@@ -10,11 +10,11 @@ import org.bukkit.util.Vector;
  * Pearl catching, LA Practice style: harder than our old homing catch, far easier than vanilla. The wind charge flies straight at its
  * normal speed, so you have to aim it at the pearl's path, but it only has to pass within CATCH_R of the pearl (vanilla needs the two tiny
  * hitboxes to touch). When it's already close to on target it bends a little towards the pearl (STEER per tick). A double click in the
- * same tick works: the two fly together and the catch happens once the pearl is MIN_DISTANCE out, so you never catch onto yourself.
+ * same tick (or within MIN_GAP ticks) never counts: that was an insta catch onto yourself. The pearl must also be MIN_DISTANCE out.
  */
 final class PearlCatch {
-    static final int MIN_GAP = 0, WINDOW = 14; // ticks between the pearl and the wind charge: same-tick double clicks count
-    static final double MIN_DISTANCE = 1.5, MAX_UP = 0.65; // the pearl must be this far from your eyes when it is caught (was 4 from your feet: a pearl thrown up while you rise stays right above you, so those catches were refused); after it you rise a little, hang, then fall
+    static final int MIN_GAP = 3, WINDOW = 14; // ticks between the pearl and the wind charge: a same-tick (or 1-2 tick) double click is an insta catch onto yourself, so it never counts
+    static final double MIN_DISTANCE = 2.0, MAX_UP = 0.65; // the pearl must be this far from your eyes when it is caught (was 4 from your feet: a pearl thrown up while you rise stays right above you, so those catches were refused); after it you rise a little, hang, then fall
     static final double SAME_LINE = Math.toRadians(45); // diagonal catches: you re-aim at the pearl as it rises, so the second throw can point a bit higher
     static final double CATCH_R = 1.5, STEER = Math.toRadians(5), STEER_CONE = Math.toRadians(30); // a diagonal pearl drops under the charge's straight line: bend a little more so they still meet
     private record Thrown(EnderPearl pearl, Vector aim, long tick) {}

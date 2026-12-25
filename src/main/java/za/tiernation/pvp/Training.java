@@ -383,6 +383,7 @@ public final class Training implements Session {
             if (mode == Mode.DTAP) { m.getEquipment().setItemInMainHand(new ItemStack(Material.MACE)); m.getEquipment().setItemInOffHand(new ItemStack(Material.SHIELD)); }
             if (mode == Mode.LUNGE_MACE || mode == Mode.STRAFES || mode == Mode.BOUNCE) m.setGravity(false);
             if (mode == Mode.BACKSTAB || mode == Mode.LUNGE_MACE || mode == Mode.DTAP) m.customName(Component.text(mode == Mode.BACKSTAB ? "Backstab Bot" : mode == Mode.DTAP ? "D-Tap Bot" : "Lunge Mace Bot", NamedTextColor.LIGHT_PURPLE));
+            Avatars.mark(m); // shows as a player so its swings animate
         });
         if (mode == Mode.STUN || mode == Mode.AXESWAP || mode == Mode.BACKSTAB || mode == Mode.STUNWEB || mode == Mode.LUNGE_MACE) guard(true);
         if (mode == Mode.LUNGE_MACE) inFront(); // waits right in front of you until you punch it

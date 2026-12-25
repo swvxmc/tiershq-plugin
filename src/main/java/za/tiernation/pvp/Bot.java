@@ -43,6 +43,7 @@ final class Bot {
             m.setPersistent(false); m.setDescription(null); m.setImmovable(false); m.customName(Component.text(LEVELS[this.level] + " Bot", this.level == 4 ? NamedTextColor.DARK_PURPLE : NamedTextColor.RED)); m.setCustomNameVisible(true);
             EntityEquipment eq = m.getEquipment(); ItemStack[] armor = kits.armor(kit); for (int i = 0; i < 4; i++) armor[i] = armor[i] == null ? null : armor[i].clone(); eq.setArmorContents(armor);
             if (axe) eq.setItemInOffHand(new ItemStack(Material.SHIELD));
+            Avatars.mark(m); // shows as a player so its swings animate
         });
         yaw = at.getYaw(); pitch = 0; wait = next(); hold(weapon());
     }

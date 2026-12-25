@@ -33,7 +33,7 @@ public final class TierNationPvP extends JavaPlugin {
     private boolean waitingForArena;
 
     @Override public void onEnable() {
-        saveDefaultConfig();
+        saveDefaultConfig(); Avatars.start(this);
         try { profiles = new Profiles(getDataFolder().toPath().resolve("players.json")); }
         catch (Exception e) { getLogger().log(java.util.logging.Level.SEVERE, "players.json could not be read, so the plugin is stopping to protect it. players.json.bak is the copy before the last save.", e); getServer().getPluginManager().disablePlugin(this); return; }
         kits = new Kits(new java.io.File(getDataFolder(), "kits.yml"));
@@ -55,7 +55,7 @@ public final class TierNationPvP extends JavaPlugin {
         if (!rankedOpen()) getLogger().warning("This server is in offline mode, so ranked is off: anyone could join under another player's name.");
         Bukkit.getOnlinePlayers().forEach(p -> { boards.join(p); toLobby(p); });
     }
-    @Override public void onDisable() { if (web != null) web.stop(); for (Session s : List.copyOf(running)) s.abort(); running.clear(); if (lobby != null) lobby.remove(); if (profiles != null) save(true); }
+    @Override public void onDisable() { Avatars.stop(); if (web != null) web.stop(); for (Session s : List.copyOf(running)) s.abort(); running.clear(); if (lobby != null) lobby.remove(); if (profiles != null) save(true); }
     private void save(boolean now) { Runnable r = profiles.save(); if (r == null) return; if (now) r.run(); else getServer().getScheduler().runTaskAsynchronously(this, r); }
     private void crash(Session s) { running.remove(s); s.abort(); for (Player p : Bukkit.getOnlinePlayers()) if (session(p) == s) { p.sendMessage(Ui.bad("Something went wrong and this was stopped. No rating changed.")); toLobby(p); } s.arena().release(); }
 

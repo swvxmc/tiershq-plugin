@@ -79,6 +79,7 @@ public final class StunBot implements Session {
             m.customName(Component.text("Stunslam", NamedTextColor.WHITE, TextDecoration.BOLD)); m.setCustomNameVisible(true);
             ItemStack[] armor = plugin.kits.armor("Mace"); for (int i = 0; i < 4; i++) armor[i] = armor[i] == null ? null : KitEditor.trimmed(armor[i].clone(), new String[]{"dune:quartz", "silence:quartz", "snout:quartz", "dune:quartz"}[i]);
             m.getEquipment().setArmorContents(armor); m.getEquipment().setItemInMainHand(new ItemStack(Material.MACE)); m.getEquipment().setItemInOffHand(new ItemStack(Material.SHIELD));
+            Avatars.mark(m);
         });
         shield(true);
         if (byKey) { player.playSound(player, Sound.UI_BUTTON_CLICK, 0.8f, 1); Ui.title(player, Component.empty(), Component.text("Reset", NamedTextColor.YELLOW), 0, 15, 5); }

@@ -304,7 +304,7 @@ public final class TierNationPvP extends JavaPlugin {
         var arena = arenas.take(false, map, kit); if (arena == null) return false;
         queue.leave(a.getUniqueId()); queue.leave(b.getUniqueId());
         if (new Random().nextBoolean()) { Player t = a; a = b; b = t; }
-        Match m = new Match(this, arena, a, b, kit, ranked, rounds, resets != null ? resets : kit.equals("Spear Mace") ? Boolean.valueOf(ranked) : null, test); running.add(m);
+        Match m = new Match(this, arena, a, b, kit, ranked, rounds, resets != null ? resets : kit.equals("Spear Mace") ? Boolean.TRUE : null, test); running.add(m);
         for (Player p : List.of(a, b)) { sessions.put(p.getUniqueId(), m); p.closeInventory(); applySettings(p); }
         if (ranked && test == null && getConfig().getBoolean("ranked.brackets", true) && promoRounds(a, b, kit) == rounds && rounds > 0) for (Player p : List.of(a, b)) { p.sendMessage(Ui.line("\u2605 Promotion game! A win here ranks someone up, so it's the real bracket: first to " + rounds + ".", NamedTextColor.GOLD)); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.2f); }
         return true;

@@ -52,7 +52,7 @@ final class Guide {
         p.sendMessage(Component.text("★ You can take a real tier test in " + kit + "! (" + bracketText(kit) + ")", NamedTextColor.GOLD, TextDecoration.BOLD));
         p.sendMessage(Component.text("  " + plugin.getConfig().getString("tiertest.how", "Apply in the TierNation Discord with /apply") + ". A tester will fight you and set your tier on the website.", NamedTextColor.YELLOW));
         Component staff = Component.text("[Tier test] ", NamedTextColor.GOLD).append(Component.text(plugin.auth.realName(p) + " reached " + Elo.rank(r.elo) + " in " + kit + " (" + r.elo + " Elo) and can take a tier test.", NamedTextColor.YELLOW));
-        for (Player o : Bukkit.getOnlinePlayers()) { Role role = plugin.role(o); if (o != p && (o.hasPermission("tiernation.admin") || role == Role.TESTER || role == Role.STAFF || role == Role.ADMIN || role == Role.OWNER)) o.sendMessage(staff); }
+        for (Player o : Bukkit.getOnlinePlayers()) { Role role = plugin.role(o); if (o != p && (o.hasPermission("tiernation.admin") || role == Role.TESTER || role != null && role.staff())) o.sendMessage(staff); }
         plugin.getLogger().info(plugin.auth.realName(p) + " can take a tier test in " + kit);
     }
 
@@ -96,7 +96,7 @@ final class Guide {
         Map.entry("Speed", new Bracket(2, 4, true)), Map.entry("OGV", new Bracket(2, 4, true)), Map.entry("Diamond Vanilla", new Bracket(2, 4, true)), Map.entry("Money SMP", new Bracket(3, 4, false)), Map.entry("Xbow", new Bracket(3, 4, false)));
     static Bracket bracket(String kit) { return BRACKETS.getOrDefault(kit, new Bracket(3, 4, false)); }
     static String bracketText(String kit) { Bracket b = bracket(kit); return "LT3 and below FT" + b.eval() + (b.ft3() ? " (FT3 once you win a round)" : "") + " · HT3+ FT" + b.high(); }
-    static boolean tester(TierNationPvP plugin, Player p) { return p.hasPermission("tiernation.admin") || plugin.hasRole(p, Role.TESTER, Role.STAFF, Role.ADMIN, Role.OWNER); }
+    static boolean tester(TierNationPvP plugin, Player p) { return p.hasPermission("tiernation.admin") || plugin.hasRole(p, Role.TESTER) || plugin.role(p) != null && plugin.role(p).staff(); }
     static void tests(TierNationPvP plugin, Player p) {
         var prof = plugin.profiles.of(p.getUniqueId(), null); boolean any = false;
         p.sendMessage(Component.text("Tier tests unlock at ", NamedTextColor.AQUA).append(tier(testRank(plugin))).append(Component.text(" after " + testGames(plugin) + " ranked games in a gamemode.", NamedTextColor.AQUA)));

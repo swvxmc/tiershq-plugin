@@ -41,7 +41,7 @@ public final class TierNationPvP extends JavaPlugin {
         arenas = new ArenaWorld(getConfig().getString("world", "tiernation_pvp")); arenas.prebuild(this);
         kits.instantLunge = getConfig().getBoolean("combat.no-spear-cooldown", false); if (getConfig().getBoolean("combat.attribute-swapping", true)) allowSwapping();
         HidePasswords.install(this); // before anyone can log in
-        lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this); ac = new AntiCheat(this); social = new Social(this); customKits = new CustomKits(this); web = new WebSite(this); web.start(); getServer().getPluginManager().registerEvents(customKits, this); getServer().getScheduler().runTaskTimer(this, ac::track, 1, 1); getServer().getScheduler().runTaskTimer(this, ac::decay, 400, 400); getServer().getScheduler().runTaskLater(this, ac::prepareJail, 200);
+        lobby = new Lobby(this); boards = new Boards(this); editor = new KitEditor(this); kits.plugin = this; catcher = new PearlCatch(this); auth = new Auth(this); nicks = new Nicks(this); skins = new Skins(this); ac = new AntiCheat(this); social = new Social(this); customKits = new CustomKits(this); web = new WebSite(this); web.start(); pack = new ResourcePack(this); pack.start(); getServer().getPluginManager().registerEvents(customKits, this); getServer().getScheduler().runTaskTimer(this, ac::track, 1, 1); getServer().getScheduler().runTaskTimer(this, ac::decay, 400, 400); getServer().getScheduler().runTaskLater(this, ac::prepareJail, 200);
 
         getServer().getPluginManager().registerEvents(new Events(this), this); getServer().getPluginManager().registerEvents(new WindChargeReset(this), this); new LagWatch(this); NetSync net = new NetSync(this); getServer().getPluginManager().registerEvents(net, this); getServer().getScheduler().runTaskTimer(this, net::tick, 1, 1); getServer().getPluginManager().registerEvents(auth, this); getServer().getPluginManager().registerEvents(ac, this); chat = new ChatGuard(this); getServer().getPluginManager().registerEvents(chat, this); insight = new Insight(this); getServer().getPluginManager().registerEvents(insight, this); matchLog = new MatchLog(getDataFolder().toPath().resolve("matches.json"));
         var timer = getServer().getScheduler();
@@ -55,7 +55,7 @@ public final class TierNationPvP extends JavaPlugin {
         if (!rankedOpen()) getLogger().warning("This server is in offline mode, so ranked is off: anyone could join under another player's name.");
         Bukkit.getOnlinePlayers().forEach(p -> { boards.join(p); toLobby(p); });
     }
-    @Override public void onDisable() { Avatars.stop(); if (web != null) web.stop(); for (Session s : List.copyOf(running)) s.abort(); running.clear(); if (lobby != null) lobby.remove(); if (profiles != null) save(true); }
+    @Override public void onDisable() { Avatars.stop(); if (pack != null) pack.stop(); if (web != null) web.stop(); for (Session s : List.copyOf(running)) s.abort(); running.clear(); if (lobby != null) lobby.remove(); if (profiles != null) save(true); }
     private void save(boolean now) { Runnable r = profiles.save(); if (r == null) return; if (now) r.run(); else getServer().getScheduler().runTaskAsynchronously(this, r); }
     private void crash(Session s) { running.remove(s); s.abort(); for (Player p : Bukkit.getOnlinePlayers()) if (session(p) == s) { p.sendMessage(Ui.bad("Something went wrong and this was stopped. No rating changed.")); toLobby(p); } s.arena().release(); }
 
@@ -149,10 +149,11 @@ public final class TierNationPvP extends JavaPlugin {
     boolean hasRole(Player p, Role... any) { List<Role> mine = roles(p); for (Role r : any) if (mine.contains(r)) return true; return false; }
     Role role(Player p) { List<Role> l = Profiles.roles(profiles.of(p.getUniqueId(), p.getName())); Role r = l.isEmpty() ? null : l.get(0); return r != null ? r : rankedOpen() && getConfig().getStringList("owners").stream().anyMatch(auth.realName(p)::equalsIgnoreCase) ? Role.OWNER : null; }
     /** Owner, Admin and Staff (and anyone with the admin permission). */
+    ResourcePack pack;
     ChatGuard chat; Insight insight; MatchLog matchLog; NetDoctor doctor;
     /** The training drill that owns this bot, if any. */
     Training trainingOf(org.bukkit.entity.Entity e) { for (Session s : running) if (s instanceof Training t && t.owns(e)) return t; return null; }
-    boolean staffUp(Player p) { Role r = role(p); return p.hasPermission("tiernation.admin") || r == Role.OWNER || r == Role.ADMIN || r == Role.STAFF; }
+    boolean staffUp(Player p) { Role r = role(p); return p.hasPermission("tiernation.admin") || r != null && r.staff(); }
     /** Players fighting this gamemode right now (ranked or casual). */
     int playing(String kit, boolean ranked) { int n = 0; for (Session s : running) if (s instanceof Match m && kit.equals(m.kit()) && m.ranked() == ranked) n += 2; return n; }
     private net.kyori.adventure.bossbar.BossBar topBar;
@@ -165,7 +166,16 @@ public final class TierNationPvP extends JavaPlugin {
         for (Player p : Bukkit.getOnlinePlayers()) p.showBossBar(topBar);
     }
     void showTopBar(Player p) { if (topBar != null) p.showBossBar(topBar); }
-    Component roleBadge(Player p) { Role r = role(p); return r == null ? Component.empty() : Component.empty().append(r.badge()).append(Component.text(" ")); }
+    Component roleBadge(Player p) { return roleBadge(p, null); }
+    /** The rank badge as this viewer sees it: the picture if their game loaded the TiersHQ pack, else the text. Rankless players get PLAYER (pictures only). */
+    Component roleBadge(Player p, Player viewer) {
+        Role r = role(p); boolean pic = pack != null && pack.has(viewer);
+        if (r == null) return pic ? Component.empty().append(Role.glyph(Role.PLAYER_GLYPH)).append(Component.text(" ")) : Component.empty();
+        return Component.empty().append(r.badge(pic)).append(Component.text(" "));
+    }
+    Component badge(Player p, Player viewer) { return roleBadge(p, viewer).append(tierBadge(p)); }
+    /** Chat names, made on the main thread for the chat thread: [0] text badges, [1] picture badges. */
+    final Map<UUID, Component[]> chatNames = new java.util.concurrent.ConcurrentHashMap<>();
     Profiles.Settings settings(Player p) { return profiles.of(p.getUniqueId(), p.getName()).settings(); }
     void requeue(Player p, String kit) { requeue.put(p.getUniqueId(), kit); }
     void noRequeue(Player p) { requeue.remove(p.getUniqueId()); }
@@ -230,13 +240,15 @@ public final class TierNationPvP extends JavaPlugin {
         v.openInventory(m.inv);
     }
     void tag(Player p) {
-        Component badge = badge(p); p.playerListName(badge.append(Component.text(p.getName(), NamedTextColor.WHITE)));
+        Component badge = badge(p); p.playerListName(null); // the tab list shows each viewer's own team prefix, so picture badges only go to players with the pack
+        Component name = Component.text(p.getName(), NamedTextColor.WHITE), pic = (pack != null && pack.enabled() ? (role(p) == null ? Component.empty().append(Role.glyph(Role.PLAYER_GLYPH)).append(Component.text(" ")) : Component.empty().append(role(p).badge(true)).append(Component.text(" "))) : roleBadge(p)).append(tierBadge(p));
+        chatNames.put(p.getUniqueId(), new Component[]{badge.append(name), pic.append(name)});
         // Each viewer picks how they see tiers: in front of names, or floating above them (then only the rank badge stays in front).
-        for (Player v : Bukkit.getOnlinePlayers()) boards.tagFor(v, p, settings(v).tagAbove ? roleBadge(p) : badge);
+        for (Player v : Bukkit.getOnlinePlayers()) boards.tagFor(v, p, settings(v).tagAbove ? roleBadge(p, v) : badge(p, v));
         Component tier = tierBadge(p); if (settings(p).tag && !net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(tier).isBlank()) aboveTags.put(p.getUniqueId(), tier); else aboveTags.remove(p.getUniqueId());
     }
     /** A viewer switched style: redo every name for them. */
-    void retagFor(Player v) { for (Player p : Bukkit.getOnlinePlayers()) boards.tagFor(v, p, settings(v).tagAbove ? roleBadge(p) : badge(p)); aboveTick(); }
+    void retagFor(Player v) { for (Player p : Bukkit.getOnlinePlayers()) boards.tagFor(v, p, settings(v).tagAbove ? roleBadge(p, v) : badge(p, v)); aboveTick(); }
     /** Tier tags above names: a text display riding each player, shown only to viewers who chose "above names" (never to the player themselves). */
     private final Map<UUID, Component> aboveTags = new HashMap<>(); private final Map<UUID, org.bukkit.entity.TextDisplay> aboveDisplays = new HashMap<>();
     private void aboveTick() {

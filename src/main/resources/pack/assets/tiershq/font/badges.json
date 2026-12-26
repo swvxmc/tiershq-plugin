@@ -1,0 +1,130 @@
+{
+ "providers": [
+  {
+   "type": "bitmap",
+   "file": "tiershq:badge/owner.png",
+   "ascent": 8,
+   "height": 10,
+   "chars": [
+    "\ue100"
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "tiershq:badge/co_owner.png",
+   "ascent": 8,
+   "height": 10,
+   "chars": [
+    "\ue101"
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "tiershq:badge/sr_admin.png",
+   "ascent": 8,
+   "height": 10,
+   "chars": [
+    "\ue102"
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "tiershq:badge/admin.png",
+   "ascent": 8,
+   "height": 10,
+   "chars": [
+    "\ue103"
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "tiershq:badge/jr_admin.png",
+   "ascent": 8,
+   "height": 10,
+   "chars": [
+    "\ue104"
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "tiershq:badge/sr_mod.png",
+   "ascent": 8,
+   "height": 10,
+   "chars": [
+    "\ue105"
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "tiershq:badge/mod.png",
+   "ascent": 8,
+   "height": 10,
+   "chars": [
+    "\ue106"
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "tiershq:badge/jr_mod.png",
+   "ascent": 8,
+   "height": 10,
+   "chars": [
+    "\ue107"
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "tiershq:badge/helper.png",
+   "ascent": 8,
+   "height": 10,
+   "chars": [
+    "\ue108"
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "tiershq:badge/builder.png",
+   "ascent": 8,
+   "height": 10,
+   "chars": [
+    "\ue109"
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "tiershq:badge/media.png",
+   "ascent": 8,
+   "height": 10,
+   "chars": [
+    "\ue10a"
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "tiershq:badge/mvp.png",
+   "ascent": 8,
+   "height": 10,
+   "chars": [
+    "\ue10b"
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "tiershq:badge/vip.png",
+   "ascent": 8,
+   "height": 10,
+   "chars": [
+    "\ue10c"
+   ]
+  },
+  {
+   "type": "bitmap",
+   "file": "tiershq:badge/player.png",
+   "ascent": 8,
+   "height": 10,
+   "chars": [
+    "\ue10d"
+   ]
+  }
+ ]
+}

@@ -20,7 +20,7 @@ final class Boards {
         Scoreboard b = Bukkit.getScoreboardManager().getNewScoreboard(); boards.put(p.getUniqueId(), b); shown.remove(p.getUniqueId()); health.remove(p.getUniqueId());
         Objective hp = b.registerNewObjective("tn_health", Criteria.DUMMY, Component.text("❤", NamedTextColor.RED)); hp.setDisplaySlot(DisplaySlot.BELOW_NAME);
         Objective side = b.registerNewObjective("tn_side", Criteria.DUMMY, Component.text("TIERSHQ", GOLD, TextDecoration.BOLD)); side.numberFormat(NumberFormat.blank());
-        for (Player o : Bukkit.getOnlinePlayers()) { team(b, o, plugin.badge(o)); hp.getScore(o.getName()).setScore(points(o)); }
+        for (Player o : Bukkit.getOnlinePlayers()) { team(b, o, plugin.badge(o, p)); hp.getScore(o.getName()).setScore(points(o)); }
         p.setScoreboard(b);
     }
     void quit(Player p) { boards.remove(p.getUniqueId()); shown.remove(p.getUniqueId()); health.remove(p.getUniqueId()); for (Scoreboard b : boards.values()) { Team t = b.getTeam(id(p)); if (t != null) t.unregister(); b.resetScores(p.getName()); } }

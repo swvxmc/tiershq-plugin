@@ -55,7 +55,7 @@ final class AntiCheat implements Listener {
         return word(brand, w) || channels.stream().anyMatch(c -> !c.startsWith("minecraft:") && !c.startsWith("c:") && (c.split(":")[0].replace("-", "").replace("_", "").equals(w) || word(c, w)));
     }
     /** Owners, admins and ops: they're the ones who hear about clients. */
-    private void tellTop(Component msg) { for (Player o : Bukkit.getOnlinePlayers()) { Role r = plugin.role(o); if (o.isOp() || o.hasPermission("tiernation.admin") || r == Role.OWNER || r == Role.ADMIN) o.sendMessage(msg); } }
+    private void tellTop(Component msg) { for (Player o : Bukkit.getOnlinePlayers()) { Role r = plugin.role(o); if (o.isOp() || o.hasPermission("tiernation.admin") || r != null && r.admin()) o.sendMessage(msg); } }
     private void checkClient(Player p) {
         if (!enabled() || plugin.staffUp(p) && plugin.getConfig().getBoolean("anticheat.trust-staff", false)) return;
         String brand = Objects.toString(p.getClientBrandName(), "").toLowerCase(Locale.ROOT);

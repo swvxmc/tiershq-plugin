@@ -97,7 +97,7 @@ final class WebSite {
     /**
      * For the TiersHQ Discord bot on the relay, behind a long secret from bot-secret.txt (wrong secret: a plain 404, after a pause).
      * GET  /bot/SECRET/file/NAME   one of the bot's files from plugins/TierNationPvP/bot (setup.sh, bundle.tgz, version), or "token" = discord-token.txt
-     * GET  /bot/SECRET/role?name=X&role=media|vip|booster|tester|none   sets an in-game rank
+     * GET  /bot/SECRET/role?name=X&role=media|mvp|vip|booster|tester|none   sets an in-game rank
      * GET  /bot/SECRET/online?name=X   whether a player is online (tournament check-ins)
      */
     private String botSecret() { try { return java.nio.file.Files.readString(plugin.getDataFolder().toPath().resolve("bot-secret.txt")).trim(); } catch (IOException e) { return null; } }
@@ -115,7 +115,7 @@ final class WebSite {
             }
             case "role" -> {
                 String name = param(q, "name"), role = param(q, "role");
-                if (name.isEmpty() || !Set.of("media", "vip", "vip+", "booster", "tester", "none").contains(role)) { send(x, 400, "text/plain", "Bad request".getBytes(StandardCharsets.UTF_8)); return; } // the bot can't hand out or take away staff ranks
+                if (name.isEmpty() || !Set.of("media", "mvp", "vip", "vip+", "booster", "tester", "none").contains(role)) { send(x, 400, "text/plain", "Bad request".getBytes(StandardCharsets.UTF_8)); return; } // the bot can't hand out or take away staff ranks
                 Bukkit.getScheduler().runTask(plugin, () -> { UUID id = plugin.profiles.find(name); String now = id == null ? null : plugin.profiles.of(id, null).role;
                     if (id == null) return;
                     plugin.roleCommand(Bukkit.getConsoleSender(), role.equals("none") ? new String[]{name, "remove", "booster"} : new String[]{name, role}); }); // ranks add up; "none" (a boost ended) only takes away Booster

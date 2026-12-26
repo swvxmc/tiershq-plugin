@@ -92,12 +92,12 @@ address: tiershq.duckdns.org
 
 # These Minecraft names get the OWNER badge by themselves. Give everyone else a rank with /role <player> <rank>.
 owners: [SwvXMC]
-# Ranks that may use armor trims: owner, admin, staff, helper, tester, media, booster, vip+, vip
-trims: [owner, admin, staff, media]
+# Ranks that may use armor trims: owner, co_owner, sr_admin, admin, jr_admin, sr_mod, mod, jr_mod, staff, helper, tester, builder, media, booster, mvp, vip+, vip
+trims: [owner, co_owner, sr_admin, admin, jr_admin, sr_mod, mod, jr_mod, staff, media]
 # Ranks that get the spawn toys: infinite wind charges, an elytra and infinite rockets (spawn only).
-spawn-flight-ranks: [media, owner, admin, vip, vip+, staff, helper]
+spawn-flight-ranks: [owner, co_owner, sr_admin, admin, jr_admin, sr_mod, mod, jr_mod, staff, helper, builder, media, mvp, vip+, vip]
 # Ranks that may /fly in spawn (Staff and up always can).
-fly-ranks: [vip, vip+, media]
+fly-ranks: [builder, media, mvp, vip+, vip]
 # Our own pearl catch help. Off: the RESTPearlCatch plugin handles catches.
 pearl-catch:
   builtin: false
@@ -122,6 +122,12 @@ site:
   enabled: true
   port: 8080
   discord: "https://discord.gg/NemsecefBe" # TiersHQ-official support channel
+# Rank badge pictures (OWNER, CO OWNER, SR ADMIN ... MVP, VIP, PLAYER). Players get a tiny resource pack when they join; anyone who
+# declines it sees the text badges. The pack is served on the game port itself, so it works through the relay with nothing else to open.
+resource-pack:
+  enabled: true
+  url: "http://tiershq.duckdns.org:25565/tiershq-pack.zip"
+  required: false
 # Lag watchdog: when TPS stays under min-tps (or memory stays nearly full after Java cleans up) for this many seconds, everyone is told
 # and the server restarts after the countdown. Never in the first warmup-minutes after a start.
 lag-restart:

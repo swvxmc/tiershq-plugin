@@ -243,6 +243,12 @@ public final class ArenaWorld {
         }
         private static org.bukkit.util.Transformation lift(float up) { return new org.bukkit.util.Transformation(new org.joml.Vector3f(0, up, 0), new org.joml.Quaternionf(), new org.joml.Vector3f(1, 1, 1), new org.joml.Quaternionf()); }
         /** Anyone still in a gate room (or standing in the gateway) when it shuts is put just outside it, facing the middle. */
+        /** Where a side starts on the field: just outside its start room on gated maps, else under its drop room. */
+        public Location start(int side) { return start(side, 0, 0); }
+        public Location start(int side, int dx, int dz) {
+            int ox = (gated() ? ArenaShape.gateX(theme, side) - side * (gt().launch() ? 8 : 4) : side * ArenaShape.podX(theme)) + dx, oz = (gated() && gt().launch() ? gt().roomZ() : 0) + dz;
+            return at(ox + 0.5, ArenaShape.ground(theme, ox, oz) + 1, oz + 0.5, side < 0 ? -90 : 90);
+        }
         private void putOut() {
             for (Player p : world.getPlayers()) { if (p.getGameMode() == GameMode.SPECTATOR) continue; Location l = p.getLocation(); double lx = l.getX() - x, lz = l.getZ() - z, ly = l.getY() - FLOOR;
                 int side = lx < 0 ? -1 : 1; double face = ArenaShape.gateX(theme, side) + 0.5, out = (lx - face) * side; // how far past the gate's middle, away from the field

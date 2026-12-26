@@ -30,12 +30,11 @@ public final class Ffa implements Session {
     }
     void add(Player p) { in.put(p, new Fighter()); tell(p.getName() + " joined", NamedTextColor.GRAY); if (ready) spawn(p); }
     private void tell(String text, NamedTextColor color) { for (Player p : in.keySet()) p.sendMessage(Ui.line(text, color)); }
-    /** The open spot furthest from everyone else, out of a few random ones. */
+    /** At the start of the map (where a match starts, either side), whichever side is further from everyone else. */
     private void spawn(Player p) {
-        var r = ThreadLocalRandom.current(); double best = -1; Location at = null; int reach = arena.theme.grass() ? 55 : 36;
+        var r = ThreadLocalRandom.current(); double best = -1; Location at = null;
         for (int i = 0; i < 12; i++) {
-            double a = r.nextDouble(Math.PI * 2), d = r.nextDouble(8, reach); int x = (int) (Math.cos(a) * d), z = (int) (Math.sin(a) * d);
-            Location l = arena.at(x + 0.5, ArenaShape.ground(arena.theme, x, z) + 1, z + 0.5, (float) Math.toDegrees(Math.atan2(x, -z)));
+            Location l = i < 2 ? arena.start(i == 0 ? -1 : 1) : arena.start(i % 2 == 0 ? -1 : 1, r.nextInt(-2, 3), r.nextInt(-2, 3));
             if (!l.getBlock().isPassable() || !l.clone().add(0, 1, 0).getBlock().isPassable()) continue;
             double near = 200; for (Player o : in.keySet()) if (!o.equals(p) && o.getWorld() == l.getWorld()) near = Math.min(near, o.getLocation().distance(l));
             if (near > best) { best = near; at = l; }

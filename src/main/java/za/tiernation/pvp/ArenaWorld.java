@@ -195,8 +195,9 @@ public final class ArenaWorld {
         }
         private void syncRooms() {
             if (theme == Theme.MUSHROOM || theme == Theme.GRASSLAND) for (int lx : new int[]{-157, 143}) syncBox(lx, lx + 13, -8, 8, 0, 8); // the gatehouse rooms of 3.30.1 (moved into the towers): filled back in
+            if (theme == Theme.MUSHROOM || theme == Theme.GRASSLAND) { syncBox(-140, -133, -62, -56, 17, 23); syncBox(132, 139, -62, -56, 17, 23); } // the tower rooms of 3.31 (moved to the arches): towers whole again
             for (int side = -1; side <= 1; side += 2) { int g = ArenaShape.gateX(theme, side), r = ArenaShape.roomX(theme, side), from = Math.min(g - side, r + side * 4), to = Math.max(g - side, r + side * 4);
-                for (int lx = from; lx <= to; lx++) for (int lz = gt().roomZ() - 6; lz <= gt().roomZ() + 6; lz++) for (int ly = gt().y0() - 2; ly <= gt().y0() + 6; ly++) {
+                for (int lx = from; lx <= to; lx++) for (int lz = gt().roomZ() - 6; lz <= gt().roomZ() + 6; lz++) for (int ly = gt().y0() - 2; ly <= Math.max(gt().y0() + 6, gt().y1() + 1); ly++) {
                     String want = ArenaShape.block(theme, lx, ly, lz); Block b = world.getBlockAt(x + lx, FLOOR + ly, z + lz);
                     if (want == null) { if (!b.getType().isAir()) b.setType(Material.AIR, false); } else if (!b.getBlockData().equals(data(want))) b.setBlockData(data(want), false); } }
         }
@@ -223,7 +224,7 @@ public final class ArenaWorld {
             ffaDoors = new org.bukkit.scheduler.BukkitRunnable() { @Override public void run() { int now = Bukkit.getCurrentTick();
                 for (Player p : world.getPlayers()) { if (p.getGameMode() == GameMode.SPECTATOR || now - last.getOrDefault(p.getUniqueId(), -100) < 40) continue; Location l = p.getLocation(); double lx = l.getX() - x, lz = l.getZ() - z, ly = l.getY() - FLOOR;
                     for (int side = -1; side <= 1; side += 2) { double past = (lx - (ArenaShape.gateX(theme, side) + 0.5)) * gt().out(side);
-                        if (past > 0.6 && past < 4 && Math.abs(lz - gt().roomZ() - 0.5) < 3 && ly > gt().y0() - 2 && ly < gt().y1() + 2) { last.put(p.getUniqueId(), now); gusts(p, gt().out(side)); } } }
+                        if (past > 0.6 && past < 4 && Math.abs(lz - gt().roomZ() - 0.5) < 3 && ly > gt().y0() - 2 && ly < gt().y1() + 2) { last.put(p.getUniqueId(), now); fly(p, side); } } }
             } }.runTaskTimer(plugin(), 1, 1);
         }
         /** The FFA is over: gusts stop and the gateways shut again. */
@@ -240,7 +241,24 @@ public final class ArenaWorld {
                 if (gateRound != round || ++t > GATE_SHUT_AFTER + GATE_SLIDE) { cancel(); return; }
                 for (Player p : world.getPlayers()) { if (p.getGameMode() == GameMode.SPECTATOR || sent.contains(p.getUniqueId())) continue; Location l = p.getLocation(); double lx = l.getX() - x, lz = l.getZ() - z, ly = l.getY() - FLOOR;
                     for (int side = -1; side <= 1; side += 2) { double past = (lx - (ArenaShape.gateX(theme, side) + 0.5)) * gt().out(side);
-                        if (past > 0.6 && past < 4 && Math.abs(lz - gt().roomZ() - 0.5) < 3 && ly > gt().y0() - 2 && ly < gt().y1() + 2) { sent.add(p.getUniqueId()); gusts(p, gt().out(side)); } } }
+                        if (past > 0.6 && past < 4 && Math.abs(lz - gt().roomZ() - 0.5) < 3 && ly > gt().y0() - 2 && ly < gt().y1() + 2) { sent.add(p.getUniqueId()); fly(p, side); } } }
+            } }.runTaskTimer(plugin(), 1, 1);
+        }
+        /** Out of an arch: wind gusts carry you in a long arc down to the middle of the map (just your side of it), no fall damage. */
+        private void fly(Player p, int side) {
+            Location from = p.getLocation().clone(); int tx = side * 6, tz = (int) Math.round(from.getZ() - z) / 3; // land a few blocks your side of the middle
+            Location to = at(tx + 0.5, ArenaShape.ground(theme, tx, tz) + 1, tz + 0.5, 0);
+            double dist = Math.hypot(to.getX() - from.getX(), to.getZ() - from.getZ()); int ticks = (int) Math.max(20, Math.min(80, dist / 2.2));
+            double peak = Math.max(from.getY(), to.getY()) + 10;
+            for (int k = 0; k < 3; k++) { int n = k; Bukkit.getScheduler().runTaskLater(plugin(), () -> { if (!p.isOnline()) return; Location l = p.getLocation();
+                p.getWorld().spawnParticle(Particle.GUST_EMITTER_LARGE, l.clone().add(side * 0.8, 0.4, 0), 1); p.getWorld().spawnParticle(Particle.GUST, l.clone().add(0, 0.6, 0), 6, 0.8, 0.5, 0.8, 0);
+                p.getWorld().playSound(l, Sound.ENTITY_WIND_CHARGE_WIND_BURST, 2f, 0.7f + n * 0.12f); p.getWorld().playSound(l, Sound.ENTITY_BREEZE_WIND_BURST, 1.2f, 0.8f); }, k * (ticks / 3L)); }
+            new org.bukkit.scheduler.BukkitRunnable() { int t = 0; @Override public void run() {
+                if (!p.isOnline() || p.isDead() || !p.getWorld().equals(world)) { cancel(); return; } p.setFallDistance(0);
+                if (++t > ticks) { if (t > ticks + 60 || p.isOnGround()) { p.setFallDistance(0); cancel(); } return; } // the last bit is a normal fall, still no fall damage
+                double f = (double) t / ticks, nx = from.getX() + (to.getX() - from.getX()) * f, nz = from.getZ() + (to.getZ() - from.getZ()) * f;
+                double ny = from.getY() + (to.getY() - from.getY()) * f + 4 * (peak - Math.max(from.getY(), to.getY())) * f * (1 - f) + (peak - Math.max(from.getY(), to.getY())) * 0; // a smooth arc
+                Location l = p.getLocation(); p.setVelocity(new org.bukkit.util.Vector(nx - l.getX(), ny - l.getY(), nz - l.getZ()));
             } }.runTaskTimer(plugin(), 1, 1);
         }
         private void gusts(Player p, int dir) {

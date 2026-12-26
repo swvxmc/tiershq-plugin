@@ -66,7 +66,7 @@ public final class ArenaShape {
         public int out(int side) { return -side; }
     }
     /** Castle Court: the rooms behind the middle of the side walls. The MCTiers maps: rooms inside the west and east towers (their east side is one block nearer: those maps are centred half a block off). */
-    static final Gate CASTLE_GATE = new Gate(-63, 63, -2, 2, 2, 6, 5, 0, false), TOWER_GATE = new Gate(-133, 132, -60, -58, 18, 22, 4, -59, true);
+    static final Gate CASTLE_GATE = new Gate(-63, 63, -2, 2, 2, 6, 5, 0, false), TOWER_GATE = new Gate(-145, 144, -3, 2, 18, 27, 2, -1, true); // the tall arches in the middle of the west and east walls (MCTiers maps): the start rooms
     public static Gate gate(Theme t) { return t == Theme.CASTLE ? CASTLE_GATE : TOWER_GATE; }
     public static int gateX(Theme t, int side) { return gate(t).face(side); }
     public static int roomX(Theme t, int side) { return gate(t).room(side); }
@@ -103,8 +103,8 @@ public final class ArenaShape {
             case COURT, GARDEN, HALL -> court(t, x, y, z, d);
             case ROYAL -> built ? bd.at(x, y, z) : royal(x, y, z, d);
             case HQ -> built ? bd.at(x, y, z) : meadow(x, y, z, d, 281);
-            case MUSHROOM -> built ? bd.at(x, y, z) : meadow(x, y, z, d, 381);
-            case GRASSLAND -> built ? bd.at(x, y, z) : meadow(x, y, z, d, 481);
+            case MUSHROOM -> built ? arch(t, bd, x, y, z) : meadow(x, y, z, d, 381);
+            case GRASSLAND -> built ? arch(t, bd, x, y, z) : meadow(x, y, z, d, 481);
             case CASTLE -> built ? bd.at(x, y, z) : castle(x, y, z, d); // the real arena when it's packed in, else our remake
             case DOJO -> dojo(x, y, z, d);
             case LOBBY -> lobby(x, y, z, d);
@@ -117,6 +117,15 @@ public final class ArenaShape {
         }
         // An invisible wall keeps pearls, wind charges and elytra inside.
         if (s == null && (y > 0 || built) && d > (t == Theme.LOBBY ? r : r + 1) && d <= r + 3) return "BARRIER"; // packed maps: all the way down, so nobody drops out under the edge
+        return s;
+    }
+
+    /** The MCTiers maps with their arches as start rooms: an invisible gate across each arch (the fences go there), the team wool markers taken out. */
+    private static String arch(Theme t, BuildData bd, int x, int y, int z) {
+        Gate g = TOWER_GATE;
+        if ((x == g.west() || x == g.east()) && z >= g.z0() && z <= g.z1() && y >= g.y0() && y <= g.y1()) return "BARRIER";
+        String s = bd.at(x, y, z);
+        if (s != null && s.contains("_WOOL") && Math.abs(x) >= 144 && Math.abs(x) <= 148 && Math.abs(z) <= 3) return null;
         return s;
     }
 

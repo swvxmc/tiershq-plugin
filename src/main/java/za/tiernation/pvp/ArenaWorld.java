@@ -213,6 +213,24 @@ public final class ArenaWorld {
                 Bukkit.getScheduler().runTaskLater(plugin(), () -> { if (gateRound != round) return; putOut(); for (var d : gateBars) d.remove(); gateBars.clear(); fences(true); }, GATE_SLIDE);
             }, GATE_SHUT_AFTER);
         }
+        private org.bukkit.scheduler.BukkitTask ffaDoors;
+        /** FFA on a gated map: you spawn in a gate room, so both gateways stay open, and tower doors gust out anyone who steps through. */
+        public void openForFfa() {
+            if (!gated()) return; gateRound++; for (var d : gateBars) d.remove(); gateBars.clear(); fences(false);
+            if (!gt().launch() || ffaDoors != null) return; Map<UUID, Integer> last = new HashMap<>();
+            ffaDoors = new org.bukkit.scheduler.BukkitRunnable() { @Override public void run() { int now = Bukkit.getCurrentTick();
+                for (Player p : world.getPlayers()) { if (p.getGameMode() == GameMode.SPECTATOR || now - last.getOrDefault(p.getUniqueId(), -100) < 40) continue; Location l = p.getLocation(); double lx = l.getX() - x, lz = l.getZ() - z, ly = l.getY() - FLOOR;
+                    for (int side = -1; side <= 1; side += 2) { double past = (lx - (ArenaShape.gateX(theme, side) + 0.5)) * gt().out(side);
+                        if (past > 0.6 && past < 4 && Math.abs(lz - gt().roomZ() - 0.5) < 3 && ly > gt().y0() - 2 && ly < gt().y1() + 2) { last.put(p.getUniqueId(), now); gusts(p, gt().out(side)); } } }
+            } }.runTaskTimer(plugin(), 1, 1);
+        }
+        /** The FFA is over: gusts stop and the gateways shut again. */
+        public void closeForFfa() { if (ffaDoors != null) { ffaDoors.cancel(); ffaDoors = null; } if (gated()) fences(true); }
+        /** Where a player spawns in FFA: inside a gate room facing the gateway on gated maps, else at the start spot. */
+        public Location ffaSpawn(int side, int dx, int dz) {
+            if (!gated()) return start(side, dx, dz);
+            Location l = pod(side < 0); return l.add(0, 0, Math.max(-1, Math.min(1, dz)) * 0.8);
+        }
         /** Tower doors: stepping out over the drop, three gusts carry you forward into the arena (no fall damage). */
         private void watchDoors(int round) {
             Set<UUID> sent = new HashSet<>();

@@ -25,16 +25,16 @@ public final class Ffa implements Session {
         arena.load().whenComplete((ok, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (over) return;
             if (error != null) { for (Player p : List.copyOf(in.keySet())) { p.sendMessage(Ui.bad("The arena did not load. Try again.")); left(p); } return; }
-            arena.reset(); ready = true; in.keySet().forEach(this::spawn);
+            arena.reset(); arena.openForFfa(); ready = true; in.keySet().forEach(this::spawn);
         }));
     }
     void add(Player p) { in.put(p, new Fighter()); tell(p.getName() + " joined", NamedTextColor.GRAY); if (ready) spawn(p); }
     private void tell(String text, NamedTextColor color) { for (Player p : in.keySet()) p.sendMessage(Ui.line(text, color)); }
-    /** At the start of the map (where a match starts, either side), whichever side is further from everyone else. */
+    /** Where a match starts (inside a gate room on gated maps), on whichever side is further from everyone else. */
     private void spawn(Player p) {
         var r = ThreadLocalRandom.current(); double best = -1; Location at = null;
         for (int i = 0; i < 12; i++) {
-            Location l = i < 2 ? arena.start(i == 0 ? -1 : 1) : arena.start(i % 2 == 0 ? -1 : 1, r.nextInt(-2, 3), r.nextInt(-2, 3));
+            Location l = i < 2 ? arena.ffaSpawn(i == 0 ? -1 : 1, 0, 0) : arena.ffaSpawn(i % 2 == 0 ? -1 : 1, r.nextInt(-2, 3), r.nextInt(-2, 3));
             if (!arena.inside(l) || !l.getBlock().isPassable() || !l.clone().add(0, 1, 0).getBlock().isPassable() || l.clone().add(0, -1, 0).getBlock().isPassable()) continue; // on the map, room to stand, ground under you
             double near = 200; for (Player o : in.keySet()) if (!o.equals(p) && o.getWorld() == l.getWorld()) near = Math.min(near, o.getLocation().distance(l));
             if (near > best) { best = near; at = l; }
@@ -96,7 +96,7 @@ public final class Ffa implements Session {
     /** Leaving in the middle of a fight gives the other player the kill. */
     @Override public void left(Player p) {
         if (!in.containsKey(p)) return; if (ready && in.get(p).tag > 0) lost(p); in.remove(p); plugin.toLobby(p); tell(p.getName() + " left", NamedTextColor.GRAY);
-        if (in.isEmpty() && !over) { over = true; plugin.ended(this); arena.release(); }
+        if (in.isEmpty() && !over) { over = true; arena.closeForFfa(); plugin.ended(this); arena.release(); }
     }
-    @Override public void abort() { over = true; arena.reset(); }
+    @Override public void abort() { over = true; arena.closeForFfa(); arena.reset(); }
 }

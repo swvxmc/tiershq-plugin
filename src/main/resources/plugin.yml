@@ -1,5 +1,5 @@
 name: TierNationPvP
-version: 3.37.0
+version: 3.37.1
 main: za.tiernation.pvp.TierNationPvP
 api-version: '1.21.11'
 softdepend: [GoldenHeads]

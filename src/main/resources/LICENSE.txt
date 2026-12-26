@@ -1,0 +1,24 @@
+TiersHQ / TierNationPvP plugin
+Copyright (c) 2026 Juan (SwvXMC), TiersHQ. All rights reserved.
+
+This software, its source code, compiled files (including TierNationPvP-*.jar), resource
+packs, arena and spawn data, and any part of them (together, "the Software") are the
+property of the copyright holder.
+
+NO LICENCE IS GRANTED to use, run, host, copy, modify, decompile, distribute, sell,
+sublicense or otherwise reuse the Software, in whole or in part, on any Minecraft server or
+other service other than the official TiersHQ server (tiershq.duckdns.org), unless the
+copyright holder has given you written permission.
+
+Without written permission you may not, in particular:
+  - run the Software, or anything built from it, on your own server or network;
+  - copy, redistribute or publish the Software or its source code;
+  - remove or change this notice.
+
+Third-party content included with permission (the PvPHQ spawn and HQ Stadium, the
+mcpvp.club Castle Court, the MCTiers arenas) remains the property of its owners and is
+licensed only to TiersHQ.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+
+Permission requests: contact SwvXMC on the TiersHQ Discord.

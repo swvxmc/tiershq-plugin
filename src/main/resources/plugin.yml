@@ -1,9 +1,11 @@
+# TiersHQ / TierNationPvP. Copyright (c) 2026 Juan (SwvXMC). All rights reserved. Not licensed for use on any other server: see LICENSE.txt
 name: TierNationPvP
-version: 3.39.2
+version: 3.39.3
 main: za.tiernation.pvp.TierNationPvP
 api-version: '1.21.11'
 softdepend: [GoldenHeads]
-description: Website tiers in game, ranked 1v1s with a drop start, bots and drills.
+description: "Website tiers in game, ranked 1v1s with a drop start, bots and drills. (c) 2026 SwvXMC / TiersHQ, all rights reserved: not licensed for any other server."
+author: SwvXMC
 website: https://mctiernation.duckdns.org
 commands:
   play: { description: "Queue for a 1v1", usage: "/play [kit] [casual]", aliases: [queue, ranked] }

@@ -147,6 +147,41 @@ public final class Match implements Session {
         if (arena.gated() && special == null && !hole()) for (int i = 0; i < 2; i++) landed[i] = thud[i] = true; // behind a gate: you walk out when it opens, no drop
         if (special != null) { special.build(); for (int i = 0; i < 2; i++) { players[i].teleport(special.spawn(i), PlayerTeleportEvent.TeleportCause.PLUGIN); landed[i] = thud[i] = true; } }
         if (hole()) { holeBox(); for (int i = 0; i < 2; i++) { players[i].teleport(arena.at((i == 0 ? -POCKET : POCKET) + 0.5, 1, 0.5, i == 0 ? -90 : 90), PlayerTeleportEvent.TeleportCause.PLUGIN); landed[i] = thud[i] = true; } }
+        if (round == 1 && "Spear Mace".equals(kit) && plugin.getConfig().getBoolean("spear-mace-haste-vote", true)) startVote();
+    }
+
+    /* ---------- Spear Mace: Haste II or vanilla, picked by both players before the first round ---------- */
+    private static final int VOTE_SECONDS = 10;
+    private final Boolean[] vote = new Boolean[2]; private boolean voting, haste; private int voteLeft; private final Ui.Menu[] voteMenus = new Ui.Menu[2]; private org.bukkit.scheduler.BukkitTask voteTask;
+    /** Both players picked Haste II: they have it the whole match. */
+    boolean haste() { return haste; }
+    private void startVote() {
+        voting = true; voteLeft = VOTE_SECONDS; clock = Math.max(clock, (VOTE_SECONDS + 1) * 20); // the countdown waits for the vote
+        for (int i = 0; i < 2; i++) { voteMenus[i] = new Ui.Menu("Haste II or Vanilla?", 3, TextColor.color(0x3F3F3F)); drawVote(i); players[i].openInventory(voteMenus[i].inv); }
+        voteTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> { if (!voting || state == State.OVER) { voteTask.cancel(); return; } if (--voteLeft <= 0) endVote(); else for (int i = 0; i < 2; i++) drawVote(i); }, 20, 20);
+    }
+    private void drawVote(int i) {
+        Ui.Menu m = voteMenus[i]; if (m == null) return; Boolean mine = vote[i];
+        org.bukkit.inventory.ItemStack h = Ui.icon(Material.GOLDEN_PICKAXE, Component.text("Haste II", TextColor.color(0xFFC94D), net.kyori.adventure.text.format.TextDecoration.BOLD), "Haste II the whole fight,", "only if you both pick it.", "", Boolean.TRUE.equals(mine) ? "\u2714 Your pick" : "Click to pick");
+        org.bukkit.inventory.ItemStack v = Ui.icon(Material.GRASS_BLOCK, Component.text("Vanilla", NamedTextColor.GREEN, net.kyori.adventure.text.format.TextDecoration.BOLD), "No Haste: normal Spear Mace.", "", Boolean.FALSE.equals(mine) ? "\u2714 Your pick" : "Click to pick");
+        if (Boolean.TRUE.equals(mine)) h.editMeta(x -> x.setEnchantmentGlintOverride(true)); if (Boolean.FALSE.equals(mine)) v.editMeta(x -> x.setEnchantmentGlintOverride(true));
+        org.bukkit.inventory.ItemStack c = Ui.icon(Material.CLOCK, Component.text(voteLeft + "s left", NamedTextColor.YELLOW), "Nobody picks: Vanilla.", "One picks Vanilla: Vanilla.", other(players[i]).getName() + (vote[1 - i] == null ? " hasn't picked yet" : " has picked"));
+        c.setAmount(Math.max(1, voteLeft));
+        m.put(11, h, t -> pick(i, true)); m.put(13, c, null); m.put(15, v, t -> pick(i, false));
+    }
+    private void pick(int i, boolean wantHaste) {
+        if (!voting) return; vote[i] = wantHaste; Player p = players[i]; p.playSound(p, Sound.UI_BUTTON_CLICK, 0.8f, wantHaste ? 1.4f : 1f);
+        p.sendMessage(Ui.line("You picked " + (wantHaste ? "Haste II" : "Vanilla") + ".", NamedTextColor.GRAY)); p.closeInventory();
+        if (vote[0] != null && vote[1] != null) endVote(); else drawVote(1 - i);
+    }
+    private void endVote() {
+        if (!voting) return; voting = false; if (voteTask != null) voteTask.cancel();
+        haste = Boolean.TRUE.equals(vote[0]) && Boolean.TRUE.equals(vote[1]);
+        for (int i = 0; i < 2; i++) { Player p = players[i]; if (p.getOpenInventory().getTopInventory().getHolder() == voteMenus[i]) p.closeInventory(); voteMenus[i] = null;
+            Kits.kitEffects(p, kit);
+            p.sendMessage(Ui.line(haste ? "\u26CF Both picked Haste II: you both have Haste II all match." : "\u2600 Vanilla: no Haste this match" + (vote[0] == null && vote[1] == null ? " (nobody picked)." : "."), haste ? TextColor.color(0xFFC94D) : NamedTextColor.GREEN));
+            p.playSound(p, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, haste ? 1.8f : 1.2f); }
+        if (state == State.COUNTDOWN) clock = Math.min(clock, 3 * 20 + 1); // a short countdown, then the drop
     }
     /** Hole Fights: one huge stone box, each player starting in a 3x3x3 hollow, no cage and no drop. Dig your way to the other one. */
     private static final int HOLE = 16, HOLE_TOP = 20, POCKET = 7;
@@ -356,6 +391,7 @@ public final class Match implements Session {
     /** Both players punching in the cage skips the rest of the countdown. */
     void punch(Player p) {
         if (state == State.FIGHT) swings[index(p)]++;
+        if (voting && state == State.COUNTDOWN) { int i = index(p); if (vote[i] == null && voteMenus[i] != null) p.openInventory(voteMenus[i].inv); return; } // the Haste vote first (punch to open it again)
         if (state != State.COUNTDOWN || clock <= 2 || ready[index(p)]) return;
         ready[index(p)] = true; p.playSound(p, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.6f);
         if (ready[0] && ready[1]) { readyBar(); clock = Math.min(clock, 21); for (Player o : players) o.playSound(o, Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 2f); } // both ticks show for a second, then the fight starts

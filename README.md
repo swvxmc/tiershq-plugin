@@ -23,3 +23,5 @@ mcpvp.club's Castle Court and the MCTiers arenas) are **not** in this repository
 server data or anything secret.
 
 Copyright (c) 2026 Juan (SwvXMC), TiersHQ.
+
+The rank badge pictures and logo used in the server's resource pack are not included either.

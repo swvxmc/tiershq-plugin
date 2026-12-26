@@ -131,9 +131,9 @@ public final class Kits {
         var gp = org.bukkit.Bukkit.getPluginManager().getPlugin("GoldenHeads"); if (gp == null || !gp.isEnabled()) return null;
         try { return (ItemStack) gp.getClass().getMethod("goldenHead").invoke(gp); } catch (ReflectiveOperationException | ClassCastException ex) { return null; }
     }
-    /** Effects a gamemode always has (they come back after a totem pop): Spear Mace has Haste II. */
+    /** Effects a gamemode always has (they come back after a totem pop). None right now. */
     static void kitEffects(Player p, String kit) {
-        if ("Spear Mace".equals(kit)) p.addPotionEffect(new PotionEffect(PotionEffectType.HASTE, PotionEffect.INFINITE_DURATION, 1, false, false, true));
+        if ("Spear Mace".equals(kit)) p.removePotionEffect(PotionEffectType.HASTE); // Haste II was tried and taken off again
     }
     private static final Set<String> BUFFS = Set.of("speed", "strength", "fire_resistance", "regeneration", "resistance", "jump_boost", "slow_falling", "water_breathing", "night_vision");
     /** Gamemodes where you'd pot up first: you start with the effects of the buff potions in your kit (the potions stay for later). */

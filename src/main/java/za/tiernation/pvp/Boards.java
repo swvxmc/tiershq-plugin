@@ -58,7 +58,8 @@ final class Boards {
         String where;
         if (m != null) {
             Player foe = watched != null ? null : m.opponent(p);
-            l.add(icon("⚔", Component.text(foe != null ? foe.getName() : "Spectating", NamedTextColor.WHITE)));
+            Component vs = Component.text(foe != null ? foe.getName() : "Spectating", NamedTextColor.WHITE); if (foe != null) vs = vs.append(Component.text("  ")).append(ping(foe.getPing()));
+            l.add(icon("⚔", vs));
             l.add(icon("✦", m.scoreLine(watched != null ? null : p)));
             l.add(icon("◆", Component.text("First to " + m.firstTo(), NamedTextColor.WHITE)));
             where = "game_" + m.slot();
@@ -75,6 +76,7 @@ final class Boards {
         }
         l.add(Component.text("  "));
         l.add(icon("⚑", Component.text(plugin.getConfig().getString("region-name", "Johannesburg"), NamedTextColor.WHITE)));
+        l.add(icon("⚡", Component.text("Ping ", NamedTextColor.WHITE).append(ping(p.getPing()))));
         l.add(icon("◎", Component.text(where, NamedTextColor.WHITE).append(Component.text("  " + Bukkit.getOnlinePlayers().size() + " online", DIM))));
         l.add(icon("⌚", Component.text(LocalDate.now(ZoneId.of("Africa/Johannesburg")).format(DATE), NamedTextColor.WHITE)));
         l.add(Component.text("   ")); l.add(Component.text(plugin.getConfig().getString("address", "tiershq.duckdns.org"), GOLD)); return l;

@@ -13,6 +13,8 @@ enum Role {
     MVP(0x6A4FD8, "MVP", 11), VIP(0xF2B01E, "VIP", 12);
     /** Everyone without a rank (only shown as a picture, to players with the TiersHQ pack). */
     static final char PLAYER_GLYPH = (char) (0xE100 + 13);
+    /** The TiersHQ logo (32 pixels tall, hangs below its line). */
+    static final char LOGO_GLYPH = '\uE120';
     static final Key FONT = Key.key("tiershq", "badges");
     final TextColor colour; final String label; private final int glyph;
     Role(int colour, String label, int glyph) { this.colour = TextColor.color(colour); this.label = label; this.glyph = glyph; }

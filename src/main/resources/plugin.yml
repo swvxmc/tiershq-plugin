@@ -1,5 +1,5 @@
 name: TierNationPvP
-version: 3.36.0
+version: 3.37.0
 main: za.tiernation.pvp.TierNationPvP
 api-version: '1.21.11'
 softdepend: [GoldenHeads]
@@ -43,6 +43,7 @@ commands:
   nick: { description: "Change the name others see (VIP and above)", usage: "/nick <name|off>" }
   spawnitems: { description: "Turn your spawn wind charges and elytra off or on", aliases: [elytra, toys] }
   credits: { description: "Who made the spawn and maps" }
+  top: { description: "Crystal FFA: back up onto the floor", aliases: [surface] }
   pack: { description: "Get the TiersHQ rank badge pictures again", aliases: [badges, resourcepack] }
   ping: { description: "Your ping, split into your internet and the server link, plus server TPS", usage: "/ping [player]", aliases: [lag] }
   usage: { description: "CPU, memory and TPS", permission: tiernation.admin, aliases: [cpu] }

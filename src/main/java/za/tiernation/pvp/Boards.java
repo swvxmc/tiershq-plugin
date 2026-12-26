@@ -23,7 +23,7 @@ final class Boards {
         for (Player o : Bukkit.getOnlinePlayers()) { team(b, o, plugin.badge(o, p)); hp.getScore(o.getName()).setScore(points(o)); }
         p.setScoreboard(b);
     }
-    void quit(Player p) { boards.remove(p.getUniqueId()); shown.remove(p.getUniqueId()); health.remove(p.getUniqueId()); for (Scoreboard b : boards.values()) { Team t = b.getTeam(id(p)); if (t != null) t.unregister(); b.resetScores(p.getName()); } }
+    void quit(Player p) { tabShown.remove(p.getUniqueId()); boards.remove(p.getUniqueId()); shown.remove(p.getUniqueId()); health.remove(p.getUniqueId()); for (Scoreboard b : boards.values()) { Team t = b.getTeam(id(p)); if (t != null) t.unregister(); b.resetScores(p.getName()); } }
     void renamed(Player p, String old) { for (Scoreboard b : boards.values()) { Team t = b.getTeam(id(p)); if (t != null) t.removeEntry(old); b.resetScores(old); Objective o = b.getObjective("tn_health"); if (o != null) o.getScore(p.getName()).setScore(points(p)); } health.remove(p.getUniqueId()); }
     void tagFor(Player viewer, Player p, Component badge) { Scoreboard b = boards.get(viewer.getUniqueId()); if (b != null) team(b, p, badge); }
     void tag(Player p, Component badge) { for (Scoreboard b : boards.values()) team(b, p, badge); }
@@ -36,6 +36,7 @@ final class Boards {
     /** Every second. */
     void panels() {
         int fighting = 0; for (Player p : Bukkit.getOnlinePlayers()) if (plugin.session(p) != null) fighting++; int queued = 0; for (Player p : Bukkit.getOnlinePlayers()) if (plugin.queue.entry(p.getUniqueId()) != null) queued++;
+        for (Player p : Bukkit.getOnlinePlayers()) tab(p);
         for (Player p : Bukkit.getOnlinePlayers()) {
             Scoreboard b = boards.get(p.getUniqueId()); if (b == null) continue; Objective o = b.getObjective("tn_side"); if (o == null) continue;
             boolean on = plugin.settings(p).sidebar; if (!on) { o.setDisplaySlot(null); shown.remove(p.getUniqueId()); continue; }
@@ -45,6 +46,23 @@ final class Boards {
             if (old.isEmpty()) o.setDisplaySlot(DisplaySlot.SIDEBAR); shown.put(p.getUniqueId(), now);
         }
     }
+    private final Map<UUID, String> tabShown = new HashMap<>();
+    /** The tab list's top and bottom: the TiersHQ logo (with the badge pack), the name, players and ping; the address underneath. */
+    private void tab(Player p) {
+        boolean pic = plugin.pack != null && plugin.pack.has(p); int ping = p.getPing(), online = Bukkit.getOnlinePlayers().size();
+        String key = pic + "|" + ping + "|" + online; if (key.equals(tabShown.get(p.getUniqueId()))) return; tabShown.put(p.getUniqueId(), key);
+        TextColor red = TextColor.color(0xFF4040), line = TextColor.color(0xFFAA00);
+        Component rule = Component.text("                                                            ", line, TextDecoration.STRIKETHROUGH);
+        Component header = Component.empty();
+        if (pic) header = header.append(Role.glyph(Role.LOGO_GLYPH)).append(Component.newline()).append(Component.newline()).append(Component.newline()).append(Component.newline());
+        else header = header.append(Component.newline());
+        header = header.append(Component.text("TIERS", NamedTextColor.WHITE, TextDecoration.BOLD)).append(Component.text("HQ", red, TextDecoration.BOLD)).append(Component.newline())
+            .append(Component.text("\u2694 ", GOLD)).append(Component.text("Players: ", LABEL)).append(Component.text(online, NamedTextColor.WHITE))
+            .append(Component.text("  |  ", DIM)).append(Component.text("\u26A1 ", GOLD)).append(Component.text("Ping: ", LABEL)).append(ping(ping)).append(Component.newline()).append(rule);
+        Component footer = rule.append(Component.newline()).append(Component.text(plugin.getConfig().getString("address", "tiershq.duckdns.org"), GOLD, TextDecoration.BOLD)).append(Component.newline());
+        p.sendPlayerListHeaderAndFooter(header, footer);
+    }
+    void forgetTab(Player p) { tabShown.remove(p.getUniqueId()); }
     private static final TextColor LABEL = TextColor.color(0xAAAAAA), DIM = TextColor.color(0x555555);
     private static Component row(String label, Component value) { return Component.text("  " + label + ": ", LABEL).append(value); }
     private static Component row(String label, Object value) { return row(label, Component.text(String.valueOf(value), NamedTextColor.WHITE)); }

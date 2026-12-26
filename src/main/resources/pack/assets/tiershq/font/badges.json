@@ -125,6 +125,15 @@
    "chars": [
     "\ue10d"
    ]
+  },
+  {
+   "type": "bitmap",
+   "file": "tiershq:badge/logo.png",
+   "ascent": 8,
+   "height": 32,
+   "chars": [
+    "\ue120"
+   ]
   }
  ]
 }

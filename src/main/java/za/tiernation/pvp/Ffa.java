@@ -35,12 +35,27 @@ public final class Ffa implements Session {
         var r = ThreadLocalRandom.current(); double best = -1; Location at = null;
         for (int i = 0; i < 12; i++) {
             Location l = i < 2 ? arena.start(i == 0 ? -1 : 1) : arena.start(i % 2 == 0 ? -1 : 1, r.nextInt(-2, 3), r.nextInt(-2, 3));
-            if (!l.getBlock().isPassable() || !l.clone().add(0, 1, 0).getBlock().isPassable()) continue;
+            if (!arena.inside(l) || !l.getBlock().isPassable() || !l.clone().add(0, 1, 0).getBlock().isPassable() || l.clone().add(0, -1, 0).getBlock().isPassable()) continue; // on the map, room to stand, ground under you
             double near = 200; for (Player o : in.keySet()) if (!o.equals(p) && o.getWorld() == l.getWorld()) near = Math.min(near, o.getLocation().distance(l));
             if (near > best) { best = near; at = l; }
         }
         if (at == null) at = arena.at(0.5, ArenaShape.ground(arena.theme, 0, 0) + 1, 0.5, 0);
         TierNationPvP.fresh(p, GameMode.SURVIVAL); plugin.kits.give(p, kit); p.teleport(at); Fighter f = in.get(p); f.safe = PROTECTED; f.tag = 0; f.last = null;
+    }
+    /** Crystal FFA: /top puts you back up on the floor (the nearest spot that still has ground), not while in combat. */
+    void top(Player p) {
+        Fighter f = in.get(p); if (f == null || !ready || over) return;
+        if (!crystal()) { p.sendMessage(Ui.bad("/top is for Crystal FFA.")); return; }
+        if (f.tag > 0) { p.sendMessage(Ui.bad("Not while you're in combat (" + (f.tag + 19) / 20 + "s).")); return; }
+        Location l = p.getLocation(); int cx = l.getBlockX() - arena.x, cz = l.getBlockZ() - arena.z;
+        for (int r = 0; r <= 16; r++) for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
+            if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue; int x = cx + dx, z = cz + dz, y = ArenaShape.ground(arena.theme, x, z);
+            Location to = arena.at(x + 0.5, y + 1, z + 0.5, l.getYaw()); to.setPitch(l.getPitch());
+            if (!arena.inside(to) || to.clone().add(0, -1, 0).getBlock().isPassable() || !to.getBlock().isPassable() || !to.clone().add(0, 1, 0).getBlock().isPassable()) continue;
+            if (to.getY() <= l.getY() + 0.5 && r == 0) { p.sendMessage(Ui.line("You're already on top.", NamedTextColor.GRAY)); return; }
+            p.setFallDistance(0); p.setVelocity(new org.bukkit.util.Vector()); p.teleport(to); p.playSound(p, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 1.2f); return;
+        }
+        p.sendMessage(Ui.bad("Couldn't find solid floor near you."));
     }
     @Override public ArenaWorld.Arena arena() { return arena; }
     @Override public String kit() { return kit; }
@@ -54,7 +69,7 @@ public final class Ffa implements Session {
         if (crystal() && clock % 100 == 0) arena.regen(30_000); // blown-up and placed blocks grow back after 30 s
         for (var e : in.entrySet()) {
             Player p = e.getKey(); Fighter f = e.getValue(); if (f.safe > 0) f.safe--; if (f.tag > 0) f.tag--;
-            if (!arena.inside(p.getLocation())) { p.setFallDistance(0); p.teleport(arena.at(0.5, ArenaShape.ground(arena.theme, 0, 0) + 1, 0.5, 0)); }
+            if (!arena.inside(p.getLocation())) plugin.bounds.rescue(p, arena);
             if (clock % 10 == 0) p.sendActionBar(f.safe > 0 ? Component.text("Protected " + (f.safe + 19) / 20 + "s", NamedTextColor.GREEN) : f.tag > 0 ? Component.text("In combat " + (f.tag + 19) / 20 + "s", NamedTextColor.RED) : Component.text("Streak " + f.streak + "   /leave to stop", NamedTextColor.GRAY));
         }
     }

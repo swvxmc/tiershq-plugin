@@ -190,7 +190,7 @@ public final class Match implements Session {
                 if (special.inEnemyGoal(i, p.getLocation())) { for (Player q : players) q.playSound(q, Sound.ENTITY_PLAYER_LEVELUP, 1, 1.4f); win(i, "goal"); return; }
                 if (p.getLocation().getY() < special.voidY()) { died(p); if (state != State.FIGHT) return; continue; }
             }
-            if (!arena.inside(p.getLocation())) { p.setFallDistance(0); int x = i == 0 ? -10 : 10; p.teleport(arena.at(x + 0.5, ArenaShape.ground(arena.theme, x, 0) + 1, 0.5, i == 0 ? -90 : 90)); }
+            if (!arena.inside(p.getLocation())) plugin.bounds.rescue(p, arena);
         }
         if (clock % 20 == 0) for (Player p : players) p.sendActionBar(scoreLine(p)); // heads and score above the hotbar
         for (UUID id : watchers) { Player w = Bukkit.getPlayer(id); if (w == null) continue; Player t = povOf(w);
@@ -353,7 +353,7 @@ public final class Match implements Session {
         if (state == State.FIGHT) swings[index(p)]++;
         if (state != State.COUNTDOWN || clock <= 2 || ready[index(p)]) return;
         ready[index(p)] = true; p.playSound(p, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.6f);
-        if (ready[0] && ready[1]) { clock = 1; for (Player o : players) o.playSound(o, Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 2f); }
+        if (ready[0] && ready[1]) { readyBar(); clock = Math.min(clock, 21); for (Player o : players) o.playSound(o, Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 2f); } // both ticks show for a second, then the fight starts
         else readyBar();
     }
     /** PvPHQ's bar while you wait in the cage: PUNCH TO READY UP | you (✖), them (✔). */

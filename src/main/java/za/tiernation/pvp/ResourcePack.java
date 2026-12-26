@@ -35,7 +35,7 @@ final class ResourcePack implements Listener {
         "assets/tiershq/textures/badge/owner.png", "assets/tiershq/textures/badge/co_owner.png", "assets/tiershq/textures/badge/sr_admin.png", "assets/tiershq/textures/badge/admin.png",
         "assets/tiershq/textures/badge/jr_admin.png", "assets/tiershq/textures/badge/sr_mod.png", "assets/tiershq/textures/badge/mod.png", "assets/tiershq/textures/badge/jr_mod.png",
         "assets/tiershq/textures/badge/helper.png", "assets/tiershq/textures/badge/builder.png", "assets/tiershq/textures/badge/media.png", "assets/tiershq/textures/badge/mvp.png",
-        "assets/tiershq/textures/badge/vip.png", "assets/tiershq/textures/badge/player.png"};
+        "assets/tiershq/textures/badge/vip.png", "assets/tiershq/textures/badge/player.png", "assets/tiershq/textures/badge/logo.png"};
     private final TierNationPvP plugin; private byte[] zip; private String sha1; private UUID id; private boolean served;
     /** Players whose game loaded the pack: they see picture badges. */
     final Set<UUID> loaded = ConcurrentHashMap.newKeySet();

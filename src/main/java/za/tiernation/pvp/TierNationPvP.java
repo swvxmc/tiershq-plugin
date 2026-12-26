@@ -118,7 +118,7 @@ public final class TierNationPvP extends JavaPlugin {
     /** Spawn toys for the ranks in spawn-flight-ranks: infinite wind charges (slot 4), an elytra to put on (slot 5), infinite rockets (slot 6). */
     static final ItemStack SPAWN_WIND = toy(Material.WIND_CHARGE, "Wind Charge", "Infinite, spawn only"), SPAWN_ELYTRA = toy(Material.ELYTRA, "Elytra", "Right-click to put it on"), SPAWN_ROCKETS = toy(Material.FIREWORK_ROCKET, "Rockets", "Infinite, spawn only");
     private static ItemStack toy(Material m, String name, String line) { ItemStack i = new ItemStack(m, m == Material.ELYTRA || m == Material.FEATHER ? 1 : 64); i.editMeta(x -> { x.itemName(Component.text(name, NamedTextColor.AQUA, net.kyori.adventure.text.format.TextDecoration.BOLD)); x.lore(List.of(Ui.plain(line, NamedTextColor.GRAY))); if (m == Material.ELYTRA) x.setUnbreakable(true); }); return i; }
-    boolean flightItems(Player p) { if (staffUp(p)) return true; List<String> ok = getConfig().getStringList("spawn-flight-ranks"); if (ok.isEmpty()) ok = List.of("media", "owner", "admin", "vip", "vip+", "staff", "helper"); final List<String> allowed = ok; return roles(p).stream().anyMatch(r -> allowed.contains(r.id())); }
+    boolean flightItems(Player p) { if (staffUp(p)) return true; List<String> ok = getConfig().getStringList("spawn-flight-ranks"); if (ok.isEmpty()) ok = List.of("helper", "builder", "media", "tester", "booster", "mvp", "vip"); final List<String> allowed = ok; return roles(p).stream().anyMatch(r -> allowed.contains(r.id())); }
     /** Has the spawn toys and hasn't turned them off with /spawnitems. */
     boolean toysOn(Player p) { return flightItems(p) && settings(p).toys; }
     /** /spawnitems: turn your spawn wind charges and elytra off (they leave your inventory) or back on. */
@@ -131,7 +131,7 @@ public final class TierNationPvP extends JavaPlugin {
         p.sendMessage(Ui.line(s.toys ? "Spawn items on: wind charges and elytra." : "Spawn items off. /spawnitems to get them back.", s.toys ? NamedTextColor.GREEN : NamedTextColor.YELLOW));
     }
     /** Who may /fly in spawn: Staff and up, plus the ranks in fly-ranks (VIP, VIP+ and Media). */
-    boolean canFly(Player p) { if (staffUp(p)) return true; List<String> ok = getConfig().getStringList("fly-ranks"); if (ok.isEmpty()) ok = List.of("vip", "vip+", "media"); final List<String> allowed = ok; return roles(p).stream().anyMatch(r -> allowed.contains(r.id())); }
+    boolean canFly(Player p) { if (staffUp(p)) return true; List<String> ok = getConfig().getStringList("fly-ranks"); if (ok.isEmpty()) ok = List.of("vip", "media", "mvp", "tester", "booster"); final List<String> allowed = ok; return roles(p).stream().anyMatch(r -> allowed.contains(r.id())); }
     /** Keeps the spawn toys topped up (every few ticks, only while you have the spawn hotbar). */
     void refillToys(Player p) {
         var i = p.getInventory(); ItemStack first = i.getItem(0); if (first == null || first.getType() != Material.IRON_SWORD || !toysOn(p)) return;

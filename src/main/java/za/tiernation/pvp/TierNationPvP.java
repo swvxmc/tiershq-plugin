@@ -551,6 +551,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "fly" -> { if (!canFly(p)) { p.sendMessage(Ui.bad("/fly is for VIP, VIP+, Media and Staff and above.")); break; } if (session(p) != null) { p.sendMessage(Ui.bad("You can only fly in spawn.")); break; } var s = settings(p); s.fly = !s.fly; profiles.touch(); applySettings(p); if (s.fly) p.setFlying(true); p.sendMessage(Ui.line(s.fly ? "Flying on. /fly again to stop." : "Flying off.", s.fly ? NamedTextColor.GREEN : NamedTextColor.YELLOW)); }
             case "usage" -> { p.sendMessage(Ui.line(usage(), NamedTextColor.AQUA)); p.sendMessage(Ui.line(doctor.report(), NamedTextColor.AQUA)); }
             case "spawnitems" -> toggleToys(p);
+            case "pack" -> { if (pack == null || !pack.enabled()) p.sendMessage(Ui.bad("The badge pack is off.")); else { pack.send(p); p.sendMessage(Ui.line("Sent the TiersHQ badge pack: press Yes on the prompt.", NamedTextColor.GREEN)); } }
             case "credits" -> { p.sendMessage(Ui.line(SpawnData.CREDIT, NamedTextColor.GOLD)); p.sendMessage(Ui.line("Castle Court arena by mcpvp.club \u2764", NamedTextColor.GOLD)); p.sendMessage(Ui.line("HQ Stadium arena by PvPHQ \u2764 thanks noot noot", NamedTextColor.GOLD)); p.sendMessage(Ui.line("TiersHQ plugin and bot: made for TiersHQ", NamedTextColor.GRAY)); }
             case "ping" -> { Player who = a.length > 0 ? Bukkit.getPlayerExact(a[0]) : p; if (who == null) p.sendMessage(Ui.bad("Nobody online called " + a[0] + ".")); else doctor.show(p, who); }
             case "duel" -> duel(p, a);

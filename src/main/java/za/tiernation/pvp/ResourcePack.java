@@ -70,13 +70,16 @@ final class ResourcePack implements Listener {
 
     @EventHandler public void join(PlayerJoinEvent e) {
         if (!enabled()) return; Player p = e.getPlayer();
-        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (!p.isOnline()) return;
+        Bukkit.getScheduler().runTaskLater(plugin, () -> { if (p.isOnline()) send(p); }, 20);
+    }
+    void send(Player p) {
             p.sendResourcePacks(ResourcePackRequest.resourcePackRequest().packs(ResourcePackInfo.resourcePackInfo(id, URI.create(url()), sha1))
                 .required(plugin.getConfig().getBoolean("resource-pack.required", false)).replace(false)
-                .prompt(Component.text("TiersHQ rank badges (tiny download)", NamedTextColor.GOLD)).build()); }, 20);
+                .prompt(Component.text("TiersHQ rank badges (tiny download)", NamedTextColor.GOLD)).build());
     }
     @EventHandler public void status(PlayerResourcePackStatusEvent e) {
         if (id != null && e.getID() != null && !id.equals(e.getID())) return; Player p = e.getPlayer();
+        if (e.getStatus() != PlayerResourcePackStatusEvent.Status.ACCEPTED && e.getStatus() != PlayerResourcePackStatusEvent.Status.DOWNLOADED) plugin.getLogger().info("Badge pack for " + p.getName() + ": " + e.getStatus().name().toLowerCase(java.util.Locale.ROOT).replace('_', ' '));
         switch (e.getStatus()) {
             case SUCCESSFULLY_LOADED -> { loaded.add(p.getUniqueId()); plugin.retagFor(p); }
             case DECLINED, FAILED_DOWNLOAD, FAILED_RELOAD, INVALID_URL, DISCARDED -> { if (loaded.remove(p.getUniqueId())) plugin.retagFor(p); }
@@ -141,6 +144,7 @@ final class ResourcePack implements Listener {
             byte[] body = PATH.equals(path) && zip != null ? zip : "Not found".getBytes(StandardCharsets.US_ASCII);
             String status = body == zip ? "200 OK" : "404 Not Found", type = body == zip ? "application/zip" : "text/plain";
             byte[] hdr = ("HTTP/1.1 " + status + "\r\nContent-Type: " + type + "\r\nContent-Length: " + body.length + "\r\nConnection: close\r\nCache-Control: no-cache\r\n\r\n").getBytes(StandardCharsets.US_ASCII);
+            if (body == zip) plugin.getLogger().info("Badge pack downloaded by " + remote(ctx));
             Object alloc = call(ctx, "alloc", new Class<?>[0]);
             Object out = pub(alloc.getClass(), "buffer", int.class).invoke(alloc, hdr.length + body.length);
             pub(out.getClass(), "writeBytes", byte[].class).invoke(out, (Object) hdr); pub(out.getClass(), "writeBytes", byte[].class).invoke(out, (Object) body);
@@ -152,6 +156,7 @@ final class ResourcePack implements Listener {
         }
     }
 
+    private static String remote(Object ctx) { try { Object ch = call(ctx, "channel", new Class<?>[0]); return String.valueOf(call(ch, "remoteAddress", new Class<?>[0])); } catch (Throwable t) { return "someone"; } }
     private static boolean has(Class<?> c, String name) { try { pub(c, name); return true; } catch (NoSuchMethodException e) { return false; } }
     private static Object call(Object target, String name, Class<?>[] types, Object... args) throws Throwable {
         try { return pub(target.getClass(), name, types).invoke(target, args); } catch (InvocationTargetException e) { throw e.getCause(); }

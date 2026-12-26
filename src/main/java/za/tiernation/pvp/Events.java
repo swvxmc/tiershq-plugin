@@ -349,8 +349,9 @@ final class Events implements Listener {
         Block b = e.getClickedBlock(); Player p = e.getPlayer();
         if (e.getAction() != Action.RIGHT_CLICK_BLOCK || b == null || !(b.getBlockData() instanceof org.bukkit.block.data.type.Bed bed) || !ours(b.getWorld())) return;
         e.setCancelled(true);
-        if (!(plugin.session(p) instanceof Match m) || !m.active(p) || !m.arena().wasPlaced(b)) return;
+        Session s = plugin.session(p); if (s == null || !"Bed".equals(s.kit()) || s.arena() == null || s instanceof Match m && !m.active(p)) return;
         boolean head = bed.getPart() == org.bukkit.block.data.type.Bed.Part.HEAD; Block other = b.getRelative(head ? bed.getFacing().getOppositeFace() : bed.getFacing());
+        if (!s.arena().wasPlaced(b) && !s.arena().wasPlaced(other)) return; // only beds a player put down (the game places the head half itself)
         Block top = head ? b : other; other.setType(Material.AIR, false); b.setType(Material.AIR, false);
         b.getWorld().createExplosion(p, top.getLocation().add(0.5, 0.5, 0.5), 5f, false, true, false);
     }

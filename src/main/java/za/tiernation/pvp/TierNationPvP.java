@@ -524,7 +524,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "nick" -> { if (sender instanceof Player p) nicks.command(p, a); return true; }
             case "role" -> { roleCommand(sender, a); return true; }
             case "leaderboards" -> { if (sender instanceof Player p && session(p) == null) Ui.top(this, p); return true; }
-            case "top" -> { String kit = a.length == 0 ? "Sword" : Kits.find(String.join("", a)); if (kit == null) return kitHelp(sender); sender.sendMessage(Ui.line("Top " + kit, NamedTextColor.GOLD)); int n = 0; for (var pr : profiles.top(kit, 10)) { var r = pr.ratings.get(kit); sender.sendMessage(Component.text(++n + ". " + pr.name + "  " + r.elo + "  " + Elo.rank(r.elo) + "  " + r.wins + "W " + r.losses + "L", NamedTextColor.GRAY)); } if (n == 0) sender.sendMessage(Component.text("Nobody has played ranked " + kit + " yet.", NamedTextColor.GRAY)); return true; }
+            case "top" -> { if (a.length == 0 && sender instanceof Player pl && session(pl) instanceof Ffa f && f.crystal()) { f.top(pl); return true; } String kit = a.length == 0 ? "Sword" : Kits.find(String.join("", a)); if (kit == null) return kitHelp(sender); sender.sendMessage(Ui.line("Top " + kit, NamedTextColor.GOLD)); int n = 0; for (var pr : profiles.top(kit, 10)) { var r = pr.ratings.get(kit); sender.sendMessage(Component.text(++n + ". " + pr.name + "  " + r.elo + "  " + Elo.rank(r.elo) + "  " + r.wins + "W " + r.losses + "L", NamedTextColor.GRAY)); } if (n == 0) sender.sendMessage(Component.text("Nobody has played ranked " + kit + " yet.", NamedTextColor.GRAY)); return true; }
             default -> {}
         }
         if (!(sender instanceof Player p)) { sender.sendMessage("Players only."); return true; }
@@ -560,7 +560,7 @@ public final class TierNationPvP extends JavaPlugin {
             case "fly" -> { if (!canFly(p)) { p.sendMessage(Ui.bad("/fly is for VIP, VIP+, Media and Staff and above.")); break; } if (session(p) != null) { p.sendMessage(Ui.bad("You can only fly in spawn.")); break; } var s = settings(p); s.fly = !s.fly; profiles.touch(); applySettings(p); if (s.fly) p.setFlying(true); p.sendMessage(Ui.line(s.fly ? "Flying on. /fly again to stop." : "Flying off.", s.fly ? NamedTextColor.GREEN : NamedTextColor.YELLOW)); }
             case "usage" -> { p.sendMessage(Ui.line(usage(), NamedTextColor.AQUA)); p.sendMessage(Ui.line(doctor.report(), NamedTextColor.AQUA)); }
             case "spawnitems" -> toggleToys(p);
-            case "top" -> { if (session(p) instanceof Ffa f) f.top(p); else p.sendMessage(Ui.bad("/top is for Crystal FFA.")); }
+            case "surface" -> { if (session(p) instanceof Ffa f) f.top(p); else p.sendMessage(Ui.bad("/surface is for Crystal FFA.")); }
             case "pack" -> { if (pack == null || !pack.enabled()) p.sendMessage(Ui.bad("The badge pack is off.")); else { pack.send(p); p.sendMessage(Ui.line("Sent the TiersHQ badge pack: press Yes on the prompt.", NamedTextColor.GREEN)); } }
             case "credits" -> { p.sendMessage(Ui.line(SpawnData.CREDIT, NamedTextColor.GOLD)); p.sendMessage(Ui.line("Castle Court arena by mcpvp.club \u2764", NamedTextColor.GOLD)); p.sendMessage(Ui.line("HQ Stadium arena by PvPHQ \u2764 thanks noot noot", NamedTextColor.GOLD)); p.sendMessage(Ui.line("TiersHQ plugin and bot: made for TiersHQ", NamedTextColor.GRAY)); }
             case "ping" -> { Player who = a.length > 0 ? Bukkit.getPlayerExact(a[0]) : p; if (who == null) p.sendMessage(Ui.bad("Nobody online called " + a[0] + ".")); else doctor.show(p, who); }

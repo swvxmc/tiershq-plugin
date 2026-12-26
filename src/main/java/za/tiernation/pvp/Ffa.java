@@ -62,7 +62,7 @@ public final class Ffa implements Session {
     @Override public boolean active(Player p) { return ready && !over && in.containsKey(p); }
     @Override public List<String[]> info(Player p) { Fighter f = in.get(p); if (f == null) return List.of(); return List.of(new String[]{"FFA", kit}, new String[]{"players", "" + in.size()}, new String[]{"kills", "" + f.kills}, new String[]{"deaths", "" + f.deaths}, new String[]{"streak", "" + f.streak}, new String[]{"best streak", "" + stats(p).best}); }
     @Override public boolean building() { return crystal(); }
-    private boolean crystal() { return "Crystal".equals(kit); }
+    boolean crystal() { return "Crystal".equals(kit); }
 
     @Override public void tick() {
         if (!ready || over) return; clock++;

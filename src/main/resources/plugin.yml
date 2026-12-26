@@ -1,7 +1,8 @@
 name: TierNationPvP
-version: 3.32.1
+version: 3.33.0
 main: za.tiernation.pvp.TierNationPvP
 api-version: '1.21.11'
+softdepend: [GoldenHeads]
 description: Website tiers in game, ranked 1v1s with a drop start, bots and drills.
 website: https://mctiernation.duckdns.org
 commands:

@@ -32,7 +32,7 @@ public final class Kits {
      */
     private static final String
         NETH = "netherite_helmet:P4,U3,M1,R3,Q1 netherite_chestplate:P4,U3,M1 netherite_leggings:B4,U3,M1,W3 netherite_boots:P4,U3,M1,F4,D3",
-        CART_SWORD = "netherite_sword:S5,E3,U3,M1,A2", CART_BOW = "bow:O5,L1,U3,I1", CART_PICK = "netherite_pickaxe:Y5,U3,M1",
+        CART_SWORD = "netherite_sword:S5,E3,U3,M1,A2,K1", CART_BOW = "bow:O5,L1,U3,I1", CART_PICK = "netherite_pickaxe:Y5,U3,M1",
         XBOW_ROWS = "arrow*64 ender_pearl*16 tnt_minecart x4 experience_bottle*64 speed2 strength2 / @cart ender_pearl*16 tnt_minecart x3 firework_rocket*64 fire speed2 strength2 / @cart ender_pearl*16 golden_apple*64 tnt_minecart x2 elytra fire speed2 strength2",
         MACE_ARMOR = "netherite_helmet:P4 netherite_chestplate:P4 netherite_leggings:P4 netherite_boots:P4,F4";
     static {
@@ -112,10 +112,24 @@ public final class Kits {
         ItemStack[] copy = copy(kit);
         if (plugin != null) { copy = KitEditor.arrange(copy, plugin.profiles.of(p.getUniqueId(), p.getName()).layouts.get(kit)); plugin.editor.trim(p, kit, copy); }
         if (instantLunge) for (ItemStack i : copy) if (i != null && i.containsEnchantment(Enchantment.LUNGE)) i.setData(io.papermc.paper.datacomponent.DataComponentTypes.MINIMUM_ATTACK_CHARGE, 0f);
+        adjust(kit, copy);
         p.getInventory().setContents(copy); p.getInventory().setHeldItemSlot(0);
         if (kit.equals("Speed")) p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, PotionEffect.INFINITE_DURATION, 1, false, false, true));
         kitEffects(p, kit);
         potUp(p, copy);
+    }
+    /** Cart and Xbow swords always have Knockback I; UHC golden heads come from the GoldenHeads plugin when it's installed (even in kits saved before). */
+    static void adjust(String kit, ItemStack[] items) {
+        boolean cart = kit.equals("Cart") || kit.equals("Xbow"), uhc = kit.equals("UHC") || kit.equals("Shieldless UHC");
+        ItemStack gh = uhc ? pluginHead() : null;
+        for (int n = 0; n < items.length; n++) { ItemStack i = items[n]; if (i == null) continue;
+            if (cart && i.getType().name().endsWith("_SWORD") && i.getEnchantmentLevel(Enchantment.KNOCKBACK) < 1) i.addUnsafeEnchantment(Enchantment.KNOCKBACK, 1);
+            if (gh != null && i.hasItemMeta() && i.getItemMeta().getPersistentDataContainer().has(HEAD)) { ItemStack h = gh.clone(); h.setAmount(i.getAmount()); items[n] = h; } }
+    }
+    /** A fresh golden head from the GoldenHeads plugin (Doomwen), or null if it isn't installed. */
+    static ItemStack pluginHead() {
+        var gp = org.bukkit.Bukkit.getPluginManager().getPlugin("GoldenHeads"); if (gp == null || !gp.isEnabled()) return null;
+        try { return (ItemStack) gp.getClass().getMethod("goldenHead").invoke(gp); } catch (ReflectiveOperationException | ClassCastException ex) { return null; }
     }
     /** Effects a gamemode always has (they come back after a totem pop): Spear Mace has Haste II. */
     static void kitEffects(Player p, String kit) {

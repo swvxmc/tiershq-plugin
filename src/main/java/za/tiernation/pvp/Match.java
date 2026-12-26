@@ -54,6 +54,15 @@ public final class Match implements Session {
     int[] scores() { return score.clone(); }
     /** People watching with /spectate: they see the score, and go back to spawn when it ends. */
     final Set<UUID> watchers = new HashSet<>();
+    /** Someone starts watching: everyone in the match chat is told. */
+    void addWatcher(Player w) { if (watchers.add(w.getUniqueId()) && state != State.OVER) watchNote(w, true); }
+    /** Someone stops watching (left, or went to watch another match). Not after the match is over. */
+    void removeWatcher(Player w) { if (watchers.remove(w.getUniqueId()) && state != State.OVER) watchNote(w, false); }
+    private void watchNote(Player w, boolean on) {
+        Component msg = Component.text("\uD83D\uDC41 ", NamedTextColor.DARK_GRAY).append(Component.text(w.getName(), NamedTextColor.GRAY)).append(Component.text(on ? " is now spectating" : " stopped spectating", NamedTextColor.DARK_GRAY));
+        for (Player p : players) if (p.isOnline()) p.sendMessage(msg);
+        for (UUID id : watchers) { Player o = Bukkit.getPlayer(id); if (o != null && o != w) o.sendMessage(msg); }
+    }
     /** Watchers looking through a player's eyes: watcher to the player whose screen they see. Sneaking flies free again. */
     final Map<UUID, UUID> pov = new HashMap<>();
     Player povOf(Player w) { UUID t = pov.get(w.getUniqueId()); Player p = t == null ? null : Bukkit.getPlayer(t); return p != null && (p.equals(players[0]) || p.equals(players[1])) ? p : null; }

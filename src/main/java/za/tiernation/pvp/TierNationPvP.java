@@ -93,7 +93,7 @@ public final class TierNationPvP extends JavaPlugin {
     /** The match this player is watching with /spectate, if any. */
     Match watching(Player p) { for (Session s : running) if (s instanceof Match m && m.watchers.contains(p.getUniqueId())) return m; return null; }
     void toLobby(Player p) {
-        for (Session s : running) if (s instanceof Match m) { m.watchers.remove(p.getUniqueId()); UUID t = m.pov.remove(p.getUniqueId()); if (t != null) Match.unwatch(this, p, t, false); }
+        for (Session s : running) if (s instanceof Match m) { m.removeWatcher(p); UUID t = m.pov.remove(p.getUniqueId()); if (t != null) Match.unwatch(this, p, t, false); }
         sessions.remove(p.getUniqueId()); 
         if (!p.isOnline()) return;
         fresh(p, GameMode.ADVENTURE); p.teleport(arenas.lobby()); p.setPlayerWeather(WeatherType.DOWNFALL); // snow falls in spawn
@@ -441,6 +441,7 @@ public final class TierNationPvP extends JavaPlugin {
     private static String standing(Profiles.Rating r) { return r.counted() < Elo.PLACEMENTS ? "Placement " + r.played() + " of " + Elo.PLACEMENTS : Elo.rank(r.elo); }
     void leave(Player p) {
         requests.remove(p.getUniqueId()); boolean queued = queue.leave(p.getUniqueId()); Session s = session(p);
+        if (s == null) { Match w = watching(p); if (w != null) w.removeWatcher(p); } // a spectator leaving (even by logging off) is announced
         if (s != null) s.left(p); else if (p.isOnline() && p.getGameMode() == GameMode.SPECTATOR) toLobby(p); else if (queued) p.sendMessage(Ui.line("Left the queue.", NamedTextColor.YELLOW)); 
     }
 
@@ -575,7 +576,7 @@ public final class TierNationPvP extends JavaPlugin {
                 boolean free = a.length > 1 && a[1].equalsIgnoreCase("free");
                 Player t = Bukkit.getPlayerExact(a[0]); Match was = watching(p);
                 if (was != null && t != null && session(t) == was) { if (free) { UUID ot = was.pov.remove(p.getUniqueId()); if (ot != null) Match.unwatch(this, p, ot, true); } else { was.watchScreen(p, t); p.sendMessage(spectateHelp(t)); } return true; }
-                if (session(p) != null) p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); else if (t == null || !(session(t) instanceof Match)) p.sendMessage(Ui.bad("That player isn't in a match.")); else if (!p.hasPermission("tiernation.admin") && !((Match) session(t)).open(this)) p.sendMessage(Ui.bad("One of those players turned spectators off.")); else { if (was != null) { was.watchers.remove(p.getUniqueId()); UUID ot = was.pov.remove(p.getUniqueId()); if (ot != null) Match.unwatch(this, p, ot, false); } Match m = (Match) session(t); queue.leave(p.getUniqueId()); fresh(p, GameMode.SPECTATOR); p.teleport(t.getLocation()); m.watchers.add(p.getUniqueId()); p.sendMessage(Ui.line("Spectating " + m.watchInfo().get(1)[0] + " vs " + m.watchInfo().get(2)[0] + " (" + m.kit() + ", first to " + m.watchInfo().get(3)[1] + "). /leave to go back.", NamedTextColor.GREEN)); if (free) p.sendMessage(Ui.line("Free camera. Click a player to see their screen.", NamedTextColor.GRAY)); else { m.watchScreen(p, t); p.sendMessage(spectateHelp(t)); } } }
+                if (session(p) != null) p.sendMessage(Ui.bad("Finish or /leave what you're doing first.")); else if (t == null || !(session(t) instanceof Match)) p.sendMessage(Ui.bad("That player isn't in a match.")); else if (!p.hasPermission("tiernation.admin") && !((Match) session(t)).open(this)) p.sendMessage(Ui.bad("One of those players turned spectators off.")); else { if (was != null) { was.removeWatcher(p); UUID ot = was.pov.remove(p.getUniqueId()); if (ot != null) Match.unwatch(this, p, ot, false); } Match m = (Match) session(t); queue.leave(p.getUniqueId()); fresh(p, GameMode.SPECTATOR); p.teleport(t.getLocation()); m.addWatcher(p); p.sendMessage(Ui.line("Spectating " + m.watchInfo().get(1)[0] + " vs " + m.watchInfo().get(2)[0] + " (" + m.kit() + ", first to " + m.watchInfo().get(3)[1] + "). /leave to go back.", NamedTextColor.GREEN)); if (free) p.sendMessage(Ui.line("Free camera. Click a player to see their screen.", NamedTextColor.GRAY)); else { m.watchScreen(p, t); p.sendMessage(spectateHelp(t)); } } }
             case "tnkit" -> kitCommand(p, a);
             default -> { return false; }
         }

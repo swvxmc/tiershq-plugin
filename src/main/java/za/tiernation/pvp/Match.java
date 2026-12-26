@@ -27,12 +27,18 @@ public final class Match implements Session {
         special = Special.of(kit, arena); toWin = special == null ? firstTo : Math.max(firstTo, special.minRounds()); roundTicks = 20 * Math.max(30, plugin.getConfig().getInt("match.round-seconds", 480)); arena.terrain = Kits.mode(kit).terrain();
         for (Player p : players) { Events.clearChat(p); p.sendMessage(Ui.line("Match chat: only you two can see what you type here.", NamedTextColor.GOLD)); matchFound(p); }
         if (test != null) for (Player p : players) p.sendMessage(Ui.line("Tier test: " + test.label(), NamedTextColor.LIGHT_PURPLE));
-        arena.load().whenComplete((ok, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
+        // "Match Found, teleporting to arena..." for a moment while the start of the arena loads (the rest loads behind it)
+        for (Player p : players) { Ui.title(p, Component.text("\u2694 Match Found \u2694", TextColor.color(0xFFC94D), net.kyori.adventure.text.format.TextDecoration.BOLD), Component.text("Teleporting to arena...", NamedTextColor.GRAY), 0, 60, 6); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_PLING, 0.9f, 1.5f); }
+        int foundAt = Bukkit.getCurrentTick();
+        arena.loadNear().whenComplete((ok, error) -> Bukkit.getScheduler().runTask(plugin, () -> {
             if (state != State.LOADING) return;
             if (error != null) { plugin.getLogger().log(java.util.logging.Level.WARNING, "Arena did not load", error); for (Player p : players) p.sendMessage(Ui.bad("That arena did not load, so the match was cancelled.")); close(); return; }
-            beginRound();
+            arena.load(); // the far parts, in the background
+            Bukkit.getScheduler().runTaskLater(plugin, () -> { if (state == State.LOADING) beginRound(); }, Math.max(1, FOUND_TICKS - (Bukkit.getCurrentTick() - foundAt)));
         }));
     }
+    /** How long "Match Found" shows before you're teleported (longer only if the arena is still loading). */
+    private static final int FOUND_TICKS = 30;
     private int index(Player p) { return p.equals(players[0]) ? 0 : 1; }
     /** A player's face as a text icon (1.21.9+ clients). */
     static Component face(Player p) { return Component.object(net.kyori.adventure.text.object.ObjectContents.playerHead().skin(p.getPlayerProfile()).hat(true).build()).color(NamedTextColor.WHITE).shadowColor(net.kyori.adventure.text.format.ShadowColor.none()); } // white = no tint
@@ -163,6 +169,7 @@ public final class Match implements Session {
         if (state == State.COUNTDOWN) {
             if (clock > 0 && clock % 20 == 0) { int s = clock / 20; for (Player p : players) { if (s <= 5) Ui.title(p, Component.text(s, s == 1 ? NamedTextColor.GREEN : NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.BOLD), ready[index(p)] ? Component.text("Ready! Waiting for " + other(p).getName(), NamedTextColor.GREEN) : Component.text(arena.gated() ? "Hit the gate to ready up!" : "Punch to start now", arena.gated() ? NamedTextColor.YELLOW : NamedTextColor.GRAY), 0, 22, 0); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f, s <= 3 ? 1.6f : 1.2f); } arena.flashFloor(s <= 2); }
             if (clock > 0 && clock % 20 == 3) arena.dropFloor(false);
+            if (clock > 0 && clock % 10 == 0) readyBar();
             if (clock <= 0) {
                 state = State.FIGHT; clock = roundTicks; shatter = 0; if (special == null && !hole()) arena.openGates();
                 boolean dm = toWin > 1 && score[0] == toWin - 1 && score[1] == toWin - 1; deathmatch |= dm;
@@ -347,7 +354,17 @@ public final class Match implements Session {
         if (state != State.COUNTDOWN || clock <= 2 || ready[index(p)]) return;
         ready[index(p)] = true; p.playSound(p, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.6f);
         if (ready[0] && ready[1]) { clock = 1; for (Player o : players) o.playSound(o, Sound.BLOCK_NOTE_BLOCK_PLING, 1f, 2f); }
-        else { Player o = other(p); o.sendActionBar(Component.text(p.getName() + " is ready. Punch to start now!", NamedTextColor.GREEN)); p.sendActionBar(Component.text("Ready! Waiting for " + o.getName(), NamedTextColor.GREEN)); }
+        else readyBar();
+    }
+    /** PvPHQ's bar while you wait in the cage: PUNCH TO READY UP | you (✖), them (✔). */
+    private void readyBar() {
+        Component bar = Component.text(arena.gated() && special == null && !hole() ? "HIT THE GATE TO READY UP" : "PUNCH TO READY UP", TextColor.color(0xFFAA00), net.kyori.adventure.text.format.TextDecoration.BOLD)
+            .append(Component.text(" | ", NamedTextColor.DARK_GRAY).decoration(net.kyori.adventure.text.format.TextDecoration.BOLD, false));
+        for (int i = 0; i < 2; i++) bar = bar.append(Component.text((i == 0 ? "" : ", ") + players[i].getName() + " (", NamedTextColor.WHITE).decoration(net.kyori.adventure.text.format.TextDecoration.BOLD, false))
+            .append(Component.text(ready[i] ? "\u2714" : "\u2716", ready[i] ? NamedTextColor.GREEN : NamedTextColor.RED).decoration(net.kyori.adventure.text.format.TextDecoration.BOLD, false))
+            .append(Component.text(")", NamedTextColor.WHITE).decoration(net.kyori.adventure.text.format.TextDecoration.BOLD, false));
+        for (Player p : players) p.sendActionBar(bar);
+        for (UUID id : watchers) { Player w = Bukkit.getPlayer(id); if (w != null) w.sendActionBar(bar); }
     }
     @Override public boolean over() { return state == State.OVER; }
     /** The Requeue and Back to Lobby buttons after a match. */

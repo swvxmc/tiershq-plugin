@@ -82,7 +82,11 @@ final class ResourcePack implements Listener {
         if (e.getStatus() != PlayerResourcePackStatusEvent.Status.ACCEPTED && e.getStatus() != PlayerResourcePackStatusEvent.Status.DOWNLOADED) plugin.getLogger().info("Badge pack for " + p.getName() + ": " + e.getStatus().name().toLowerCase(java.util.Locale.ROOT).replace('_', ' '));
         switch (e.getStatus()) {
             case SUCCESSFULLY_LOADED -> { loaded.add(p.getUniqueId()); plugin.retagFor(p); }
-            case DECLINED, FAILED_DOWNLOAD, FAILED_RELOAD, INVALID_URL, DISCARDED -> { if (loaded.remove(p.getUniqueId())) plugin.retagFor(p); }
+            case DECLINED -> { if (loaded.remove(p.getUniqueId())) plugin.retagFor(p);
+                // No prompt at all means the game's own setting for this server says no to server packs.
+                p.sendMessage(Component.text("Your game turned down the TiersHQ badge pack. ", NamedTextColor.YELLOW).append(Component.text("To get it: Multiplayer > click TiersHQ > Edit > Server Resource Packs: Enabled (or Prompt) > Done, then rejoin or type /badges.", NamedTextColor.GRAY))); }
+            case FAILED_DOWNLOAD, FAILED_RELOAD, INVALID_URL, DISCARDED -> { if (loaded.remove(p.getUniqueId())) plugin.retagFor(p);
+                p.sendMessage(Component.text("The badge pack didn't load (" + e.getStatus().name().toLowerCase(java.util.Locale.ROOT).replace('_', ' ') + "). Type /badges to try again.", NamedTextColor.YELLOW)); }
             default -> {}
         }
     }

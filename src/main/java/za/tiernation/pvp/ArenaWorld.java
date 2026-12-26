@@ -264,6 +264,13 @@ public final class ArenaWorld {
                 world.getBlockAt(x + ArenaShape.gateX(theme, side), FLOOR + gy, z + gz).setBlockData(shut ? fence : air, false);
         }
         /** Loads the ground before anyone falls onto it. */
+        /** Just the chunks around both start spots and the middle, so a match can begin while the rest loads behind it. */
+        public CompletableFuture<Void> loadNear() {
+            Set<Long> keys = new HashSet<>(); List<CompletableFuture<?>> all = new ArrayList<>();
+            for (Location l : List.of(pod(true), pod(false), at(0.5, FLOOR + 1, 0.5, 0))) { int ccx = l.getBlockX() >> 4, ccz = l.getBlockZ() >> 4;
+                for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) if (keys.add(((long) (ccx + dx) << 32) ^ ((ccz + dz) & 0xffffffffL))) all.add(world.getChunkAtAsync(ccx + dx, ccz + dz, true)); }
+            return CompletableFuture.allOf(all.toArray(CompletableFuture[]::new));
+        }
         public CompletableFuture<Void> load() {
             int r = (ArenaShape.radius(theme) >> 4) + 1; List<CompletableFuture<?>> all = new ArrayList<>();
             for (int cx = -r; cx <= r; cx++) for (int cz = -r; cz <= r; cz++) all.add(world.getChunkAtAsync((x >> 4) + cx, (z >> 4) + cz, true));

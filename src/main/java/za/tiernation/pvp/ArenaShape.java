@@ -157,8 +157,9 @@ public final class ArenaShape {
         if (corner) return "BARRIER";
         if (post) {
             if (dy == 4) return "IRON_CHAIN";
-            String toward = ax == 1 ? (dx < 0 ? "east" : "west") : (z < 0 ? "south" : "north");
-            return "DEEPSLATE_TILE_WALL[up=true" + (dy == 2 ? "" : "," + toward + "=low") + "]";
+            // as in Juan's cage: the top and bottom pieces reach in toward the chain, the middle piece faces out
+            String toward = ax == 1 ? (dx < 0 ? "east" : "west") : (z < 0 ? "south" : "north"), out = ax == 1 ? (dx < 0 ? "west" : "east") : (z < 0 ? "north" : "south");
+            return "DEEPSLATE_TILE_WALL[up=true," + (dy == 2 ? out : toward) + "=low]";
         }
         if (mid) return dy % 2 == 1 ? "IRON_CHAIN[axis=" + (ax == 2 ? "z" : "x") + "]" : "BARRIER";
         return null;

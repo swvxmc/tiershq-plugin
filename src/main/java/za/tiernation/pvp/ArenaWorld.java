@@ -47,17 +47,24 @@ public final class ArenaWorld {
     public void prebuild(org.bukkit.plugin.Plugin plugin) {
         java.io.File done = new java.io.File(plugin.getDataFolder(), "arenas-built-v" + MAPS + "-" + TOTAL);
         if (done.exists()) { plugin.getLogger().info("All " + TOTAL + " arenas are ready."); return; }
-        java.util.ArrayDeque<long[]> todo = new java.util.ArrayDeque<>();
-        for (int slot = 1; slot <= TOTAL; slot++) {
+        // Progress is saved as it goes, so a restart carries on where it stopped (re-opening built chunks makes the server save them all again).
+        java.io.File saved = new java.io.File(plugin.getDataFolder(), "arenas-progress-v" + MAPS + "-" + TOTAL); int from = 1;
+        try { if (saved.exists()) from = Integer.parseInt(java.nio.file.Files.readString(saved.toPath()).trim()) + 1; } catch (Exception ignored) {}
+        java.util.ArrayDeque<long[]> todo = new java.util.ArrayDeque<>(); int[] left = new int[TOTAL + 2];
+        for (int slot = from; slot <= TOTAL; slot++) {
             Theme t = theme(slot); int r = (t == Theme.STADIUM ? ArenaShape.STADIUM_OUTER : ArenaShape.radius(t) + 4) + 8, cx = centreX(slot), cz = centreZ(slot);
-            for (int x = (cx - r) >> 4; x <= (cx + r) >> 4; x++) for (int z = (cz - r) >> 4; z <= (cz + r) >> 4; z++) todo.add(new long[]{x, z});
+            for (int x = (cx - r) >> 4; x <= (cx + r) >> 4; x++) for (int z = (cz - r) >> 4; z <= (cz + r) >> 4; z++) { todo.add(new long[]{x, z, slot}); left[slot]++; }
         }
+        int[] next = {from};
+        if (from > 1) plugin.getLogger().info("Arenas 1 to " + (from - 1) + " were built before: carrying on from arena " + from + ".");
         int total = todo.size(); int[] inFlight = {0}, done2 = {0}; long start = System.currentTimeMillis();
         plugin.getLogger().info("Building " + TOTAL + " arenas (" + total + " chunks) in the background. This happens once.");
         // only async loads (never isChunkGenerated, which waits on the disk on the server thread and froze it), a few at a time, paused while busy
         Bukkit.getScheduler().runTaskTimer(plugin, task -> {
             if (Bukkit.getAverageTickTime() > 30) return;
-            while (inFlight[0] < 4 && !todo.isEmpty()) { long[] c = todo.poll(); inFlight[0]++; world.getChunkAtAsync((int) c[0], (int) c[1], true).whenComplete((ch, err) -> { inFlight[0]--; done2[0]++; }); }
+            while (inFlight[0] < 4 && !todo.isEmpty()) { long[] c = todo.poll(); inFlight[0]++; world.getChunkAtAsync((int) c[0], (int) c[1], true).whenComplete((ch, err) -> Bukkit.getScheduler().runTask(plugin, () -> { inFlight[0]--; done2[0]++; left[(int) c[2]]--;
+                int before = next[0]; while (next[0] <= TOTAL && left[next[0]] <= 0) next[0]++;
+                if (next[0] != before && (next[0] % 5 == 0 || next[0] > TOTAL)) try { java.nio.file.Files.writeString(saved.toPath(), String.valueOf(next[0] - 1)); } catch (java.io.IOException ignored) {} })); }
             if (done2[0] > 0 && done2[0] % 2000 == 0) plugin.getLogger().info("Arenas: " + done2[0] + " of " + total + " chunks built");
             if (todo.isEmpty() && inFlight[0] == 0) { task.cancel(); try { done.createNewFile(); } catch (java.io.IOException ignored) {}
                 plugin.getLogger().info("All " + TOTAL + " arenas are built (" + (System.currentTimeMillis() - start) / 1000 + " s)."); }

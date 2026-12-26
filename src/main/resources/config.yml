@@ -122,3 +122,12 @@ site:
   enabled: true
   port: 8080
   discord: "https://discord.gg/NemsecefBe" # TiersHQ-official support channel
+# Lag watchdog: when TPS stays under min-tps (or memory stays nearly full after Java cleans up) for this many seconds, everyone is told
+# and the server restarts after the countdown. Never in the first warmup-minutes after a start.
+lag-restart:
+  enabled: true
+  min-tps: 16
+  max-memory: 0.9
+  seconds: 60
+  countdown: 60
+  warmup-minutes: 10

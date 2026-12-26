@@ -114,7 +114,12 @@ public final class Kits {
         if (instantLunge) for (ItemStack i : copy) if (i != null && i.containsEnchantment(Enchantment.LUNGE)) i.setData(io.papermc.paper.datacomponent.DataComponentTypes.MINIMUM_ATTACK_CHARGE, 0f);
         p.getInventory().setContents(copy); p.getInventory().setHeldItemSlot(0);
         if (kit.equals("Speed")) p.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, PotionEffect.INFINITE_DURATION, 1, false, false, true));
+        kitEffects(p, kit);
         potUp(p, copy);
+    }
+    /** Effects a gamemode always has (they come back after a totem pop): Spear Mace has Haste II. */
+    static void kitEffects(Player p, String kit) {
+        if ("Spear Mace".equals(kit)) p.addPotionEffect(new PotionEffect(PotionEffectType.HASTE, PotionEffect.INFINITE_DURATION, 1, false, false, true));
     }
     private static final Set<String> BUFFS = Set.of("speed", "strength", "fire_resistance", "regeneration", "resistance", "jump_boost", "slow_falling", "water_breathing", "night_vision");
     /** Gamemodes where you'd pot up first: you start with the effects of the buff potions in your kit (the potions stay for later). */

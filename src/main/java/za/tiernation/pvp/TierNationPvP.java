@@ -308,9 +308,12 @@ public final class TierNationPvP extends JavaPlugin {
     /** The FFA map a gamemode uses unless you pick: HQ Stadium for Mace and Spear Mace, the Mushroom Arena for Crystal. */
     static ArenaShape.Theme ffaMap(String kit) { return kit.endsWith("Mace") ? ArenaShape.Theme.HQ : kit.equals("Crystal") ? ArenaShape.Theme.MUSHROOM : null; }
     /** Maps you can pick for this gamemode's FFA (more than one: the menu asks). */
-    static List<ArenaShape.Theme> ffaMaps(String kit) { // every match map this gamemode can be played on, the main one first
+    static List<ArenaShape.Theme> ffaMaps(String kit) { // up to 3 maps: the main one first, then the gamemode's other preferred maps
         List<ArenaShape.Theme> l = new ArrayList<>(Arrays.stream(ArenaShape.Theme.values()).filter(t -> t.ordinal() < ArenaShape.Theme.RANKED_COUNT && t.allows(kit)).toList());
-        ArenaShape.Theme main = ffaMap(kit); if (main != null && l.remove(main)) l.add(0, main); return l; }
+        ArenaShape.Theme main = ffaMap(kit); if (main != null && l.remove(main)) l.add(0, main);
+        List<ArenaShape.Theme> pref = kit.endsWith("Mace") ? List.of(ArenaShape.Theme.HQ, ArenaShape.Theme.MUSHROOM, ArenaShape.Theme.CASTLE) : kit.equals("Crystal") ? List.of(ArenaShape.Theme.MUSHROOM, ArenaShape.Theme.GRASSLAND, ArenaShape.Theme.HQ) : List.of();
+        List<ArenaShape.Theme> out = new ArrayList<>(); for (ArenaShape.Theme t : pref) if (l.contains(t)) out.add(t); for (ArenaShape.Theme t : l) if (out.size() < 3 && !out.contains(t)) out.add(t);
+        return out.size() > 3 ? out.subList(0, 3) : out; }
     void ffa(Player p, String kit) { ffa(p, kit, ffaMap(kit)); }
     void ffa(Player p, String kit, ArenaShape.Theme map) {
         if (busy(p)) return; String key = kit + "|" + map; Ffa f = ffas.get(key);

@@ -213,6 +213,14 @@ public final class TierNationPvP extends JavaPlugin {
         String pick = settings(p).tagKit; if (kit == null && pick != null && m.containsKey(pick)) return Map.entry(pick, m.get(pick));
         return m.entrySet().stream().filter(x -> Kits.MODES.containsKey(x.getKey())).max(Comparator.comparingInt(x -> Elo.RANKS.indexOf(x.getValue()))).orElse(null);
     }
+    /** The tier floating above a name, as the TierTagger mod shows it: gamemode icon, tier, region. */
+    private Component aboveTier(Player p) {
+        if (!settings(p).tag) return Component.empty();
+        Session s = session(p); String kit, tier;
+        if (s instanceof Match m && m.ranked()) { String rk = m.rankText(p).split(" ")[0]; if (rk.startsWith("Placement")) return tierBadge(p); kit = m.kit(); tier = rk; }
+        else { var t = shownTier(p, s == null ? null : s.kit()); if (t == null) return Component.empty(); kit = t.getKey(); tier = t.getValue(); }
+        return Component.empty().append(Kits.sprite(kit)).append(Component.text(" " + tier, Ui.tierColor(tier))).append(Component.text(" " + getConfig().getString("region-tag", "ZA"), net.kyori.adventure.text.format.TextColor.color(0xFFAA33)));
+    }
     private Component tierBadge(Player p) {
         if (!settings(p).tag) return Component.empty();
         Session s = session(p);
@@ -245,7 +253,7 @@ public final class TierNationPvP extends JavaPlugin {
         chatNames.put(p.getUniqueId(), new Component[]{badge.append(name), pic.append(name)});
         // Each viewer picks how they see tiers: in front of names, or floating above them (then only the rank badge stays in front).
         for (Player v : Bukkit.getOnlinePlayers()) boards.tagFor(v, p, settings(v).tagAbove ? roleBadge(p, v) : badge(p, v));
-        Component tier = tierBadge(p); if (settings(p).tag && !net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(tier).isBlank()) aboveTags.put(p.getUniqueId(), tier); else aboveTags.remove(p.getUniqueId());
+        Component tier = aboveTier(p); if (settings(p).tag && !net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(tier).isBlank()) aboveTags.put(p.getUniqueId(), tier); else aboveTags.remove(p.getUniqueId());
     }
     /** A viewer switched style: redo every name for them. */
     void retagFor(Player v) { for (Player p : Bukkit.getOnlinePlayers()) boards.tagFor(v, p, settings(v).tagAbove ? roleBadge(p, v) : badge(p, v)); aboveTick(); }

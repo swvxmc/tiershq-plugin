@@ -162,7 +162,7 @@ public final class ArenaWorld {
             }
             dropFloor(true);
             // The cage and the swung-open floor vanish together, in the same tick, once everyone has dropped clear.
-            Bukkit.getScheduler().runTaskLater(plugin(), () -> { for (var d : doors) d.remove(); doors.clear(); cages(false); }, 80); // 4 s: the doors finish swinging and hang open a moment, then the cage goes
+            int built = cageRound; Bukkit.getScheduler().runTaskLater(plugin(), () -> { for (var d : doors) d.remove(); doors.clear(); if (cageRound == built) cages(false); }, 80); // not if a new round (or match) has put the cages back since // 4 s: the doors finish swinging and hang open a moment, then the cage goes
         }
         /** A 3 x 1 x 1.5 floor half turned by this many degrees about its hinge edge (which sits at the entity). */
         private static org.bukkit.util.Transformation door(org.joml.Vector3f hinge, float degrees) {
@@ -171,7 +171,9 @@ public final class ArenaWorld {
             return new org.bukkit.util.Transformation(t, rot, new org.joml.Vector3f(3, 1, 1.5f), new org.joml.Quaternionf());
         }
         private void forFloor(java.util.function.BiConsumer<Block, Integer> run) { for (int side = -1; side <= 1; side += 2) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) run.accept(world.getBlockAt(x + side * ArenaShape.podX(theme) + dx, FLOOR + ArenaShape.POD_Y, z + dz), side); }
+        private int cageRound;
         public void reset() {
+            cageRound++;
             for (var e : changed.entrySet()) e.getKey().getBlock().setBlockData(e.getValue(), false);
             changed.clear(); placed.clear(); changedAt.clear();
             if (theme.ordinal() < Theme.RANKED_COUNT) { cages(true); dropFloor(false); }

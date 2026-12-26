@@ -170,6 +170,11 @@ public final class Match implements Session {
             if (clock > 0 && clock % 20 == 0) { int s = clock / 20; for (Player p : players) { if (s <= 5) Ui.title(p, Component.text(s, s == 1 ? NamedTextColor.GREEN : NamedTextColor.YELLOW, net.kyori.adventure.text.format.TextDecoration.BOLD), ready[index(p)] ? Component.text("Ready! Waiting for " + other(p).getName(), NamedTextColor.GREEN) : Component.text(arena.gated() ? "Hit the gate to ready up!" : "Punch to start now", arena.gated() ? NamedTextColor.YELLOW : NamedTextColor.GRAY), 0, 22, 0); p.playSound(p, Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f, s <= 3 ? 1.6f : 1.2f); } arena.flashFloor(s <= 2); }
             if (clock > 0 && clock % 20 == 3) arena.dropFloor(false);
             if (clock > 0 && clock % 10 == 0) readyBar();
+            if (special == null && !hole()) for (int i = 0; i < 2; i++) { // nobody leaves the cage (or gate room) before the fight: never on its roof or outside it
+                Player p = players[i]; Location home = arena.pod(i == 0), l = p.getLocation(); double dy = l.getY() - home.getY();
+                if (l.getWorld() != home.getWorld() || Math.abs(l.getX() - home.getX()) > (arena.gated() ? 5 : 1.8) || Math.abs(l.getZ() - home.getZ()) > (arena.gated() ? 5 : 1.8) || dy < -1.5 || dy > 3.5) {
+                    home.setYaw(l.getYaw()); home.setPitch(l.getPitch()); p.setVelocity(new org.bukkit.util.Vector()); p.setFallDistance(0); p.teleport(home, PlayerTeleportEvent.TeleportCause.PLUGIN); }
+            }
             if (clock <= 0) {
                 state = State.FIGHT; clock = roundTicks; shatter = 0; if (special == null && !hole()) arena.openGates();
                 boolean dm = toWin > 1 && score[0] == toWin - 1 && score[1] == toWin - 1; deathmatch |= dm;

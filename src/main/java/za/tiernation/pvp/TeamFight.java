@@ -103,5 +103,7 @@ public final class TeamFight implements Session {
     @Override public boolean active(Player p) { return state == State.FIGHT && alive.contains(p); }
     @Override public boolean building() { return state == State.FIGHT; }
     @Override public String kit() { return kit; }
+    /** Wind charge resets in Spear Mace party fights, as in ranked and unranked. */
+    @Override public Boolean windResets() { return "Spear Mace".equals(kit) ? Boolean.TRUE : null; }
     @Override public List<String[]> info(Player p) { return List.of(new String[]{name, kit}, new String[]{"alive", "" + alive.size()}); }
 }

@@ -296,7 +296,7 @@ final class Ui {
             for (var x : plugin.profiles.killers(k, 3)) { n++; l.add(Component.empty().decoration(TextDecoration.ITALIC, false).append(medal(n)).append(Component.text(x.getValue().name + "  ", NamedTextColor.WHITE)).append(Component.text(x.getValue().ffa.get(k).kills + " kills", NamedTextColor.RED))); }
             if (n == 0) l.add(plain("No kills yet", NamedTextColor.GRAY)); l.add(Component.empty()); l.add(plain("Click for the top 10", NamedTextColor.YELLOW));
             ItemStack it = new ItemStack(Material.NETHER_STAR); it.editMeta(x -> { x.displayName(Component.text("FFA " + k, NamedTextColor.LIGHT_PURPLE, TextDecoration.BOLD).decoration(TextDecoration.ITALIC, false)); x.lore(l); });
-            m.put(new int[]{46, 48, 50, 52}[i], it, c -> board(plugin, p, k, true)); }
+            m.put(new int[]{45, 47, 49, 51, 53}[i], it, c -> board(plugin, p, k, true)); }
         p.openInventory(m.inv);
     }
     /** One gamemode: a podium for the top three, places 4 to 10 below, and where you stand. */
